@@ -1,0 +1,38 @@
+%% Fichier réalisé avec une assistance IA.
+flowchart LR
+    user(("Utilisateur"))
+    menu(("Menu des applications"))
+    system(("Système"))
+
+    subgraph DL["DebLauncher"]
+        uc_install["Installer un fichier .deb"]
+        uc_update["Mettre à jour une application avec un .deb plus récent"]
+        uc_uninstall["Désinstaller une application"]
+        uc_data["Choisir de supprimer ou de conserver les données"]
+        uc_list["Voir les applications installées"]
+        uc_launch["Lancer une application"]
+        uc_stop["Arrêter le conteneur inactif"]
+        uc_assoc["Proposer l'association des fichiers .deb"]
+        uc_conflict["Utiliser un autre conteneur en cas de conflit"]
+    end
+
+    distrobox[("Distrobox et Podman")]
+    apt[("APT dans le conteneur")]
+
+    user --> uc_install
+    user --> uc_update
+    user --> uc_uninstall
+    user --> uc_list
+    user --> uc_assoc
+    menu --> uc_launch
+    system --> uc_stop
+
+    uc_install -.->|"inclut"| uc_conflict
+    uc_uninstall -.->|"inclut"| uc_data
+
+    uc_install --> apt
+    uc_update --> apt
+    uc_uninstall --> apt
+    apt --> distrobox
+    uc_launch --> distrobox
+    uc_stop --> distrobox
