@@ -1,26 +1,37 @@
 %% Fichier réalisé avec une assistance IA.
+%% Principe : tout ce qui appartient à DebLauncher vit dans le Flatpak ou dans son dossier de données.
 flowchart TB
     subgraph FLATPAK["Application Flatpak io.github.kekeamd.DebLauncher"]
-        ui["Interface GTK4 et Libadwaita<br/>fichiers Blueprint"]
+        ui["Interface GTK4 et Libadwaita<br/>fichiers Blueprint<br/>boutons désactivés pendant une opération"]
         controller["Contrôleur de l'application<br/>Python"]
-        logic["Cœur métier<br/>versions, état, conteneurs"]
+        logic["Cœur métier<br/>versions, état, conteneurs, journal d'opération"]
         bridge["Pont vers l'hôte<br/>flatpak-spawn --host"]
-        store[("État local<br/>JSON dans le dossier Flatpak")]
         portal["Portails XDG<br/>sélecteur de fichiers, notifications"]
     end
 
-    subgraph HOST["Hôte Bazzite, session utilisateur"]
-        helper["Assistant hôte<br/>deblauncher-host"]
+    subgraph SCRIPTS["Scripts du Flatpak exécutés par l'hôte<br/>jamais copiés, supprimés avec le Flatpak"]
+        helper["Assistant hôte<br/>deblauncher-host<br/>commandes prévues seulement<br/>arguments validés, jamais de shell"]
         launcher["Lanceur des applications<br/>deblauncher-run"]
-        desktop[("Menu des applications<br/>fichiers .desktop et icônes")]
+    end
+
+    subgraph DATA["Dossier de données du Flatpak<br/>~/.var/app/io.github.kekeamd.DebLauncher/<br/>supprimé avec les données du Flatpak"]
+        store[("État local<br/>state.json et copie .bak<br/>écriture atomique")]
         work[("Dossier de travail partagé<br/>copies temporaires des .deb")]
+        locks[("Verrous et références<br/>nettoyés des processus disparus")]
+        icons[("Icônes des applications")]
+    end
+
+    subgraph HOST["Hôte Bazzite, session utilisateur"]
+        timer["Minuterie d'inactivité<br/>unité systemd utilisateur transitoire<br/>2 minutes par défaut"]
+        notify["Notifications de l'hôte<br/>erreurs de lancement"]
+        desktop[("Menu des applications<br/>fichiers .desktop marqués DebLauncher<br/>dans ~/.local/share/applications")]
         distrobox["Distrobox et Podman"]
     end
 
     subgraph CONTAINERS["Conteneurs Debian"]
         main[("deblauncher<br/>conteneur principal")]
         secondary[("deblauncher-2, deblauncher-3...<br/>conteneurs de secours")]
-        apt["APT<br/>paquets et dépendances"]
+        apt["APT<br/>paquets et dépendances<br/>dans chaque conteneur"]
     end
 
     user(("Utilisateur"))
@@ -31,18 +42,29 @@ flowchart TB
     ui <--> controller
     controller <--> logic
     controller <--> store
+    controller -->|"copie le .deb sous un nom généré"| work
     ui <--> portal
     portal <--> deb
     logic <--> bridge
-    bridge <--> helper
+    bridge -->|"exécute sur l'hôte"| helper
+
     helper <--> work
-    helper <--> distrobox
+    helper <--> locks
+    helper --> icons
     helper --> desktop
-    helper --> launcher
+    helper <--> distrobox
+    helper -->|"arme la minuterie"| timer
+
     desktop --> user
+    desktop -.->|"TryExec : l'entrée disparaît du menu si le Flatpak est retiré"| launcher
     user --> app
-    app --> launcher
+    app -->|"Exec"| launcher
+    launcher <--> locks
+    launcher -->|"arme ou annule"| timer
+    launcher --> notify
     launcher --> distrobox
+    timer -->|"à l'échéance"| helper
+
     distrobox <--> main
     distrobox <--> secondary
     main <--> apt

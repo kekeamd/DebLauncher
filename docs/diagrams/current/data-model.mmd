@@ -1,10 +1,12 @@
 %% Fichier réalisé avec une assistance IA.
+%% Modèle de l'état local (state.json). Écriture atomique : fichier temporaire, puis renommage, avec copie .bak.
 classDiagram
     class State {
         +int schema_version
         +Settings settings
         +ContainerRecord[] containers
         +AppRecord[] apps
+        +PendingOperation pending_operation
     }
 
     class Settings {
@@ -28,6 +30,7 @@ classDiagram
         +string version
         +string architecture
         +string container_name
+        +string status
         +string[] desktop_entry_paths
         +string[] icon_paths
         +string[] data_candidate_paths
@@ -35,10 +38,26 @@ classDiagram
         +string updated_at
     }
 
+    class PendingOperation {
+        +string type
+        +string container_name
+        +string package_name
+        +string step
+        +string[] created_paths
+        +bool container_created
+        +string started_at
+    }
+
     State "1" *-- "1" Settings
     State "1" *-- "0..*" ContainerRecord
     State "1" *-- "0..*" AppRecord
+    State "1" *-- "0..1" PendingOperation
     ContainerRecord "1" o-- "0..*" AppRecord : contient
 
-    note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian."
-    note for AppRecord "data_candidate_paths sert à proposer la suppression des données à la désinstallation. Rien n'est supprimé sans accord de l'utilisateur."
+    note for State "Règles à toujours respecter : un seul conteneur principal, des noms de conteneurs et des identifiants d'applications uniques, et chaque container_name d'une application désigne un conteneur enregistré."
+    note for Settings "container_idle_stop_seconds vaut 120 par défaut et reste borné (valeurs minimale et maximale) pour éviter une valeur absurde."
+    note for ContainerRecord "Seuls les conteneurs enregistrés ici (nom en deblauncher ou deblauncher-N) peuvent être arrêtés ou supprimés par DebLauncher."
+    note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian. status vaut ok ou needs_repair."
+    note for AppRecord "desktop_entry_paths et icon_paths sont exactement les fichiers créés à l'installation, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur."
+    note for AppRecord "data_candidate_paths sert à proposer la suppression des données. Rien n'est supprimé sans accord de l'utilisateur."
+    note for PendingOperation "type vaut install, update, uninstall, create_container ou remove_all. Écrit avant la première modification, effacé après la dernière. S'il est présent au démarrage, l'opération a été interrompue : voir activity-rollback.mmd."
