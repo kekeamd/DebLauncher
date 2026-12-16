@@ -1,44 +1,97 @@
 %% Fichier réalisé avec une assistance IA.
+%% Mise à jour d'une application avec un .deb plus récent. Convention : un bloc « Échec » met fin à l'opération
+%% après le traitement décrit dans activity-rollback.mmd.
+%% Rien n'est installé sans que l'utilisateur ait vu et accepté le plan.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
     participant CORE as Cœur DebLauncher
     participant HOST as Assistant hôte
     participant DBX as Distrobox
+    participant MENU as Menu des applications
 
     U->>UI: Fournit un nouveau fichier .deb
-    UI->>UI: Copie le fichier dans le dossier de travail
-    UI->>CORE: Demande la mise à jour
-    CORE->>HOST: Lit le nom du paquet et la version
-    HOST->>DBX: distrobox enter <conteneur> -- dpkg-deb -f ...
-    DBX-->>HOST: Nom du paquet, version, architecture
-    HOST-->>CORE: Métadonnées
-    CORE->>CORE: Compare la version avec la version installée
+    UI->>CORE: Demande la mise à jour, avec le chemin fourni par le portail
 
-    alt Version plus récente
-        CORE-->>UI: Affiche la confirmation de mise à jour
-        U->>UI: Confirme
-        UI->>CORE: Confirme la mise à jour
-        CORE->>HOST: Démarre le conteneur de l'application si besoin
-        HOST->>DBX: distrobox enter <conteneur> -- vérification d'APT
-        CORE->>HOST: Simule puis installe le nouveau .deb
-        HOST->>DBX: apt-get --simulate install ./nouveau.deb
-        HOST->>DBX: apt-get install ./nouveau.deb
-        HOST->>DBX: apt-mark manual paquet et nettoyage du cache APT
-        alt Installation réussie
-            CORE->>HOST: Met à jour le lanceur, le .desktop et l'icône
-            CORE->>CORE: Met à jour la version dans l'état local
-            CORE->>HOST: Supprime le .deb temporaire
-            CORE-->>UI: Mise à jour terminée
-            Note over CORE,UI: Les données de l'application sont conservées.
-        else Échec de l'installation
-            CORE-->>UI: Affiche l'erreur et garde l'ancienne version
-        end
-    else Version égale ou plus ancienne
-        CORE-->>UI: Refuse la mise à jour et explique pourquoi
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+    CORE->>CORE: Copie le .deb dans le dossier de travail sous un nom généré
+
+    CORE->>HOST: Démarre le conteneur principal, qui sert à lire les métadonnées
+    HOST->>DBX: Démarrage, ou accord de l'utilisateur pour le recréer s'il est absent
+    CORE->>HOST: Lit le nom du paquet et la version
+    HOST->>DBX: distrobox enter deblauncher -- dpkg-deb -f
+    DBX-->>HOST: Nom du paquet, version, architecture
+    HOST-->>CORE: Métadonnées, nom validé au format Debian
+    CORE->>CORE: Compare la version avec la version installée, selon les règles Debian
+
+    alt Fichier illisible ou pas un paquet Debian
+        CORE-->>UI: Refuse avec le message « Ce fichier n'est pas un paquet .deb valide »
+    else Architecture incompatible avec celle de l'application
+        CORE-->>UI: Refuse en indiquant l'architecture attendue
     else Paquet non installé
         CORE-->>UI: Propose l'installation normale
         Note over CORE,UI: Voir sequence-install.mmd
+    else Version égale ou plus ancienne, application en bon état
+        CORE-->>UI: Refuse la mise à jour et explique pourquoi
+    else Version plus récente, ou application à réparer
+        CORE->>HOST: Vérifie qu'aucune instance de l'application ne tourne
+        opt Échec : l'application est en cours d'exécution
+            CORE-->>UI: Demande de la fermer avant de réessayer
+        end
+
+        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente
+        CORE->>HOST: Démarre le conteneur de l'application si besoin
+        HOST->>DBX: distrobox enter conteneur -- apt-get update
+        CORE->>HOST: Simule la mise à jour
+        HOST->>DBX: apt-get --simulate install ./nouveau.deb
+        DBX-->>HOST: Résultat de la simulation
+        HOST-->>CORE: Plan de mise à jour ou erreur
+        opt Échec : la simulation échoue
+            CORE-->>UI: Erreur explicite, l'application reste telle quelle
+        end
+
+        CORE-->>UI: Affiche le plan et demande l'accord
+        Note over CORE,UI: Le plan indique la version actuelle et la nouvelle, les dépendances à télécharger, les paquets mis à jour ou retirés, la taille et les scripts d'installation.
+        U->>UI: Accepte ou refuse
+        UI->>CORE: Transmet le choix
+        opt Échec : l'utilisateur refuse le plan
+            CORE-->>UI: Mise à jour annulée, rien n'a été modifié
+        end
+
+        CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
+        HOST->>DBX: apt-get install ./nouveau.deb
+        HOST->>DBX: apt-mark manual paquet
+
+        alt Installation réussie
+            CORE->>HOST: Relit les fichiers du paquet
+            HOST->>DBX: dpkg -L paquet
+            DBX-->>HOST: Liste des fichiers du paquet
+            CORE->>HOST: Met à jour le lanceur, le .desktop et l'icône
+            HOST->>MENU: Écrit les nouveaux fichiers puis retire ceux devenus obsolètes
+            CORE->>CORE: Met à jour la version, les chemins et le statut ok dans l'état local, écriture atomique
+            CORE->>CORE: Efface le journal d'opération
+            CORE-->>UI: Mise à jour terminée
+            Note over CORE,UI: Les données de l'application sont conservées.
+        else Échec de l'installation
+            CORE->>HOST: Répare dpkg si nécessaire
+            HOST->>DBX: dpkg --configure -a puis apt-get -f install
+            HOST->>DBX: dpkg-query, pour vérifier la version réellement installée
+            DBX-->>HOST: Version et état du paquet
+            alt Ancienne version intacte
+                CORE-->>UI: Affiche l'erreur et garde l'ancienne version
+            else Ancienne version endommagée
+                CORE->>CORE: Marque l'application needs_repair
+                CORE-->>UI: Explique le problème et propose de réinstaller avec un .deb
+            end
+        end
     end
 
-    CORE->>HOST: Demande l'arrêt différé si aucune application ne tourne
+    Note over CORE,HOST: Dans tous les cas, la fin est la même.
+    CORE->>HOST: Supprime le .deb temporaire
+    HOST->>DBX: apt-get clean
+    CORE->>CORE: Efface le journal s'il reste et libère le verrou d'opération
+    CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence

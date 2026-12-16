@@ -1,0 +1,61 @@
+%% Fichier réalisé avec une assistance IA.
+%% Suppression de DebLauncher et de tout ce qu'il a créé hors de son dossier Flatpak. À faire avant de désinstaller le Flatpak.
+%% Convention : un bloc « Échec » met fin à l'opération. Comme une désinstallation, elle se termine vers l'avant
+%% (voir activity-rollback.mmd) : chaque étape est répétable sans danger.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Demande de supprimer DebLauncher et tout ce qu'il a créé
+    UI->>CORE: Demande la suppression totale
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Vérifie qu'aucune application installée ne tourne
+    opt Échec : des applications tournent
+        CORE-->>UI: Liste les applications à fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
+    CORE->>HOST: Contrôle chaque chemin
+    HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
+    CORE-->>UI: Affiche le résumé : applications, conteneurs, entrées de menu, et dossiers de données décochés par défaut
+    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent.
+    U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
+    UI->>CORE: Transmet le choix
+
+    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec le choix
+    loop Pour chaque conteneur enregistré
+        CORE->>HOST: Arrête et détruit le conteneur
+        HOST->>DBX: distrobox stop puis distrobox rm
+        opt Échec : le conteneur ne peut pas être supprimé
+            CORE->>CORE: Note le conteneur restant dans le journal et continue avec les autres
+        end
+    end
+
+    CORE->>HOST: Retire toutes les entrées de menu et les icônes
+    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local
+
+    opt Suppression des données demandée
+        CORE->>CORE: Revérifie chaque chemin juste avant de supprimer
+        CORE->>HOST: Supprime uniquement les dossiers cochés
+    end
+
+    CORE->>CORE: Vide l'état local, écriture atomique
+    alt Tout a été supprimé
+        CORE->>CORE: Efface le journal d'opération
+        CORE-->>UI: Suppression terminée
+        Note over CORE,UI: Il ne reste plus rien hors du dossier du Flatpak. Pour finir, désinstaller le Flatpak avec l'option de suppression de ses données.
+    else Des éléments restent
+        CORE-->>UI: Indique ce qui reste et propose de réessayer, le journal est conservé
+    end
+    CORE->>CORE: Libère le verrou d'opération
