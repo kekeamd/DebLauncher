@@ -1,0 +1,31 @@
+%% Fichier réalisé avec une assistance IA.
+sequenceDiagram
+    actor U as Utilisateur
+    participant MENU as Menu des applications
+    participant RUN as Lanceur deblauncher-run
+    participant LOCK as Références et minuterie
+    participant DBX as Distrobox
+    participant APP as Application dans le conteneur
+
+    U->>MENU: Clique sur une application installée
+    MENU->>RUN: Lance deblauncher-run <application>
+    RUN->>LOCK: Ajoute une référence pour le conteneur
+    alt Conteneur arrêté
+        RUN->>DBX: Démarre le conteneur si besoin
+        DBX-->>RUN: Conteneur prêt
+    end
+    RUN->>APP: Lance l'application avec distrobox enter
+    Note over LOCK: La minuterie d'inactivité est annulée.
+
+    U->>APP: Utilise l'application
+    APP-->>RUN: L'application se termine
+    RUN->>LOCK: Retire la référence du conteneur
+
+    alt D'autres applications tournent encore dans le conteneur
+        LOCK->>LOCK: Ne rien arrêter
+    else Plus aucune application ni opération en cours
+        LOCK->>LOCK: Démarre la minuterie d'inactivité
+        Note over LOCK: Un lancement pendant la minuterie l'annule.
+        LOCK->>DBX: À la fin de la minuterie, arrête le conteneur
+        DBX-->>LOCK: Conteneur arrêté
+    end

@@ -1,0 +1,23 @@
+%% Fichier réalisé avec une assistance IA.
+flowchart TD
+    start["Demande d'installation d'un .deb"] --> meta["Lire le nom du paquet et la version"]
+    meta --> testMain["Tester l'installation dans le conteneur principal<br/>apt-get --simulate"]
+    testMain --> okMain{"Simulation réussie ?"}
+    okMain -->|Oui| installMain["Installer dans le conteneur principal"]
+    okMain -->|Non| scan["Tester successivement les conteneurs de secours existants"]
+    scan --> okOther{"Un conteneur accepte l'installation ?"}
+    okOther -->|Oui| installOther["Installer dans ce conteneur de secours"]
+    okOther -->|Non| create["Créer un nouveau conteneur deblauncher-N"]
+    create --> testNew["Tester l'installation dans le nouveau conteneur"]
+    testNew --> okNew{"Simulation réussie ?"}
+    okNew -->|Oui| installNew["Installer dans le nouveau conteneur"]
+    okNew -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
+    destroy --> error["Afficher l'erreur et ne rien installer"]
+    installMain --> save["Enregistrer l'application et son conteneur"]
+    installOther --> save
+    installNew --> save
+    save --> idle["Programmer l'arrêt du conteneur si inactif"]
+
+    uninstall["Désinstallation d'une application"] --> empty{"Conteneur de secours vide ?"}
+    empty -->|Oui| remove["Arrêter et détruire le conteneur"]
+    empty -->|Non| keep["Conserver le conteneur pour les autres applications"]

@@ -1,0 +1,48 @@
+%% Fichier réalisé avec une assistance IA.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Sélectionne un fichier .deb
+    UI->>UI: Copie le fichier depuis le portail vers le dossier de travail
+    UI->>CORE: Demande l'installation du fichier copié
+    CORE->>HOST: Prépare le conteneur principal
+    HOST->>DBX: distrobox create ou démarrage si nécessaire
+    DBX-->>HOST: Conteneur prêt
+    HOST-->>CORE: Conteneur prêt
+    CORE->>HOST: Lit les métadonnées du .deb
+    HOST->>DBX: distrobox enter deblauncher -- dpkg-deb -f ...
+    DBX-->>HOST: Nom du paquet, version, architecture
+    HOST-->>CORE: Métadonnées
+
+    alt Paquet déjà suivi avec une version plus récente
+        CORE-->>UI: Propose la mise à jour
+        Note over CORE,UI: Voir sequence-update.mmd
+    else Paquet déjà suivi avec une version égale ou plus ancienne
+        CORE-->>UI: Refuse avec un message clair
+    else Nouveau paquet
+        CORE->>HOST: Simule l'installation dans le conteneur principal
+        HOST->>DBX: distrobox enter deblauncher -- apt-get --simulate install ./paquet.deb
+        DBX-->>HOST: Résultat de la simulation
+        HOST-->>CORE: Résultat
+        alt Simulation réussie
+            CORE->>HOST: Installe le paquet
+            HOST->>DBX: apt-get install ./paquet.deb
+            HOST->>DBX: apt-mark manual paquet et nettoyage du cache APT
+            CORE->>HOST: Intègre l'application au menu
+            HOST->>MENU: Crée le lanceur, le fichier .desktop et l'icône
+            CORE->>CORE: Enregistre l'application dans l'état local
+            CORE->>HOST: Supprime le .deb temporaire
+            CORE-->>UI: Installation réussie
+        else Conflit détecté
+            CORE->>CORE: Applique la stratégie de conflit entre conteneurs
+            Note over CORE,HOST: Voir activity-conflict.mmd
+            CORE-->>UI: Résultat ou erreur explicite
+        end
+    end
+
+    CORE->>HOST: Demande l'arrêt différé si aucune application ne tourne

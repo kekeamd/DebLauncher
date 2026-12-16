@@ -1,0 +1,30 @@
+%% Fichier réalisé avec une assistance IA.
+stateDiagram-v2
+    state "Absent" as Absent
+    state "Création en cours" as Creating
+    state "Démarrage en cours" as Starting
+    state "En marche, inactif" as Idle
+    state "En marche, utilisé" as Busy
+    state "Arrêt en cours" as Stopping
+    state "Arrêté" as Stopped
+    state "Suppression en cours" as Removing
+
+    [*] --> Absent
+    Absent --> Creating: Première utilisation
+    Creating --> Starting: Conteneur créé
+    Creating --> Absent: Échec de création, nettoyage
+    Absent --> Starting: Conteneur existant à démarrer
+    Starting --> Idle: Démarrage terminé
+    Starting --> Stopped: Échec du démarrage, erreur signalée
+    Stopped --> Starting: Installation, mise à jour, désinstallation ou lancement
+    Idle --> Busy: Application lancée ou opération APT en cours
+    Busy --> Idle: Dernière application terminée ou opération finie
+    Idle --> Stopping: Fin de la minuterie d'inactivité ou arrêt demandé
+    Stopping --> Stopped: Arrêt confirmé
+    Stopped --> Removing: Conteneur de secours vide ou suppression demandée
+    Removing --> Absent: Conteneur supprimé
+
+    note right of Idle
+        Aucun conteneur ne démarre à l'ouverture de la session.
+        La minuterie est annulée si une application démarre.
+    end note

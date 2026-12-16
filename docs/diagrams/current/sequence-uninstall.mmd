@@ -1,0 +1,41 @@
+%% Fichier réalisé avec une assistance IA.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Choisit une application et demande la désinstallation
+    UI->>CORE: Demande la désinstallation
+    CORE->>CORE: Prépare la liste des dossiers de données possibles
+    CORE-->>UI: Affiche la confirmation et l'option de suppression des données
+    U->>UI: Confirme la désinstallation et choisit ou non de supprimer les données
+    UI->>CORE: Transmet le choix
+
+    CORE->>HOST: Démarre le conteneur de l'application si besoin
+    HOST->>DBX: distrobox enter <conteneur> -- vérification d'APT
+    CORE->>HOST: Désinstalle le paquet
+    HOST->>DBX: apt-get remove --purge <paquet>
+    HOST->>DBX: apt-get autoremove --purge
+    HOST->>DBX: nettoie le cache APT
+
+    CORE->>HOST: Retire l'intégration au menu
+    HOST->>MENU: Supprime le lanceur, le .desktop et l'icône
+    CORE->>CORE: Retire l'application de l'état local
+
+    alt Suppression des données demandée
+        CORE->>CORE: Vérifie que chaque chemin est dans un dossier XDG autorisé
+        CORE->>HOST: Supprime uniquement les dossiers de données confirmés
+        CORE-->>UI: Désinstallation terminée avec suppression des données
+    else Données à conserver
+        CORE-->>UI: Désinstallation terminée, données conservées
+    end
+
+    alt Conteneur de secours devenu vide
+        CORE->>HOST: Arrête et détruit le conteneur de secours
+        HOST->>DBX: distrobox stop puis distrobox rm
+    else Conteneur principal ou conteneur encore utilisé
+        CORE->>HOST: Demande l'arrêt différé si aucune application ne tourne
+    end

@@ -1,0 +1,49 @@
+%% Fichier réalisé avec une assistance IA.
+flowchart TB
+    subgraph FLATPAK["Application Flatpak io.github.kekeamd.DebLauncher"]
+        ui["Interface GTK4 et Libadwaita<br/>fichiers Blueprint"]
+        controller["Contrôleur de l'application<br/>Python"]
+        logic["Cœur métier<br/>versions, état, conteneurs"]
+        bridge["Pont vers l'hôte<br/>flatpak-spawn --host"]
+        store[("État local<br/>JSON dans le dossier Flatpak")]
+        portal["Portails XDG<br/>sélecteur de fichiers, notifications"]
+    end
+
+    subgraph HOST["Hôte Bazzite, session utilisateur"]
+        helper["Assistant hôte<br/>deblauncher-host"]
+        launcher["Lanceur des applications<br/>deblauncher-run"]
+        desktop[("Menu des applications<br/>fichiers .desktop et icônes")]
+        work[("Dossier de travail partagé<br/>copies temporaires des .deb")]
+        distrobox["Distrobox et Podman"]
+    end
+
+    subgraph CONTAINERS["Conteneurs Debian"]
+        main[("deblauncher<br/>conteneur principal")]
+        secondary[("deblauncher-2, deblauncher-3...<br/>conteneurs de secours")]
+        apt["APT<br/>paquets et dépendances"]
+    end
+
+    user(("Utilisateur"))
+    deb[("Fichier .deb")]
+    app["Application lancée depuis le menu"]
+
+    user --> ui
+    ui <--> controller
+    controller <--> logic
+    controller <--> store
+    ui <--> portal
+    portal <--> deb
+    logic <--> bridge
+    bridge <--> helper
+    helper <--> work
+    helper <--> distrobox
+    helper --> desktop
+    helper --> launcher
+    desktop --> user
+    user --> app
+    app --> launcher
+    launcher --> distrobox
+    distrobox <--> main
+    distrobox <--> secondary
+    main <--> apt
+    secondary <--> apt

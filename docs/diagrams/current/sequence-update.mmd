@@ -1,0 +1,44 @@
+%% Fichier réalisé avec une assistance IA.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+
+    U->>UI: Fournit un nouveau fichier .deb
+    UI->>UI: Copie le fichier dans le dossier de travail
+    UI->>CORE: Demande la mise à jour
+    CORE->>HOST: Lit le nom du paquet et la version
+    HOST->>DBX: distrobox enter <conteneur> -- dpkg-deb -f ...
+    DBX-->>HOST: Nom du paquet, version, architecture
+    HOST-->>CORE: Métadonnées
+    CORE->>CORE: Compare la version avec la version installée
+
+    alt Version plus récente
+        CORE-->>UI: Affiche la confirmation de mise à jour
+        U->>UI: Confirme
+        UI->>CORE: Confirme la mise à jour
+        CORE->>HOST: Démarre le conteneur de l'application si besoin
+        HOST->>DBX: distrobox enter <conteneur> -- vérification d'APT
+        CORE->>HOST: Simule puis installe le nouveau .deb
+        HOST->>DBX: apt-get --simulate install ./nouveau.deb
+        HOST->>DBX: apt-get install ./nouveau.deb
+        HOST->>DBX: apt-mark manual paquet et nettoyage du cache APT
+        alt Installation réussie
+            CORE->>HOST: Met à jour le lanceur, le .desktop et l'icône
+            CORE->>CORE: Met à jour la version dans l'état local
+            CORE->>HOST: Supprime le .deb temporaire
+            CORE-->>UI: Mise à jour terminée
+            Note over CORE,UI: Les données de l'application sont conservées.
+        else Échec de l'installation
+            CORE-->>UI: Affiche l'erreur et garde l'ancienne version
+        end
+    else Version égale ou plus ancienne
+        CORE-->>UI: Refuse la mise à jour et explique pourquoi
+    else Paquet non installé
+        CORE-->>UI: Propose l'installation normale
+        Note over CORE,UI: Voir sequence-install.mmd
+    end
+
+    CORE->>HOST: Demande l'arrêt différé si aucune application ne tourne

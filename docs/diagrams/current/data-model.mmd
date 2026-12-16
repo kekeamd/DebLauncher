@@ -1,0 +1,44 @@
+%% Fichier réalisé avec une assistance IA.
+classDiagram
+    class State {
+        +int schema_version
+        +Settings settings
+        +ContainerRecord[] containers
+        +AppRecord[] apps
+    }
+
+    class Settings {
+        +string language
+        +bool deb_association_prompted
+        +bool deb_association_enabled
+        +int container_idle_stop_seconds
+    }
+
+    class ContainerRecord {
+        +string name
+        +bool primary
+        +string image
+        +int order
+    }
+
+    class AppRecord {
+        +string id
+        +string display_name
+        +string package_name
+        +string version
+        +string architecture
+        +string container_name
+        +string[] desktop_entry_paths
+        +string[] icon_paths
+        +string[] data_candidate_paths
+        +string installed_at
+        +string updated_at
+    }
+
+    State "1" *-- "1" Settings
+    State "1" *-- "0..*" ContainerRecord
+    State "1" *-- "0..*" AppRecord
+    ContainerRecord "1" o-- "0..*" AppRecord : contient
+
+    note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian."
+    note for AppRecord "data_candidate_paths sert à proposer la suppression des données à la désinstallation. Rien n'est supprimé sans accord de l'utilisateur."
