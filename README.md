@@ -21,13 +21,16 @@ Il n'existe pas encore de version installable de DebLauncher.
 - Arrêter un conteneur après une période d'inactivité de 2 minutes par défaut. Cette durée est réglable.
 - Ne pas arrêter brutalement une application en cours. Partager le compteur d'activité avec le lanceur `deblauncher-run`.
 - Simuler l'installation avec `apt-get --simulate` avant de modifier le conteneur.
+- Afficher le résultat de la simulation avant d'installer ou de mettre à jour : le paquet, ses dépendances, les paquets mis à jour ou retirés, la taille. Installer seulement après l'accord de l'utilisateur. Demander aussi son accord avant de créer un conteneur.
 - Marquer le paquet comme installé manuellement avec `apt-mark manual`. Garder les dépendances et nettoyer le cache APT.
 - Ne conserver aucun fichier `.deb` après une installation ou une mise à jour.
-- Mettre à jour une application avec un `.deb` fourni par l'utilisateur. Comparer le nom du paquet et la version avec les règles de version Debian. Demander confirmation, puis réinstaller dans le même conteneur. Garder l'ancienne version si l'installation échoue.
+- Mettre à jour une application avec un `.deb` fourni par l'utilisateur. Comparer le nom du paquet et la version avec les règles de version Debian. Demander confirmation, puis réinstaller dans le même conteneur. Garder l'ancienne version si l'installation échoue. Si elle est abîmée, marquer l'application « à réparer ».
 - Désinstaller un paquet avec `apt-get remove --purge`, `apt-get autoremove --purge` et le nettoyage du cache APT.
 - Proposer de supprimer ou de conserver les données de l'application. Ne supprimer que les dossiers XDG confirmés par l'utilisateur.
 - Arrêter et détruire un conteneur de secours devenu vide.
-- Ajouter les applications au menu avec un fichier `.desktop`, une icône et un lanceur.
+- Ajouter les applications au menu avec un fichier `.desktop`, une icône et un lanceur. Les entrées disparaissent du menu si le Flatpak est désinstallé.
+- Avertir quand un paquet n'a pas d'entrée de menu. Ne l'installer qu'après un accord explicite. Il ne pourra pas être lancé depuis DebLauncher.
+- Supprimer DebLauncher et tout ce qu'il a créé depuis l'interface, avant de désinstaller le Flatpak.
 - Suivre le thème clair ou sombre du système. Afficher l'interface en français ou en anglais selon la langue du système.
 - Proposer l'association des fichiers `.deb` avec DebLauncher après accord de l'utilisateur.
 
@@ -37,10 +40,23 @@ La mise à jour automatique des applications n'est pas dans la v1. Elle est not�
 
 - L'application principale est un Flatpak GTK4 et Libadwaita, avec des interfaces Blueprint et un identifiant `io.github.kekeamd.DebLauncher`.
 - La logique métier est séparée de l'interface. Elle gère les versions, l'état local, les conteneurs et les commandes APT.
-- Le Flatpak appelle l'hôte avec `flatpak-spawn --host`. Un assistant hôte, `deblauncher-host`, exécute Distrobox, Podman et APT.
+- Le Flatpak appelle l'hôte avec `flatpak-spawn --host`. Un assistant hôte, `deblauncher-host`, exécute Distrobox, Podman et APT. Les scripts `deblauncher-host` et `deblauncher-run` restent dans le Flatpak. L'hôte les exécute depuis le dossier du Flatpak, sans copie.
 - Le lanceur `deblauncher-run` démarre une application depuis le menu et partage le compteur d'activité avec DebLauncher.
-- L'état des applications et des conteneurs est conservé dans un fichier JSON local, sous `~/.var/app/io.github.kekeamd.DebLauncher/`.
-- Les fichiers `.desktop` et les icônes sont placés dans `~/.local/share/`.
+- L'état des applications et des conteneurs est conservé dans un fichier JSON local, sous `~/.var/app/io.github.kekeamd.DebLauncher/`. Le dossier de travail, les verrous et les icônes sont au même endroit.
+- Les fichiers `.desktop` sont placés dans `~/.local/share/applications/`. Leur clé `TryExec` pointe vers un script du Flatpak, ce qui les masque si le Flatpak est désinstallé.
+
+## Désinstaller DebLauncher
+
+Un Flatpak ne peut pas exécuter de code quand on le désinstalle. L'ordre à suivre :
+
+1. Dans DebLauncher, choisir « Supprimer DebLauncher et tout ce qu'il a créé ». Les conteneurs, les entrées de menu et les icônes sont supprimés. Les données des applications ne le sont que si l'utilisateur les coche.
+2. Désinstaller le Flatpak avec `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`.
+
+Si le Flatpak est désinstallé en premier, les entrées de menu disparaissent seules, mais les conteneurs `deblauncher*` restent dans Podman. Il faut alors les supprimer à la main avec `distrobox rm`.
+
+## Sécurité
+
+Un conteneur Distrobox isole les paquets du système de base, mais pas les données de l'utilisateur : il partage le dossier personnel. N'installez que des `.deb` de sources de confiance. DebLauncher affiche ce qui sera installé et demande l'accord avant d'agir. Un indicateur de confiance pour les paquets est noté dans les [pistes futures](docs/ROADMAP.md).
 
 ## Documentation
 
