@@ -1,0 +1,65 @@
+<!-- Fichier réalisé avec une assistance IA. -->
+
+# Pistes futures
+
+Ces éléments sont hors périmètre de la v1.
+
+## Mise à jour automatique des applications
+
+En v1, l'utilisateur fournit un nouveau fichier `.deb`. DebLauncher compare le nom du paquet et la version, puis propose la mise à jour s'il est plus récent.
+
+La mise à jour automatique pourrait vérifier plus tard des sources définies par l'utilisateur.
+
+## Indicateurs de confiance d'un `.deb`
+
+Un conteneur Distrobox partage le dossier personnel : un paquet malveillant peut lire et modifier les fichiers de l'utilisateur. La v1 demande donc l'accord avant d'installer. Cette piste vise à aider l'utilisateur à décider.
+
+Avant l'accord, afficher des signaux calculés à partir du paquet, puis éventuellement un score qui les résume.
+
+Signaux simples, lisibles dans le `.deb` :
+
+- scripts `preinst`, `postinst`, `prerm` ou `postrm` présents, avec leur contenu consultable ;
+- ajout d'un dépôt APT ou d'une clé de signature (fichiers sous `/etc/apt/sources.list.d` ou `/etc/apt/trusted.gpg.d`), car les mises à jour viendraient ensuite d'une source inconnue ;
+- services systemd, tâches planifiées ou fichiers de démarrage automatique ;
+- binaires `setuid` ou `setgid` ;
+- fichiers installés hors de `/usr` et de `/opt` ;
+- origine des dépendances : dépôts Debian officiels ou autre source ;
+- nombre de dépendances ajoutées et taille totale ;
+- paquet non signé, ou signature invalide.
+
+Signaux croisés avec des sources externes :
+
+- vulnérabilités connues des dépendances, avec le suivi de sécurité de Debian ;
+- analyse antivirus optionnelle, par exemple ClamAV ;
+- ancienneté et réputation de l'éditeur, quand l'information existe.
+
+Présentation :
+
+- un score simple, par exemple de A à E, toujours accompagné du détail des signaux ;
+- jamais présenté comme une garantie. Un paquet bien noté peut être dangereux, un paquet mal noté peut être légitime.
+
+## Isolation du dossier personnel
+
+Option pour créer un conteneur avec un dossier personnel séparé (`distrobox create --home`). Elle limite ce qu'une application peut lire, mais elle empêche le partage de fichiers avec l'hôte. À réserver aux paquets peu fiables.
+
+## Réparation guidée
+
+- Bouton « Réparer » sur une application marquée « à réparer » : démarrer le conteneur, vérifier le paquet, régénérer le lanceur et l'icône depuis les fichiers du paquet.
+- Aujourd'hui, la seule réparation est de réinstaller avec un `.deb`.
+
+## Reprise d'un état perdu ou inconnu
+
+- Reconstruire la liste des applications depuis les lanceurs marqués DebLauncher et les conteneurs `deblauncher*` existants.
+- Lister les conteneurs ou lanceurs absents de l'état local, avec le choix de les adopter ou de les nettoyer. Jamais de suppression automatique.
+
+## Nettoyage après une désinstallation directe du Flatpak
+
+- Outil ou commande qui supprime les conteneurs `deblauncher*` restés dans Podman quand le Flatpak a été désinstallé sans passer par « Supprimer DebLauncher ».
+
+## Paquets sans entrée de menu
+
+- Permettre d'ouvrir un terminal dans le conteneur du paquet, pour les outils en ligne de commande.
+
+## Limite de conteneurs
+
+- Réglage `max_containers` pour limiter le nombre de conteneurs de secours. Avec l'accord demandé avant chaque création, le risque est déjà borné en v1.

@@ -9,6 +9,7 @@ Ces diagrammes sont des sources Mermaid. Ils décrivent l'architecture prévue a
 - `current/` contient les diagrammes proposés et évolutifs.
 - Après validation, une copie est placée dans `initial/`. Cette copie ne change plus.
 - Chaque changement ultérieur modifie seulement `current/`. `initial/` reste la référence validée.
+- `preview.md` est une copie des diagrammes de `current/` pour GitHub. Il se régénère à chaque changement d'un diagramme.
 
 ## Contenu
 
@@ -17,26 +18,48 @@ Ces diagrammes sont des sources Mermaid. Ils décrivent l'architecture prévue a
 | `use-cases.mmd` | Cas d'utilisation |
 | `components.mmd` | Composants de l'application, de l'hôte et des conteneurs |
 | `data-model.mmd` | Modèle des données conservées |
+| `activity-startup-reconcile.mmd` | Vérifications et reprise à l'ouverture de l'application |
 | `sequence-install.mmd` | Installation d'un `.deb` |
 | `sequence-update.mmd` | Mise à jour par un `.deb` plus récent |
 | `sequence-uninstall.mmd` | Désinstallation et choix des données |
+| `sequence-remove-all.mmd` | Suppression de DebLauncher et de tout ce qu'il a créé |
 | `sequence-launch-stop.mmd` | Démarrage et arrêt d'un conteneur |
 | `activity-conflict.mmd` | Choix du conteneur en cas de conflit |
+| `activity-rollback.mmd` | Annulation ou reprise après un échec ou une interruption |
 | `states-container.mmd` | États d'un conteneur |
 
 ## Points clés
 
 - Le conteneur principal s'appelle `deblauncher`. Les conteneurs de secours s'appellent `deblauncher-2`, `deblauncher-3`, etc.
 - Un conteneur démarre seulement quand une application ou une opération en a besoin.
-- Un conteneur s'arrête après une période d'inactivité. Aucun conteneur ne démarre à l'ouverture de la session.
+- Un conteneur s'arrête après une période d'inactivité de 2 minutes par défaut. Aucun conteneur ne démarre à l'ouverture de la session.
 - Les conteneurs de secours vides sont arrêtés et détruits tout de suite.
 - Aucun fichier `.deb` n'est conservé après une installation ou une mise à jour.
+- Rien n'est installé et aucun conteneur n'est créé sans l'accord de l'utilisateur. Avant d'installer ou de mettre à jour, DebLauncher affiche les paquets concernés : le paquet, ses dépendances, les paquets mis à jour ou retirés, et la taille.
+- Un paquet sans entrée de menu n'est installé qu'après un avertissement et un accord explicite. Il ne peut pas être lancé depuis DebLauncher.
 - Le Flatpak appelle Distrobox et les outils de l'hôte avec `flatpak-spawn --host`.
-- Le dossier de travail est sous `~/.var/app/io.github.kekeamd.DebLauncher/`. L'hôte et le conteneur peuvent lire le même chemin.
+- Les scripts `deblauncher-host` et `deblauncher-run` restent dans le Flatpak. L'hôte les exécute depuis le dossier du Flatpak, sans copie.
+- Le dossier de travail, l'état, les verrous et les icônes sont sous `~/.var/app/io.github.kekeamd.DebLauncher/`. L'hôte et le conteneur peuvent lire le même chemin.
+- Les fichiers `.desktop` sont dans `~/.local/share/applications/`. Leur clé `TryExec` pointe vers un script du Flatpak : si le Flatpak est désinstallé, les entrées disparaissent du menu.
 - La suppression des données est toujours proposée. Seuls les dossiers confirmés par l'utilisateur sont supprimés.
 
-## Aperçu
+## Désinstaller DebLauncher
 
-- Sur GitHub : ouvrir [`preview.md`](preview.md). GitHub affiche les diagrammes.
-- Sur le site Mermaid Live Editor : coller le contenu d'un fichier `.mmd`.
-- Dans un éditeur compatible Mermaid, par exemple VS Code avec une extension Mermaid : ouvrir le fichier `.mmd`.
+Un Flatpak ne peut pas exécuter de code quand on le désinstalle. Il y a donc un ordre à suivre :
+
+1. Dans DebLauncher, choisir « Supprimer DebLauncher et tout ce qu'il a créé ». Les conteneurs, les entrées de menu et les icônes sont supprimés. Les données des applications ne le sont que si l'utilisateur les coche.
+2. Désinstaller le Flatpak avec `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`.
+
+Si le Flatpak est désinstallé en premier, les entrées de menu disparaissent seules, mais les conteneurs `deblauncher*` restent dans Podman. Il faut alors les supprimer à la main avec `distrobox rm`.
+
+## Règles à respecter
+
+1. Un seul changement à la fois. Une installation, une mise à jour, une désinstallation ou une suppression totale prend le verrou d'opération.
+2. Le journal d'opération est écrit avant la première modification et effacé après la dernière. S'il reste au démarrage, l'opération a été interrompue.
+3. L'état local n'est jamais écrit à moitié : fichier temporaire, renommage, copie `.bak`.
+4. DebLauncher ne supprime que ce qu'il a créé : les fichiers listés dans l'enregistrement et les conteneurs de l'état local.
+5. Aucune suppression de données sans accord explicite, dossier par dossier, décochés par défaut. Chaque chemin est revérifié juste avant la suppression.
+6. Jamais de shell, jamais de texte libre dans une commande. L'assistant hôte lance seulement des commandes prévues, avec des arguments validés.
+7. Un conteneur utilisé n'est jamais arrêté ni supprimé automatiquement.
+8. Une application ne se lance pas pendant sa propre mise à jour ou désinstallation, et inversement.
+9. Une erreur est toujours expliquée : ce qui s'est passé, si quelque chose a été modifié, et que faire ensuite.
