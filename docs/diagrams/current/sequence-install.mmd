@@ -104,5 +104,6 @@ sequenceDiagram
 
     Note over CORE,HOST: Dans tous les cas, succès, refus ou échec, la fin est la même.
     CORE->>HOST: Supprime le .deb temporaire
+    HOST->>DBX: apt-get clean
     CORE->>CORE: Libère le verrou d'opération
     CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence

@@ -1,31 +1,79 @@
 %% Fichier réalisé avec une assistance IA.
+%% Lancement d'une application, arrêt différé du conteneur, et comportement face aux cas tordus
+%% (plantage du lanceur, application détachée, lancement pendant un arrêt, opération en cours).
 sequenceDiagram
     actor U as Utilisateur
     participant MENU as Menu des applications
     participant RUN as Lanceur deblauncher-run
-    participant LOCK as Références et minuterie
+    participant LOCK as Verrous et références
+    participant TMR as Minuterie d'inactivité
     participant DBX as Distrobox
     participant APP as Application dans le conteneur
+    participant NOTIF as Notifications
+
+    Note over RUN,NOTIF: Le conteneur et la commande sont écrits dans le .desktop, donc le lancement ne dépend pas de l'état local. Le lanceur appartient au Flatpak : s'il est désinstallé, TryExec échoue et l'entrée disparaît du menu.
+    Note over RUN,NOTIF: Un bloc d'échec se termine toujours par une notification, car il n'y a pas de fenêtre DebLauncher à ce moment.
 
     U->>MENU: Clique sur une application installée
-    MENU->>RUN: Lance deblauncher-run <application>
-    RUN->>LOCK: Ajoute une référence pour le conteneur
-    alt Conteneur arrêté
-        RUN->>DBX: Démarre le conteneur si besoin
-        DBX-->>RUN: Conteneur prêt
-    end
-    RUN->>APP: Lance l'application avec distrobox enter
-    Note over LOCK: La minuterie d'inactivité est annulée.
+    MENU->>RUN: Lance le script du Flatpak avec le conteneur et la commande d'origine
+    RUN->>LOCK: Demande le verrou du conteneur, attente limitée
 
-    U->>APP: Utilise l'application
-    APP-->>RUN: L'application se termine
-    RUN->>LOCK: Retire la référence du conteneur
+    alt Verrou non obtenu dans le délai
+        RUN->>NOTIF: Le conteneur est occupé, réessayez dans un instant
+        Note over RUN,NOTIF: Fin
+    else Verrou obtenu
+        LOCK->>LOCK: Supprime les références périmées, processus disparu ou PID réutilisé
+        alt Mise à jour ou désinstallation de cette application en cours
+            RUN->>NOTIF: Une opération est en cours sur cette application, réessayez plus tard
+            RUN->>LOCK: Libère le verrou
+            Note over RUN,NOTIF: Fin
+        else Lancement possible
+            RUN->>LOCK: Ajoute une référence avec PID, heure de démarrage du processus et application
+            RUN->>TMR: Annule la minuterie d'inactivité
+            opt Conteneur arrêté
+                RUN->>DBX: Démarre le conteneur
+                DBX-->>RUN: Conteneur prêt ou erreur
+            end
+            opt Échec du démarrage du conteneur
+                RUN->>LOCK: Retire la référence et libère le verrou
+                RUN->>NOTIF: Impossible de démarrer le conteneur, avec le détail technique
+                Note over RUN,NOTIF: Fin
+            end
+            RUN->>LOCK: Libère le verrou
+            RUN->>APP: Lance l'application avec distrobox enter
 
-    alt D'autres applications tournent encore dans le conteneur
-        LOCK->>LOCK: Ne rien arrêter
-    else Plus aucune application ni opération en cours
-        LOCK->>LOCK: Démarre la minuterie d'inactivité
-        Note over LOCK: Un lancement pendant la minuterie l'annule.
-        LOCK->>DBX: À la fin de la minuterie, arrête le conteneur
-        DBX-->>LOCK: Conteneur arrêté
+            U->>APP: Utilise l'application
+            APP-->>RUN: L'application se termine avec un code de sortie
+
+            opt Sortie en erreur dans les premières secondes
+                RUN->>NOTIF: L'application s'est fermée de façon inattendue
+            end
+
+            RUN->>LOCK: Demande le verrou, retire sa référence
+            alt D'autres références ou une opération en cours
+                LOCK->>LOCK: Ne rien arrêter
+            else Plus aucune référence ni opération
+                RUN->>TMR: Arme la minuterie d'inactivité
+                Note over TMR: Un lancement pendant la minuterie l'annule. Durée par défaut : 2 minutes, réglable.
+            end
+            RUN->>LOCK: Libère le verrou
+        end
     end
+
+    Note over TMR,DBX: À l'échéance de la minuterie
+    TMR->>LOCK: Demande le verrou du conteneur
+    LOCK->>LOCK: Supprime les références périmées
+    alt Une référence ou une opération existe
+        TMR->>TMR: Ne rien arrêter
+    else Aucune référence ni opération
+        TMR->>DBX: Liste les processus du conteneur, hors processus de base
+        alt Des processus tournent encore, application détachée
+            TMR->>TMR: Réarme la minuterie
+        else Plus rien ne tourne
+            TMR->>DBX: Arrête le conteneur, verrou conservé
+            DBX-->>TMR: Conteneur arrêté ou erreur
+            Note over TMR,DBX: En cas d'erreur d'arrêt, l'erreur est journalisée et une nouvelle tentative a lieu à la minuterie suivante.
+        end
+    end
+    TMR->>LOCK: Libère le verrou
+    Note over LOCK: Un lancement qui arrive pendant l'arrêt attend la libération du verrou, puis redémarre le conteneur.
