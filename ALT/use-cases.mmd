@@ -1,0 +1,57 @@
+%% Fichier réalisé avec une assistance IA.
+flowchart LR
+    user(("Utilisateur"))
+    fm(("Gestionnaire de fichiers"))
+    menu(("Menu des applications"))
+    system(("Système"))
+
+    subgraph DL["DebLauncher"]
+        uc_install["Installer un fichier .deb"]
+        uc_open["Ouvrir un .deb depuis le gestionnaire de fichiers"]
+        uc_plan["Voir les paquets concernés et donner son accord"]
+        uc_update["Mettre à jour une application avec un .deb plus récent"]
+        uc_uninstall["Désinstaller une application"]
+        uc_data["Choisir de supprimer ou de conserver les données"]
+        uc_list["Voir les applications installées"]
+        uc_launch["Lancer une application"]
+        uc_stop["Arrêter le conteneur inactif"]
+        uc_assoc["Proposer l'association des fichiers .deb"]
+        uc_conflict["Utiliser un autre conteneur en cas de conflit, avec accord"]
+        uc_rollback["Annuler ou terminer proprement en cas d'échec"]
+        uc_check["Vérifier l'état au démarrage"]
+        uc_wipe["Supprimer DebLauncher et tout ce qu'il a créé"]
+    end
+
+    distrobox[("Distrobox et Podman")]
+    apt[("APT dans les conteneurs")]
+
+    user --> uc_install
+    user --> uc_update
+    user --> uc_uninstall
+    user --> uc_list
+    user --> uc_assoc
+    user --> uc_wipe
+    fm --> uc_open
+    menu --> uc_launch
+    system --> uc_stop
+    system --> uc_check
+
+    uc_open -.->|"inclut"| uc_install
+    uc_update -.->|"étend, si le paquet est déjà suivi"| uc_install
+    uc_install -.->|"inclut"| uc_plan
+    uc_update -.->|"inclut"| uc_plan
+    uc_install -.->|"inclut"| uc_conflict
+    uc_install -.->|"inclut"| uc_rollback
+    uc_update -.->|"inclut"| uc_rollback
+    uc_uninstall -.->|"inclut"| uc_rollback
+    uc_wipe -.->|"inclut"| uc_rollback
+    uc_uninstall -.->|"inclut"| uc_data
+    uc_wipe -.->|"inclut"| uc_data
+
+    uc_install --- apt
+    uc_update --- apt
+    uc_uninstall --- apt
+    uc_launch --- distrobox
+    uc_stop --- distrobox
+    uc_check --- distrobox
+    uc_wipe --- distrobox

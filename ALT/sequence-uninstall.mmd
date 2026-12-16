@@ -1,0 +1,73 @@
+%% Fichier réalisé avec une assistance IA.
+%% Désinstallation. Convention : un bloc « Échec » met fin à l'opération. Une désinstallation ne s'annule pas,
+%% elle se termine (voir activity-rollback.mmd). Toutes les étapes sont donc répétables sans danger.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Choisit une application et demande la désinstallation
+    UI->>CORE: Demande la désinstallation
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Vérifie qu'aucune instance de l'application ne tourne
+    opt Échec : l'application est en cours d'exécution
+        CORE-->>UI: Demande de la fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>CORE: Prépare la liste des dossiers de données possibles
+    CORE->>HOST: Contrôle chaque chemin
+    HOST-->>CORE: Chemins sûrs avec leur taille, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE-->>UI: Affiche la confirmation et la liste exacte des dossiers, décochés par défaut
+    U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
+    UI->>CORE: Transmet le choix
+
+    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec le choix
+    CORE->>HOST: Démarre le conteneur de l'application si besoin
+    HOST->>DBX: distrobox enter conteneur -- vérification d'APT
+    CORE->>HOST: Désinstalle le paquet
+    HOST->>DBX: apt-get remove --purge paquet
+    opt Échec de la désinstallation du paquet
+        Note over CORE,DBX: Si le paquet est déjà absent du conteneur, on poursuit. Sinon rien d'autre n'a été modifié.
+        CORE-->>UI: Erreur explicite, l'application reste installée
+    end
+    HOST->>DBX: apt-get autoremove --purge
+    HOST->>DBX: apt-get clean
+
+    opt L'application a une entrée de menu
+        CORE->>HOST: Retire l'intégration au menu
+        HOST->>MENU: Supprime exactement les fichiers listés dans l'enregistrement : .desktop et icône
+    end
+    CORE->>CORE: Retire l'application de l'état local, écriture atomique
+
+    alt Suppression des données demandée
+        CORE->>CORE: Revérifie chaque chemin juste avant de supprimer
+        Note over CORE,HOST: Le chemin doit être dans un dossier XDG autorisé, jamais le dossier XDG lui-même ni le dossier personnel, et jamais via un lien symbolique.
+        CORE->>HOST: Supprime uniquement les dossiers cochés
+        opt Un dossier n'a pas pu être supprimé
+            CORE-->>UI: Indique lequel est resté, l'application est bien désinstallée
+        end
+        CORE-->>UI: Désinstallation terminée avec suppression des données
+    else Données à conserver
+        CORE-->>UI: Désinstallation terminée, données conservées
+    end
+
+    alt Conteneur de secours devenu vide
+        CORE->>HOST: Vérifie conteneur non principal, aucune application enregistrée, aucune référence
+        CORE->>HOST: Arrête et détruit le conteneur de secours
+        HOST->>DBX: distrobox stop puis distrobox rm
+        CORE->>CORE: Retire l'enregistrement du conteneur, écriture atomique
+    else Conteneur principal ou conteneur encore utilisé
+        CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
+    end
+
+    CORE->>CORE: Efface le journal d'opération et libère le verrou
