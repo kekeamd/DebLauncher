@@ -259,10 +259,8 @@ class GuiSkeletonTest(unittest.TestCase):
     def test_settings_defaults_match_specification(self):
         """Le réglage d'inactivité reste borné entre 30 secondes et 1 heure, 120 par défaut."""
         text = read(os.path.join(SRC_UI, "settings-dialog.blp"))
-        marker = "id: container_idle_stop_seconds;"
-        marker_index = text.index(marker)
-        start = text.rfind("Adw.SpinRow", 0, marker_index)
-        self.assertNotEqual(start, -1)
+        marker = "Adw.SpinRow container_idle_stop_seconds {"
+        start = text.index(marker)
         opening = text.index("{", start)
         depth = 0
         end = None
