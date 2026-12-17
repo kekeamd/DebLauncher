@@ -6,7 +6,7 @@ import re
 
 INST_RE = re.compile(
     r"^Inst ([^\s]+)(?: \[([^\]]+)\])? "
-    r"\(([^ ]+) ([^ )]+)(?: \[([^\]]+)\])?\)"
+    r"\(\(([^ ]+) ([^ )]+)(?: \[([^\]]+)\])?\)"
 )
 REMOVE_RE = re.compile(r"^(?:Remv|Purg) ([^\s]+)(?: \[([^\]]+)\])?")
 NEED_TO_GET_RE = re.compile(r"^Need to get ([^ ]+(?: [^ ]+)?)")
@@ -121,8 +121,8 @@ def parse_plan(output):
 def parse_uninstall_plan(output):
     """Analyse une simulation de désinstallation (remove + autoremove)."""
     plan = parse_plan(output)
-    if not plan.removes and not plan.installs:
-        raise AptError("La simulation de désinstallation ne liste aucun paquet.")
+    if not plan.removes:
+        raise AptError("La simulation de désinstallation ne liste aucun paquet à retirer.")
     return plan
 
 
@@ -173,13 +173,7 @@ def classify_apt_error(output):
 
 def has_desktop_entry(package_files):
     """Indique si la liste de fichiers d'un paquet contient un .desktop."""
-    for path in package_files:
-        if not isinstance(path, str):
-            continue
-        normalized = path.strip()
-        if normalized.startswith(("/usr/share/applications/", "/usr/local/share/applications/")) and normalized.endswith(".desktop"):
-            return True
-    return False
+    return bool(desktop_entries(package_files))
 
 
 def desktop_entries(package_files):

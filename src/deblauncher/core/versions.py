@@ -15,7 +15,11 @@ class VersionError(ValueError):
 
 def validate_package_name(name):
     """Vérifie un nom de paquet Debian et le renvoie."""
-    if not isinstance(name, str) or PACKAGE_NAME_RE.match(name) is None:
+    if (
+        not isinstance(name, str)
+        or PACKAGE_NAME_RE.fullmatch(name) is None
+        or name.endswith(".")
+    ):
         raise VersionError("Nom de paquet Debian invalide : %r" % (name,))
     return name
 
@@ -34,7 +38,7 @@ def validate_version(version):
 
 def validate_architecture(architecture):
     """Vérifie un nom d'architecture Debian et le renvoie."""
-    if not isinstance(architecture, str) or ARCHITECTURE_RE.match(architecture) is None:
+    if not isinstance(architecture, str) or ARCHITECTURE_RE.fullmatch(architecture) is None:
         raise VersionError("Architecture invalide : %r" % (architecture,))
     return architecture
 
@@ -50,6 +54,8 @@ def _split_version(version):
         epoch = int(epoch_text)
     if "-" in rest:
         upstream, revision = rest.rsplit("-", 1)
+        if not revision:
+            raise VersionError("Révision Debian vide : %r" % (version,))
     else:
         upstream, revision = rest, ""
     if not upstream:

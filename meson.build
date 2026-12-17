@@ -42,9 +42,6 @@ gnome.post_install(
 test(
   'unit-tests',
   py,
-  args: [
-    '-m', 'unittest', 'discover',
-    '-s', meson.current_source_dir() + '/tests',
-  ],
+  args: [meson.current_source_dir() + '/tests/run_tests.py'],
   workdir: meson.current_source_dir(),
 )
