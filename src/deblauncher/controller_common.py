@@ -226,6 +226,7 @@ class ControllerBase:
         self._orphans = []
         self._prepared_uninstall = None
         self._prepared_remove_all = None
+        self._preserved_container_records = set()
 
     def _timestamp(self):
         return self.clock().isoformat()
@@ -339,6 +340,26 @@ class ControllerBase:
 
     def _save(self):
         self.store.save(self.state)
+
+    def _remove_container_record_if_new(self, name):
+        """Retire l'enregistrement d'un conteneur créé par l'opération.
+
+        Un conteneur déjà enregistré avant l'opération garde son
+        ContainerRecord, même si le conteneur Podman a été recréé puis
+        supprimé.
+        """
+        if name in self._preserved_container_records:
+            return False
+        if any(
+            app.get("container_name") == name
+            for app in self.state.get("apps", [])
+        ):
+            return False
+        self.state["containers"] = [
+            item for item in self.state.get("containers", [])
+            if item.get("name") != name
+        ]
+        return True
 
     def _find_app(self, app_id):
         for app in self.state.get("apps", []):
@@ -594,10 +615,7 @@ class ControllerBase:
                 if container in containers:
                     containers.remove(container)
                     pending["created_containers"] = containers
-                    self.state["containers"] = [
-                        item for item in self.state.get("containers", [])
-                        if item.get("name") != container
-                    ]
+                    self._remove_container_record_if_new(container)
                     self._orphans = [
                         item for item in self._orphans
                         if item.get("name") != container
@@ -664,10 +682,7 @@ class ControllerBase:
                 pending["created_containers"] = containers[index:]
                 self._save()
                 return
-            self.state["containers"] = [
-                item for item in self.state.get("containers", [])
-                if item.get("name") != name
-            ]
+            self._remove_container_record_if_new(name)
             self._orphans = [
                 item for item in self._orphans
                 if item.get("name") != name

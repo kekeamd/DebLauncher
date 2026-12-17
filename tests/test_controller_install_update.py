@@ -32,6 +32,7 @@ from deblauncher.core.constants import (  # noqa: E402
     OP_INSTALL,
     OP_UPDATE,
     PRIMARY_CONTAINER,
+    REPAIR_CONTAINER_MISSING,
     REPAIR_UPDATE_INCOMPLETE,
     STATUS_NEEDS_REPAIR,
     STATUS_OK,
@@ -185,6 +186,157 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(result["status"], "cancelled")
         self.assertNotIn("create-container", self.host.commands())
         self.assertNotIn("start-container", self.host.commands())
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_recreates_absent_registered_primary_after_consent(self):
+        state = base_state(containers=[make_container()])
+        self.startup_with(state)
+        self.host.configure_container(PRIMARY_CONTAINER, exists=False)
+        configure_install_responses(self.host)
+
+        def create_container(payload):
+            self.host.configure_container(
+                payload["name"], exists=True, running=True
+            )
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "running": True,
+            "already_running": False,
+        }
+        prompts = FakePrompts()
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "installed")
+        self.assertIn(
+            ("create_container", PRIMARY_CONTAINER, DEBIAN_IMAGE),
+            prompts.events,
+        )
+        self.assertEqual(
+            self.host.calls_for("create-container"),
+            [{"name": PRIMARY_CONTAINER, "image": DEBIAN_IMAGE}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            saved["containers"],
+            [make_container(PRIMARY_CONTAINER, True, 0)],
+        )
+
+    def test_install_recreates_primary_when_all_tracked_containers_are_absent(self):
+        state = base_state(
+            containers=[
+                make_container(PRIMARY_CONTAINER, True, 0),
+                make_container("deblauncher-2", False, 1),
+            ]
+        )
+        self.startup_with(state)
+        self.host.configure_container(PRIMARY_CONTAINER, exists=False)
+        self.host.configure_container("deblauncher-2", exists=False)
+        configure_install_responses(self.host)
+
+        def create_container(payload):
+            self.host.configure_container(
+                payload["name"], exists=True, running=True
+            )
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "running": True,
+            "already_running": False,
+        }
+        result = self.controller.install_deb(
+            self.make_source(), FakePrompts()
+        )
+        self.assertEqual(result["status"], "installed")
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER, "deblauncher-2"],
+        )
+        self.assertEqual(
+            self.host.calls_for("create-container"),
+            [{"name": PRIMARY_CONTAINER, "image": DEBIAN_IMAGE}],
+        )
+
+    def test_install_primary_recreation_refused_keeps_state_intact(self):
+        app = self.gimp_app(
+            status=STATUS_NEEDS_REPAIR,
+            reason=REPAIR_CONTAINER_MISSING,
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        self.startup_with(state)
+        self.host.configure_container(PRIMARY_CONTAINER, exists=False)
+        before = self.store.load().state
+        configure_install_responses(self.host)
+        prompts = FakePrompts(create_container=False)
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertIn(
+            ("create_container", PRIMARY_CONTAINER, DEBIAN_IMAGE),
+            prompts.events,
+        )
+        self.assertNotIn("create-container", self.host.commands())
+        self.assertNotIn("start-container", self.host.commands())
+        self.assertNotIn("install-deb", self.host.commands())
+        self.assertEqual(self.store.load().state, before)
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_failure_after_primary_recreation_keeps_record(self):
+        state = base_state(containers=[make_container()])
+        self.startup_with(state)
+        self.host.configure_container(PRIMARY_CONTAINER, exists=False)
+        configure_install_responses(self.host)
+
+        def create_container(payload):
+            self.host.configure_container(
+                payload["name"], exists=True, running=True
+            )
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["package-status"] = {
+            "returncode": 0,
+            "installed": False,
+            "status": "install ok not-installed",
+            "version": "",
+            "architecture": "",
+            "stderr": "",
+        }
+        self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.install_deb(self.make_source(), FakePrompts()),
+        )
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": PRIMARY_CONTAINER}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            saved["containers"],
+            [make_container(PRIMARY_CONTAINER, True, 0)],
+        )
+        self.assertIsNone(saved["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 
     def test_install_simulation_update_failure_fails_without_fallback(self):

@@ -61,10 +61,7 @@ class InstallMixin:
             if not success:
                 failed.append(name)
                 continue
-            self.state["containers"] = [
-                item for item in self.state.get("containers", [])
-                if item.get("name") != name
-            ]
+            self._remove_container_record_if_new(name)
             self._orphans = [
                 item for item in self._orphans
                 if item.get("name") != name
@@ -115,15 +112,24 @@ class InstallMixin:
             self._save()
             raise ControllerError(error.code, str(error), error.detail) from error
         containers = self.state.get("containers", [])
-        next_order = max((item.get("order", 0) for item in containers), default=-1) + 1
-        containers.append(
-            {
-                "name": name,
-                "primary": name == PRIMARY_CONTAINER,
-                "image": DEBIAN_IMAGE,
-                "order": next_order,
-            }
+        existing_record = any(
+            item.get("name") == name for item in containers
         )
+        if existing_record:
+            self._preserved_container_records.add(name)
+        else:
+            next_order = (
+                max((item.get("order", 0) for item in containers), default=-1)
+                + 1
+            )
+            containers.append(
+                {
+                    "name": name,
+                    "primary": name == PRIMARY_CONTAINER,
+                    "image": DEBIAN_IMAGE,
+                    "order": next_order,
+                }
+            )
         self._save()
         try:
             self.host.call("start-container", {"name": name})
@@ -132,10 +138,7 @@ class InstallMixin:
                 self.host.call("destroy-container", {"name": name})
             except Exception:
                 pass
-            self.state["containers"] = [
-                item for item in self.state.get("containers", [])
-                if item.get("name") != name
-            ]
+            self._remove_container_record_if_new(name)
             self.state["pending_operation"] = None
             self._save()
             raise ControllerError(error.code, str(error), error.detail) from error
@@ -235,10 +238,7 @@ class InstallMixin:
             except HostBridgeError:
                 success = False
             if success:
-                self.state["containers"] = [
-                    item for item in self.state.get("containers", [])
-                    if item.get("name") != new_container
-                ]
+                self._remove_container_record_if_new(new_container)
                 self._orphans = [
                     item for item in self._orphans
                     if item.get("name") != new_container
@@ -327,29 +327,18 @@ class InstallMixin:
             temporary = self._copy_to_work(source_path)
             created_containers = []
             try:
-                containers = sorted(
-                    self.state.get("containers", []),
-                    key=lambda item: item.get("order", 0),
-                )
-                if containers:
-                    target = None
-                    info = None
-                    for container in containers:
-                        candidate = container.get("name")
-                        current = self._host("container-info", {"name": candidate})
-                        if isinstance(current, dict) and current.get("exists"):
-                            if not current.get("has_label"):
-                                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
-                            target = candidate
-                            info = current
-                            break
-                    if target is None:
-                        raise ControllerError("container_missing", "Aucun conteneur suivi n'existe.")
+                target = PRIMARY_CONTAINER
+                info = self._host("container-info", {"name": target})
+                if isinstance(info, dict) and info.get("exists"):
+                    if not info.get("has_label"):
+                        raise ControllerError(
+                            "container_not_owned",
+                            "Ce conteneur n'appartient pas à DebLauncher.",
+                        )
                     tracker.add(target)
                     if not info.get("running"):
                         self._host("start-container", {"name": target})
                 else:
-                    target = PRIMARY_CONTAINER
                     if not prompts.confirm_create_container(target, DEBIAN_IMAGE):
                         return _with_warnings({"status": "cancelled"}, warnings)
                     created_containers.append(
@@ -381,10 +370,13 @@ class InstallMixin:
                         existing["id"], temporary, prompts, tracker
                     )
                     return _with_warnings(result, warnings)
-                if created_containers:
-                    candidates = [created_containers[-1]]
-                else:
-                    candidates = [item.get("name") for item in containers]
+                candidates = [
+                    item.get("name")
+                    for item in sorted(
+                        self.state.get("containers", []),
+                        key=lambda item: item.get("order", 0),
+                    )
+                ]
                 selected = None
                 apt_plan = None
                 checked_any = False
