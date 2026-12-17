@@ -128,7 +128,7 @@ Adapter le chemin et la version de Python au système.
 - `blueprint-compiler` (Blueprint) ;
 - `gettext` (`msgfmt`, `xgettext`, `msgmerge`) ;
 - les outils GLib (`glib-compile-resources`) ;
-- GTK4 et Libadwaita installés avec leurs typelibs GObject (l'interface a été validée avec GTK 4.14 et Libadwaita 1.5 ; le runtime Flatpak cible GTK 4.24 et Libadwaita 1.10) ;
+- GTK4 et Libadwaita installés avec leurs typelibs GObject (l'interface a été validée avec GTK 4.14 et Libadwaita 1.5 ; le runtime Flatpak cible GTK 4.24 et Libadwaita 1.10) ; sur Fedora/Bazzite, `libadwaita` fournit `Adw-1.typelib` et `gtk4` fournit `Gtk-4.0.typelib` ; sur Debian/Ubuntu, les paquets sont `gir1.2-adw-1` et `gir1.2-gtk-4.0` ;
 - pour `meson install` (optionnels, ignorés s'ils sont absents) : `update-desktop-database` et `gtk4-update-icon-cache`.
 
 ### Tests
