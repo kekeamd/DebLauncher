@@ -31,6 +31,8 @@ CONTROLLER_TEST_PATHS = (
     os.path.join(ROOT, "tests", "test_controller_lifecycle.py"),
     os.path.join(ROOT, "tests", "test_controller_install_update.py"),
     os.path.join(ROOT, "tests", "test_controller_uninstall_repair_removeall.py"),
+    os.path.join(ROOT, "tests", "test_controller_update.py"),
+    os.path.join(ROOT, "tests", "test_controller_removeall.py"),
 )
 # Jetons à trait d'union présents dans les tests mais qui ne sont pas des
 # commandes hôte. Toute nouvelle valeur ici doit rester volontairement listée.
