@@ -508,9 +508,17 @@ class MainTest(RunnerTestBase):
             )
         self.assertEqual(code, 2)
         notify.assert_called_once_with(
-            "Lanceur invalide : nom de conteneur manquant."
+            "Lanceur invalide : nom de conteneur invalide."
         )
         self.assertEqual(self.refs_entries(), [])
+        with mock.patch.object(self.module, "_notify") as notify:
+            code = self.module.main(
+                ["deblauncher-run", "--app-id", "gimp", "--", "gimp"]
+            )
+        self.assertEqual(code, 2)
+        notify.assert_called_once_with(
+            "Lanceur invalide : nom de conteneur manquant."
+        )
 
     def test_busy_lock_returns_1_without_launch(self):
         lock_path = os.path.join(
