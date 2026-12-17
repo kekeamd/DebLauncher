@@ -34,11 +34,19 @@ def read(path):
 
 def project_files():
     """Liste les fichiers du projet, sans le dossier Git ni la documentation gelée."""
-    skip_dirs = {".git", "builddir", "_build", "__pycache__", "initial"}
+    skip_dirs = {
+        ".git",
+        ".flatpak-builder",
+        "build",
+        "builddir",
+        "_build",
+        "__pycache__",
+        "initial",
+    }
     for folder, dirs, names in os.walk(ROOT):
         dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
         for name in sorted(names):
-            if name == ".git" or name.endswith((".pyc", ".gresource")):
+            if name == ".git" or name.endswith((".mo", ".pyc", ".gresource")):
                 continue
             yield os.path.relpath(os.path.join(folder, name), ROOT)
 
