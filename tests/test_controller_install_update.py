@@ -507,6 +507,7 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(state["apps"], [])
         self.assertIsNone(state["pending_operation"])
         self.assertEqual(self.work_entries(), [])
+        self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
 
     def test_install_apt_failure_keeps_existing_container(self):
         self.startup_with(base_state(containers=[make_container()]))
@@ -1220,6 +1221,53 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertIsNone(state["pending_operation"])
         self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
         self.assertNotIn("install-deb", self.host.commands())
+
+    def test_install_arms_idle_timer_for_used_container(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
+        self.assertEqual(
+            self.host.calls_for("check-app-running")[-1],
+            {"container": PRIMARY_CONTAINER},
+        )
+
+    def test_install_skips_idle_timer_when_reference_exists(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["check-app-running"] = {
+            "running": True,
+            "references": [{"pid": 42, "container": PRIMARY_CONTAINER}],
+        }
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
+
+    def test_install_timer_error_does_not_fail_operation(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["arm-idle-timer"] = HostBridgeError(
+            "timer_failed", "Impossible d'armer la minuterie."
+        )
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+
+    def test_update_arms_idle_timer_for_used_container(self):
+        app = make_app(app_id="gimp", package="gimp", version="1.0-1")
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        result = self.controller.update_app(
+            "gimp", self.make_source(), FakePrompts()
+        )
+        self.assertEqual(result["status"], "updated")
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
 
 
 FIXED_TIMESTAMP = TIMESTAMP_PREFIX + "+00:00"

@@ -44,7 +44,7 @@ class InstallMixin:
             self._host("start-container", {"name": name})
         return info
 
-    def _discard_new_container(self, names):
+    def _discard_new_container(self, names, tracker=None):
         if isinstance(names, str):
             names = [names]
         names = list(names)
@@ -68,6 +68,8 @@ class InstallMixin:
                 item for item in self._orphans
                 if item.get("name") != name
             ]
+            if tracker is not None:
+                tracker.discard(name)
         pending = self.state.get("pending_operation")
         if isinstance(pending, dict) and pending.get("type") == OP_INSTALL:
             remaining = [
@@ -188,7 +190,7 @@ class InstallMixin:
             "hints": list(result.get("hints") or [package]),
         }
 
-    def _rollback_install(self, container, package, new_containers, code, message):
+    def _rollback_install(self, container, package, new_containers, code, message, tracker=None):
         cleanup_ok = True
         status = None
         try:
@@ -240,6 +242,8 @@ class InstallMixin:
                     item for item in self._orphans
                     if item.get("name") != new_container
                 ]
+                if tracker is not None:
+                    tracker.discard(new_container)
             else:
                 cleanup_ok = False
                 remaining_new.append(new_container)
@@ -314,7 +318,7 @@ class InstallMixin:
         `{"status": "updated", "app": ...}` ou `{"status": "cancelled"}`.
         En cas d'échec, lève `ControllerError` après l'annulation propre.
         """
-        with self._operation():
+        with self._tracked_containers() as tracker, self._operation():
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
             created_containers = []
@@ -337,6 +341,7 @@ class InstallMixin:
                             break
                     if target is None:
                         raise ControllerError("container_missing", "Aucun conteneur suivi n'existe.")
+                    tracker.add(target)
                     if not info.get("running"):
                         self._host("start-container", {"name": target})
                 else:
@@ -348,6 +353,7 @@ class InstallMixin:
                             target, package="", prior_created=created_containers
                         )
                     )
+                    tracker.add(target)
                 metadata = self._host(
                     "read-deb-metadata", {"container": target, "path": temporary}
                 )
@@ -367,7 +373,7 @@ class InstallMixin:
                         existing = app
                         break
                 if existing is not None:
-                    return self._perform_update(existing["id"], temporary, prompts)
+                    return self._perform_update(existing["id"], temporary, prompts, tracker)
                 if created_containers:
                     candidates = [created_containers[-1]]
                 else:
@@ -383,6 +389,7 @@ class InstallMixin:
                             continue
                         if not current.get("has_label"):
                             raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                        tracker.add(candidate)
                         if not current.get("running"):
                             self._host("start-container", {"name": candidate})
                     arch_result = self._host("container-architecture", {"name": candidate})
@@ -407,7 +414,7 @@ class InstallMixin:
                     free_name = self._find_free_container_name()
                     if not prompts.confirm_create_container(free_name, DEBIAN_IMAGE):
                         if created_containers:
-                            failed = self._discard_new_container(created_containers)
+                            failed = self._discard_new_container(created_containers, tracker)
                             created_containers = []
                             if failed:
                                 raise ControllerError(
@@ -421,6 +428,7 @@ class InstallMixin:
                         prior_created=list(created_containers),
                     )
                     created_containers.append(new_name)
+                    tracker.add(new_name)
                     arch_result = self._host("container-architecture", {"name": new_name})
                     container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
                     try:
@@ -446,7 +454,7 @@ class InstallMixin:
                 )
                 if not prompts.confirm_install_plan(install_plan):
                     if created_containers:
-                        failed = self._discard_new_container(created_containers)
+                        failed = self._discard_new_container(created_containers, tracker)
                         created_containers = []
                         if failed:
                             raise ControllerError(
@@ -457,7 +465,7 @@ class InstallMixin:
                 if not has_menu_entry:
                     if not prompts.confirm_no_menu_entry(package, version):
                         if created_containers:
-                            failed = self._discard_new_container(created_containers)
+                            failed = self._discard_new_container(created_containers, tracker)
                             created_containers = []
                             if failed:
                                 raise ControllerError(
@@ -496,6 +504,7 @@ class InstallMixin:
                         new_names,
                         "install_failed",
                         "L'installation du paquet a échoué.",
+                        tracker,
                     )
                 try:
                     menu = self._install_menu_entry(
@@ -510,6 +519,7 @@ class InstallMixin:
                         new_names,
                         "menu_failed",
                         str(error),
+                        tracker,
                     )
                 timestamp = self._timestamp()
                 display_name = menu["display_name"]
@@ -541,7 +551,7 @@ class InstallMixin:
             except BaseException:
                 if created_containers:
                     try:
-                        self._discard_new_container(created_containers)
+                        self._discard_new_container(created_containers, tracker)
                     except Exception:
                         pass
                     created_containers = []
@@ -549,7 +559,7 @@ class InstallMixin:
             finally:
                 self._cleanup_work(temporary)
 
-    def _perform_update(self, app_id, temporary, prompts):
+    def _perform_update(self, app_id, temporary, prompts, tracker=None):
         app = self._find_app(app_id)
         container = app["container_name"]
         info = self._host("container-info", {"name": container})
@@ -557,6 +567,8 @@ class InstallMixin:
             raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
         if not info.get("has_label"):
             raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+        if tracker is not None:
+            tracker.add(container)
         running = self._host(
             "check-app-running", {"container": container, "app_id": app_id}
         )
@@ -684,12 +696,12 @@ class InstallMixin:
         Renvoie `{"status": "updated", "app": ...}` ou
         `{"status": "cancelled"}`. En cas d'échec, lève `ControllerError`.
         """
-        with self._operation():
+        with self._tracked_containers() as tracker, self._operation():
             self._validate_app_id(app_id)
             self._find_app(app_id)
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
             try:
-                return self._perform_update(app_id, temporary, prompts)
+                return self._perform_update(app_id, temporary, prompts, tracker)
             finally:
                 self._cleanup_work(temporary)

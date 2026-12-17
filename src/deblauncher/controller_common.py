@@ -102,6 +102,24 @@ def _clean_hints(values):
     return _dedupe(hints)
 
 
+class _ContainerTracker:
+    """Liste des conteneurs démarrés ou utilisés pendant une opération."""
+
+    def __init__(self):
+        self.names = []
+
+    def add(self, name):
+        """Ajoute un conteneur à la liste s'il est valide."""
+        if not isinstance(name, str) or not name or name in self.names:
+            return
+        self.names.append(name)
+
+    def discard(self, name):
+        """Retire un conteneur détruit de la liste."""
+        if name in self.names:
+            self.names.remove(name)
+
+
 def _result_ok(result):
     return isinstance(result, dict) and result.get("returncode") == 0
 
@@ -230,6 +248,35 @@ class ControllerBase:
             return self.host.call(command, payload or {})
         except HostBridgeError as error:
             raise ControllerError(error.code, str(error), error.detail) from error
+
+    def _arm_idle_if_unused(self, container):
+        """Arme la minuterie du conteneur s'il existe et n'a aucune référence.
+
+        Renvoie le message d'erreur si l'armement échoue, sinon None.
+        """
+        try:
+            info = self.host.call("container-info", {"name": container})
+            if not isinstance(info, dict) or not info.get("exists"):
+                return None
+            running = self.host.call("check-app-running", {"container": container})
+            if isinstance(running, dict) and running.get("running"):
+                return None
+            self.host.call("arm-idle-timer", {"container": container})
+        except HostBridgeError as error:
+            return str(error)
+        return None
+
+    @contextlib.contextmanager
+    def _tracked_containers(self, errors=None):
+        """Suit les conteneurs utilisés et arme leur minuterie en fin d'opération."""
+        tracker = _ContainerTracker()
+        try:
+            yield tracker
+        finally:
+            for container in list(tracker.names):
+                error = self._arm_idle_if_unused(container)
+                if error and errors is not None:
+                    errors.append(error)
 
     def _save(self):
         self.store.save(self.state)
@@ -452,24 +499,29 @@ class ControllerBase:
 
     def _resume_pending(self, pending):
         operation_type = pending.get("type")
-        if operation_type == OP_INSTALL:
-            self._resume_install(pending)
-        elif operation_type == OP_UPDATE:
-            self._resume_update(pending)
-        elif operation_type == OP_UNINSTALL:
-            self._resume_uninstall(pending)
-        elif operation_type == OP_REMOVE_ALL:
-            self._resume_remove_all(pending)
-        elif operation_type == OP_REPAIR_LAUNCHER:
-            self._resume_repair_launcher(pending)
+        with self._tracked_containers() as tracker:
+            if operation_type == OP_INSTALL:
+                self._resume_install(pending, tracker)
+            elif operation_type == OP_UPDATE:
+                self._resume_update(pending, tracker)
+            elif operation_type == OP_UNINSTALL:
+                self._resume_uninstall(pending, tracker)
+            elif operation_type == OP_REMOVE_ALL:
+                self._resume_remove_all(pending, tracker)
+            elif operation_type == OP_REPAIR_LAUNCHER:
+                self._resume_repair_launcher(pending)
 
-    def _resume_install(self, pending):
+    def _resume_install(self, pending, tracker=None):
         container = pending.get("container_name", "")
         package = pending.get("package_name", "")
         paths = list(pending.get("created_paths") or [])
         containers = list(pending.get("created_containers") or [])
         if not is_valid_container_name(container) and not containers:
             return
+        if tracker is not None:
+            tracker.add(container)
+            for name in containers:
+                tracker.add(name)
         if package:
             if not is_valid_container_name(container):
                 return
@@ -491,6 +543,8 @@ class ControllerBase:
                         item for item in self._orphans
                         if item.get("name") != container
                     ]
+                    if tracker is not None:
+                        tracker.discard(container)
             else:
                 if not isinstance(status, dict):
                     return
@@ -559,6 +613,8 @@ class ControllerBase:
                 item for item in self._orphans
                 if item.get("name") != name
             ]
+            if tracker is not None:
+                tracker.discard(name)
         self.state["pending_operation"] = None
         self._save()
 
@@ -588,11 +644,13 @@ class ControllerBase:
                 return False
         return True
 
-    def _resume_update(self, pending):
+    def _resume_update(self, pending, tracker=None):
         container = pending.get("container_name", "")
         package = pending.get("package_name", "")
         if not is_valid_container_name(container) or not package:
             return
+        if tracker is not None:
+            tracker.add(container)
         try:
             repair = self.host.call(
                 "repair-dpkg", {"container": container, "package": package}
@@ -650,11 +708,15 @@ class ControllerBase:
         self.state["pending_operation"] = None
         self._save()
 
-    def _resume_uninstall(self, pending):
+    def _resume_uninstall(self, pending, tracker=None):
         container = pending.get("container_name", "")
         package = pending.get("package_name", "")
         if not is_valid_container_name(container) or not package:
             return
+        if tracker is not None:
+            tracker.add(container)
+            for name in list(pending.get("containers_left") or []):
+                tracker.add(name)
         try:
             response = self.host.call(
                 "uninstall-package", {"container": container, "package": package}
@@ -714,6 +776,8 @@ class ControllerBase:
                     item for item in self._orphans
                     if item.get("name") != name
                 ]
+                if tracker is not None:
+                    tracker.discard(name)
             else:
                 left_containers.append(name)
         if left_files or remaining or left_containers:
@@ -727,10 +791,13 @@ class ControllerBase:
             self.state["pending_operation"] = None
         self._save()
 
-    def _resume_remove_all(self, pending):
+    def _resume_remove_all(self, pending, tracker=None):
         containers = list(pending.get("containers_left") or [])
         managed_files = list(pending.get("managed_files") or [])
         data_paths = list(pending.get("data_paths_to_delete") or [])
+        if tracker is not None:
+            for name in containers:
+                tracker.add(name)
         left_containers = []
         for name in containers:
             try:
@@ -751,6 +818,8 @@ class ControllerBase:
                 item for item in self._orphans
                 if item.get("name") != name
             ]
+            if tracker is not None:
+                tracker.discard(name)
         left_files = []
         for path in managed_files:
             try:

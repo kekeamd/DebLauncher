@@ -1095,6 +1095,28 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(self.controller.list_orphan_containers(), [])
         self.assertEqual(self.host.calls, [])
 
+    def test_startup_resume_update_arms_idle_timer(self):
+        app = make_app(app_id="gimp", package="gimp", version="1.0-1")
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(installed=True, version="1.0-1"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

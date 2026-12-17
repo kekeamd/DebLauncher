@@ -592,7 +592,10 @@ class UninstallSectionNTest(ControllerTestBase):
         result = self.controller.uninstall_app("gimp", [])
         self.assertEqual(result["status"], "uninstalled")
         self.assertNotIn("destroy-container", self.host.commands())
-        self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
         saved = self.store.load().state
         self.assertEqual([app["id"] for app in saved["apps"]], ["obsidian"])
         self.assertEqual(
@@ -633,6 +636,48 @@ class UninstallSectionNTest(ControllerTestBase):
         result = self.controller.uninstall_app("gimp", [])
         self.assertEqual(result["status"], "uninstalled")
         self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+
+    def test_prepare_uninstall_arms_idle_timer_for_used_container(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_simulation(self.host)
+        self.host.responses["find-data-folders"] = {"folders": []}
+        plan = self.controller.prepare_uninstall("gimp")
+        self.assertEqual(plan.container, PRIMARY_CONTAINER)
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
+
+    def test_uninstall_app_secondary_destroyed_is_not_armed(self):
+        containers = [
+            make_container(PRIMARY_CONTAINER, True, 0),
+            make_container("deblauncher-2", False, 1),
+        ]
+        self.startup_with(
+            base_state(
+                apps=[self.gimp_app(container="deblauncher-2")],
+                containers=containers,
+            )
+        )
+        successful_uninstall_responses(self.host)
+        self.host.responses["destroy-container"] = successful_destroy
+        result = self.controller.uninstall_app("gimp", [])
+        self.assertEqual(result["status"], "uninstalled")
+        self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
+
+    def test_uninstall_app_timer_error_is_noted_without_failing(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_uninstall_responses(self.host)
+        self.host.responses["arm-idle-timer"] = HostBridgeError(
+            "timer_failed", "Impossible d'armer la minuterie."
+        )
+        result = self.controller.uninstall_app("gimp", [])
+        self.assertEqual(result["status"], "uninstalled")
+        self.assertIn("Impossible d'armer la minuterie.", result["errors"])
 
     def test_uninstall_app_releases_operation_lock_after_failure(self):
         self.startup_with(

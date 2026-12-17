@@ -220,7 +220,7 @@ class AppsMixin:
 
         Renvoie un `UninstallPlan`, sans rien modifier.
         """
-        with self._operation():
+        with self._tracked_containers() as tracker, self._operation():
             self._validate_app_id(app_id)
             app = self._find_app(app_id)
             container = app["container_name"]
@@ -230,6 +230,7 @@ class AppsMixin:
                 raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
             if not info.get("has_label"):
                 raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            tracker.add(container)
             if not info.get("running"):
                 self._host("start-container", {"name": container})
             response = self._host(
@@ -277,7 +278,8 @@ class AppsMixin:
         "errors": [...]}`. Le journal reste présent si des dossiers, fichiers
         de menu ou icônes restent.
         """
-        with self._operation():
+        errors = []
+        with self._tracked_containers(errors) as tracker, self._operation():
             self._validate_app_id(app_id)
             app = self._find_app(app_id)
             container = app["container_name"]
@@ -289,6 +291,7 @@ class AppsMixin:
                 raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
             if not info.get("has_label"):
                 raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            tracker.add(container)
             if not info.get("running"):
                 self._host("start-container", {"name": container})
             managed_paths = (
@@ -308,7 +311,6 @@ class AppsMixin:
             )
             if not isinstance(response, dict) or not _result_ok(response.get("remove")):
                 raise ControllerError("uninstall_failed", "La désinstallation du paquet a échoué.")
-            errors = []
             for key in ("autoremove", "clean"):
                 result = response.get(key)
                 if result is not None and not _result_ok(result):
@@ -336,28 +338,23 @@ class AppsMixin:
                 item for item in self.state.get("apps", [])
                 if item.get("container_name") == container
             ]
-            if not remaining_apps:
-                if container == PRIMARY_CONTAINER:
-                    try:
-                        self.host.call("arm-idle-timer", {"container": container})
-                    except HostBridgeError as error:
-                        errors.append(str(error))
-                else:
-                    try:
-                        result = self.host.call("destroy-container", {"name": container})
-                        if not isinstance(result, dict) or not (
-                            result.get("removed") or result.get("already_absent")
-                        ):
-                            containers_left.append(container)
-                            errors.append("Le conteneur secondaire n'a pas été supprimé.")
-                        else:
-                            self.state["containers"] = [
-                                item for item in self.state.get("containers", [])
-                                if item.get("name") != container
-                            ]
-                    except HostBridgeError as error:
+            if not remaining_apps and container != PRIMARY_CONTAINER:
+                try:
+                    result = self.host.call("destroy-container", {"name": container})
+                    if not isinstance(result, dict) or not (
+                        result.get("removed") or result.get("already_absent")
+                    ):
                         containers_left.append(container)
-                        errors.append(str(error))
+                        errors.append("Le conteneur secondaire n'a pas été supprimé.")
+                    else:
+                        self.state["containers"] = [
+                            item for item in self.state.get("containers", [])
+                            if item.get("name") != container
+                        ]
+                        tracker.discard(container)
+                except HostBridgeError as error:
+                    containers_left.append(container)
+                    errors.append(str(error))
             if remaining_data_paths or managed_files_left or containers_left:
                 pending["step"] = "cleanup"
                 pending["data_paths_to_delete"] = remaining_data_paths
@@ -494,7 +491,8 @@ class AppsMixin:
         Renvoie `{"status": "removed" | "partial", "containers_left": [...],
         "managed_files_left": [...], "data_paths_left": [...], "errors": [...]}`.
         """
-        with self._operation():
+        errors = []
+        with self._tracked_containers(errors) as tracker, self._operation():
             if not isinstance(confirmed, bool) or not confirmed:
                 raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
             data_paths = list(data_paths_to_delete or [])
@@ -524,6 +522,8 @@ class AppsMixin:
                 seen_targets.add(name)
                 orphan_names.add(name)
                 targets.append(name)
+            for name in targets:
+                tracker.add(name)
             managed_files = []
             seen_files = set()
             for app in self.state.get("apps", []):
@@ -544,7 +544,6 @@ class AppsMixin:
                 data_paths_to_delete=list(data_paths),
                 step="removing",
             )
-            errors = []
             containers_left = []
             for name in targets:
                 failed_with_error = False
@@ -570,6 +569,7 @@ class AppsMixin:
                     item for item in self._orphans
                     if item.get("name") != name
                 ]
+                tracker.discard(name)
             managed_files_left = []
             for path in managed_files:
                 try:

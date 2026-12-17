@@ -564,6 +564,35 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertEqual(sorted(names), sorted([PRIMARY_CONTAINER, "deblauncher-2"]))
         self.assertEqual(len(names), len(set(names)))
 
+    def test_remove_all_arms_timer_only_for_remaining_container(self):
+        self.startup_with(self.apps_and_containers())
+
+        def destroy_container(payload):
+            if payload["name"] == PRIMARY_CONTAINER:
+                raise HostBridgeError(
+                    "destroy_failed", "Impossible de supprimer le conteneur."
+                )
+            return {
+                "name": payload["name"],
+                "removed": True,
+                "already_absent": False,
+            }
+
+        self.host.responses["destroy-container"] = destroy_container
+        result = self.controller.remove_all([], confirmed=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(
+            self.host.calls_for("arm-idle-timer"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
+
+    def test_remove_all_success_does_not_arm_timer(self):
+        self.startup_with(self.apps_and_containers())
+        self.host.responses["destroy-container"] = successful_destroy
+        result = self.controller.remove_all([], confirmed=True)
+        self.assertEqual(result["status"], "removed")
+        self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
+
     def test_remove_all_releases_operation_lock_after_success(self):
         self.startup_with(self.apps_and_containers())
         self.host.responses["destroy-container"] = successful_destroy
