@@ -69,6 +69,21 @@ class ParityTest(unittest.TestCase):
             self.host.IDLE_TIMER_SEPARATOR, self.runner.IDLE_TIMER_SEPARATOR
         )
 
+    def test_rule_8_limits_startup_checks_to_the_relevant_app(self):
+        path = os.path.join(ROOT, "docs", "diagrams", "README.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn(
+            "Une mise à jour, une réparation de lanceur ou une désinstallation "
+            "ne démarre pas pendant que l'application concernée tourne.",
+            text,
+        )
+        self.assertNotIn(
+            "Une opération ne démarre pas pendant qu'une application de ce "
+            "conteneur tourne.",
+            text,
+        )
+
     def test_container_lock_name_parity(self):
         self.assertEqual(
             self.host.CONTAINER_LOCK_NAME, self.runner.CONTAINER_LOCK_NAME
