@@ -111,6 +111,33 @@ PYTHONPATH="$HOME/.local/lib/python3/dist-packages" ~/.local/bin/io.github.kekea
 
 Adapter le chemin et la version de Python au système.
 
+### 4. Désinstaller
+
+Pour retirer les fichiers installés par `meson install`, sans toucher à l'état ni aux données des applications :
+
+```bash
+meson install -C _build --dry-run
+ninja -C _build uninstall
+```
+
+La première commande affiche ce qui a été installé. La seconde supprime les fichiers et dossiers créés par `meson install` (programme, ressources, traductions, module Python, données et entrées de menu), puis met à jour les caches quand les outils correspondants sont présents. Elle ne supprime pas les fichiers générés par le système dans les dossiers partagés ni les données de l'utilisateur.
+
+Pour supprimer ensuite le dossier de compilation :
+
+```bash
+rm -rf _build
+```
+
+Pour effacer aussi l'état local de DebLauncher et ses éventuels fichiers de travail, icônes et verrous :
+
+```bash
+rm -rf "$HOME/.var/app/io.github.kekeamd.DebLauncher"
+```
+
+Attention : cette dernière commande supprime l'état de DebLauncher. Elle ne supprime pas les conteneurs Distrobox déjà créés. Pour les supprimer, suivre la section « Désinstaller DebLauncher » du README.
+
+Si l'installation a utilisé un autre préfixe que `$HOME/.local`, remettre ce préfixe dans `meson setup` ou `meson configure _build --prefix=...` avant `ninja -C _build uninstall`, pour que Meson retrouve les fichiers installés.
+
 ## Outils nécessaires à la compilation
 
 ### Méthode Flatpak
