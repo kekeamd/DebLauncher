@@ -547,6 +547,7 @@ class AppsMixin:
             errors = []
             containers_left = []
             for name in targets:
+                failed_with_error = False
                 try:
                     result = self.host.call("destroy-container", {"name": name})
                     success = isinstance(result, dict) and (
@@ -554,10 +555,11 @@ class AppsMixin:
                     )
                 except HostBridgeError as error:
                     success = False
+                    failed_with_error = True
                     errors.append(str(error))
                 if not success:
                     containers_left.append(name)
-                    if not errors or errors[-1] == "":
+                    if not failed_with_error:
                         errors.append("Le conteneur %s n'a pas été supprimé." % name)
                     continue
                 self.state["containers"] = [
