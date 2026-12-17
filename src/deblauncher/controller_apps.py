@@ -1,6 +1,7 @@
 # Fichier réalisé avec une assistance IA.
 """Opérations du contrôleur : orphelins, réglages, désinstallation, réparation et suppression totale."""
 
+import copy
 import os
 
 from deblauncher.controller_common import (
@@ -243,6 +244,61 @@ class AppsMixin:
                 detail,
             )
 
+    def _find_data_folders(self, hints, reserved):
+        """Interroge l'hôte et renvoie les dossiers de données proposés."""
+        result = self._host(
+            "find-data-folders", {"hints": hints, "reserved": reserved}
+        )
+        folders = result.get("folders", []) if isinstance(result, dict) else []
+        if not isinstance(folders, list):
+            return []
+        return folders
+
+    @staticmethod
+    def _folder_paths(folders):
+        paths = set()
+        for folder in folders:
+            if isinstance(folder, dict):
+                path = folder.get("path")
+                if isinstance(path, str):
+                    paths.add(path)
+        return paths
+
+    def _uninstall_data_names(self, app):
+        """Calcule les indices et les noms réservés d'une désinstallation."""
+        hints = _clean_hints(
+            list(app.get("data_name_hints") or [])
+            + [app.get("package_name"), app.get("display_name")]
+        )
+        reserved = []
+        for other in self.state.get("apps", []):
+            if other.get("id") == app.get("id"):
+                continue
+            reserved.extend(other.get("data_name_hints") or [])
+            reserved.append(other.get("package_name"))
+            reserved.append(other.get("display_name"))
+        return hints, _clean_hints(reserved)
+
+    def _remove_all_data_hints(self):
+        hints = []
+        for app in self.state.get("apps", []):
+            hints.extend(app.get("data_name_hints") or [])
+            hints.append(app.get("package_name"))
+            hints.append(app.get("display_name"))
+        return _clean_hints(hints)
+
+    def _validate_data_paths(self, data_paths, hints, reserved):
+        """Refuse les chemins qui ne sont plus proposés par la recherche."""
+        folders = self._find_data_folders(hints, reserved)
+        allowed = self._folder_paths(folders)
+        for path in data_paths:
+            if path not in allowed:
+                raise ControllerError(
+                    "data_path_not_allowed",
+                    "Chemin de données non proposé : %s." % path,
+                    str(path),
+                )
+
     def prepare_uninstall(self, app_id):
         """Simule la désinstallation et cherche les dossiers de données.
 
@@ -272,24 +328,15 @@ class AppsMixin:
                 apt_plan = parse_uninstall_plan(simulate.get("stdout") or "")
             except AptError as error:
                 raise ControllerError("simulation_failed", str(error)) from error
-            hints = _clean_hints(
-                list(app.get("data_name_hints") or [])
-                + [app.get("package_name"), app.get("display_name")]
-            )
-            reserved = []
-            for other in self.state.get("apps", []):
-                if other.get("id") == app.get("id"):
-                    continue
-                reserved.extend(other.get("data_name_hints") or [])
-                reserved.append(other.get("package_name"))
-                reserved.append(other.get("display_name"))
-            reserved = _clean_hints(reserved)
-            folders_result = self._host(
-                "find-data-folders", {"hints": hints, "reserved": reserved}
-            )
-            folders = folders_result.get("folders", []) if isinstance(folders_result, dict) else []
-            if not isinstance(folders, list):
-                folders = []
+            hints, reserved = self._uninstall_data_names(app)
+            folders = self._find_data_folders(hints, reserved)
+            self._prepared_uninstall = {
+                "app_id": app["id"],
+                "version": app.get("version"),
+                "container": container,
+                "hints": list(hints),
+                "reserved": list(reserved),
+            }
             return UninstallPlan(
                 app_id=app["id"],
                 display_name=app.get("display_name", app["package_name"]),
@@ -315,12 +362,33 @@ class AppsMixin:
             container = app["container_name"]
             package = app["package_name"]
             data_paths = list(data_paths_to_delete or [])
+            snapshot = self._prepared_uninstall
+            if snapshot is not None:
+                if snapshot.get("app_id") != app_id:
+                    raise ControllerError(
+                        "state_changed",
+                        "La préparation ne correspond pas à cette application, recommencez la désinstallation.",
+                    )
+                if (
+                    app.get("version") != snapshot.get("version")
+                    or app.get("container_name") != snapshot.get("container")
+                ):
+                    raise ControllerError(
+                        "state_changed",
+                        "L'application a changé depuis la préparation, recommencez la désinstallation.",
+                    )
+                hints = list(snapshot.get("hints") or [])
+                reserved = list(snapshot.get("reserved") or [])
+            else:
+                hints, reserved = self._uninstall_data_names(app)
+            self._validate_data_paths(data_paths, hints, reserved)
             self._app_wait_not_running(app)
             info = self._host("container-info", {"name": container})
             if not isinstance(info, dict) or not info.get("exists"):
                 raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
             if not info.get("has_label"):
                 raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            self._prepared_uninstall = None
             tracker.add(container)
             if not info.get("running"):
                 self._host("start-container", {"name": container})
@@ -492,18 +560,16 @@ class AppsMixin:
                 + [entry.get("name") for entry in untracked]
             )
             self._wait_containers_not_running(target_names)
-            hints = []
-            for app in self.state.get("apps", []):
-                hints.extend(app.get("data_name_hints") or [])
-                hints.append(app.get("package_name"))
-                hints.append(app.get("display_name"))
-            hints = _clean_hints(hints)
-            folders_result = self._host(
-                "find-data-folders", {"hints": hints, "reserved": []}
-            )
-            folders = folders_result.get("folders", []) if isinstance(folders_result, dict) else []
-            if not isinstance(folders, list):
-                folders = []
+            hints = self._remove_all_data_hints()
+            reserved = []
+            folders = self._find_data_folders(hints, reserved)
+            self._prepared_remove_all = {
+                "apps": copy.deepcopy(list(self.state.get("apps", []))),
+                "containers": copy.deepcopy(tracked),
+                "targets": list(target_names),
+                "hints": list(hints),
+                "reserved": list(reserved),
+            }
             data_folders = []
             seen_paths = set()
             for folder in folders:
@@ -535,7 +601,8 @@ class AppsMixin:
             if not isinstance(confirmed, bool) or not confirmed:
                 raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
             previous_pending = self.state.get("pending_operation")
-            data_paths = list(data_paths_to_delete or [])
+            requested_paths = list(data_paths_to_delete or [])
+            data_paths = list(requested_paths)
             if isinstance(previous_pending, dict):
                 for path in list(previous_pending.get("data_paths_to_delete") or []):
                     if path not in data_paths:
@@ -566,6 +633,24 @@ class AppsMixin:
                 seen_targets.add(name)
                 orphan_names.add(name)
                 targets.append(name)
+            snapshot = self._prepared_remove_all
+            if snapshot is not None:
+                if (
+                    self.state.get("apps", []) != snapshot.get("apps")
+                    or self.state.get("containers", []) != snapshot.get("containers")
+                    or targets != snapshot.get("targets")
+                ):
+                    raise ControllerError(
+                        "state_changed",
+                        "Les applications ou les conteneurs ont changé depuis la préparation, recommencez la suppression totale.",
+                    )
+                hints = list(snapshot.get("hints") or [])
+                reserved = list(snapshot.get("reserved") or [])
+            else:
+                hints = self._remove_all_data_hints()
+                reserved = []
+            self._validate_data_paths(requested_paths, hints, reserved)
+            self._prepared_remove_all = None
             self._wait_containers_not_running(targets)
             for name in targets:
                 tracker.add(name)

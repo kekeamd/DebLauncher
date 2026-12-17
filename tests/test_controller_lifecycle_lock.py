@@ -102,6 +102,7 @@ class SettingsLockReadonlyTest(ControllerLifecycleBase):
             )
         )
         self.successful_uninstall_package()
+        self.allow_data_folders(data_path)
         self.host.responses["delete-data-path"] = HostBridgeError(
             "delete_failed", "Impossible de supprimer le dossier de données."
         )

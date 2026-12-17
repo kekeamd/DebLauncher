@@ -333,6 +333,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH)
         seen = {}
 
         def uninstall_package(payload):
@@ -453,6 +454,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH, SECOND_DATA_PATH)
         successful_uninstall_responses(self.host)
         result = self.controller.uninstall_app("gimp", [DATA_PATH, SECOND_DATA_PATH])
         self.assertEqual(result["status"], "uninstalled")
@@ -466,6 +468,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH, SECOND_DATA_PATH)
         successful_uninstall_responses(self.host)
 
         def delete_data(payload):
@@ -484,21 +487,69 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertIsNotNone(pending)
         self.assertEqual(pending["data_paths_to_delete"], [SECOND_DATA_PATH])
 
+    def test_uninstall_app_refuses_data_path_not_proposed_by_host(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_simulation(self.host)
+        self.host.responses["find-data-folders"] = {
+            "folders": [{"path": DATA_PATH, "size_bytes": 100, "mtime": 1}]
+        }
+        plan = self.controller.prepare_uninstall("gimp")
+        self.assertEqual([item["path"] for item in plan.data_folders], [DATA_PATH])
+        successful_uninstall_responses(self.host)
+        self.host.responses["find-data-folders"] = {
+            "folders": [{"path": DATA_PATH, "size_bytes": 100, "mtime": 1}]
+        }
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.uninstall_app("gimp", [SECOND_DATA_PATH])
+        self.assertEqual(context.exception.code, "data_path_not_allowed")
+        self.assertEqual(self.host.calls_for("uninstall-package"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        self.assertEqual(self.host.calls_for("start-container"), [])
+        saved = self.store.load().state
+        self.assertEqual(len(saved["apps"]), 1)
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_uninstall_app_refuses_when_app_changed_after_preparation(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_simulation(self.host)
+        self.host.responses["find-data-folders"] = {
+            "folders": [{"path": DATA_PATH, "size_bytes": 100, "mtime": 1}]
+        }
+        self.controller.prepare_uninstall("gimp")
+        self.controller.state["apps"][0]["version"] = "2.10.37-1"
+        self.store.save(self.controller.state)
+        successful_uninstall_responses(self.host)
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.uninstall_app("gimp", [DATA_PATH])
+        self.assertEqual(context.exception.code, "state_changed")
+        self.assertEqual(self.host.calls_for("uninstall-package"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"][0]["version"], "2.10.37-1")
+        self.assertIsNone(saved["pending_operation"])
+
     def test_uninstall_app_refuses_path_outside_xdg_without_deleting(self):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
         successful_uninstall_responses(self.host)
-        self.host.responses["delete-data-path"] = HostBridgeError(
-            "invalid_path", "Chemin de données hors des dossiers autorisés."
-        )
-        result = self.controller.uninstall_app("gimp", ["/etc/passwd"])
-        self.assertEqual(result["status"], "uninstalled")
-        self.assertEqual(result["remaining_data_paths"], ["/etc/passwd"])
-        self.assertTrue(result["errors"])
-        self.assertEqual(
-            self.host.calls_for("delete-data-path"), [{"path": "/etc/passwd"}]
-        )
+        with self.assertRaises(ControllerError) as context:
+            self.controller.uninstall_app("gimp", ["/etc/passwd"])
+        self.assertEqual(context.exception.code, "data_path_not_allowed")
+        self.assertEqual(self.host.calls_for("uninstall-package"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        saved = self.store.load().state
+        self.assertEqual(len(saved["apps"]), 1)
+        self.assertIsNone(saved["pending_operation"])
 
     def test_uninstall_app_destroys_empty_secondary_container(self):
         containers = [
@@ -690,6 +741,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH)
         successful_uninstall_responses(self.host)
         attempts = {"delete": 0}
 
@@ -728,6 +780,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH)
         successful_uninstall_responses(self.host)
         self.host.responses["delete-data-path"] = HostBridgeError(
             "delete_failed", "Impossible de supprimer le dossier de données."

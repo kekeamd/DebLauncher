@@ -68,6 +68,7 @@ class FakeHost:
             },
             "container-architecture": {"architecture": "amd64"},
             "check-app-running": {"running": False, "references": []},
+            "find-data-folders": {"folders": []},
             "arm-idle-timer": {"armed": True, "unit": "deblauncher-idle-deblauncher--123456-1", "seconds": 120},
             "cancel-idle-timer": {"cancelled": True, "returncode": 0},
             "remove-temp-deb": {"removed": True, "already_absent": False},
@@ -241,6 +242,14 @@ class ControllerTestBase(unittest.TestCase):
             data_dir=self.data_dir,
             clock=lambda: FIXED_NOW,
         )
+
+    def allow_data_folders(self, *paths):
+        """Fait proposer par le faux hôte les dossiers de données indiqués."""
+        self.host.responses["find-data-folders"] = {
+            "folders": [
+                {"path": path, "size_bytes": 1, "mtime": 1} for path in paths
+            ]
+        }
 
     def startup_with(self, state):
         """Enregistre un état, lance startup(), puis efface les appels de startup."""
@@ -938,6 +947,7 @@ class UninstallTest(ControllerTestBase):
 
     def test_uninstall_app_deletes_selected_data_and_files(self):
         self.startup_with(base_state(apps=[self.gimp_app()], containers=[make_container()]))
+        self.allow_data_folders("/home/user/.config/gimp")
         self.host.responses["uninstall-package"] = {
             "remove": {"returncode": 0, "stdout": "", "stderr": ""},
             "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
@@ -971,6 +981,7 @@ class UninstallTest(ControllerTestBase):
 
     def test_uninstall_app_keeps_failed_path_in_journal(self):
         self.startup_with(base_state(apps=[self.gimp_app()], containers=[make_container()]))
+        self.allow_data_folders("/home/user/.config/gimp")
         self.host.responses["uninstall-package"] = {
             "remove": {"returncode": 0, "stdout": "", "stderr": ""},
             "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
@@ -1175,6 +1186,7 @@ class RemoveAllTest(ControllerTestBase):
 
     def test_remove_all_success(self):
         self.startup_with(self.apps_and_containers())
+        self.allow_data_folders("/home/user/.config/gimp")
         self.host.responses["list-labeled-containers"] = {
             "containers": [
                 {
@@ -1223,6 +1235,7 @@ class RemoveAllTest(ControllerTestBase):
 
     def test_remove_all_partial_on_data_error(self):
         self.startup_with(self.apps_and_containers())
+        self.allow_data_folders("/home/user/.config/gimp")
         self.host.responses["destroy-container"] = lambda payload: {
             "name": payload["name"],
             "removed": True,

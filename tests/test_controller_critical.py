@@ -822,6 +822,7 @@ class UninstallCriticalTest(ControllerTestBase):
 
     def test_uninstall_package_failure_keeps_journal(self):
         self.startup_with(base_state(apps=[self.gimp_app()], containers=[make_container()]))
+        self.allow_data_folders("/home/user/.config/gimp")
         self.host.responses["uninstall-package"] = {
             "remove": {"returncode": 100, "stdout": "", "stderr": "E: remove failed\n"},
             "autoremove": None,

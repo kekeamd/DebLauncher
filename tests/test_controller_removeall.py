@@ -259,6 +259,82 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertNotIn("remove-managed-file", self.host.commands())
         self.assertNotIn("delete-data-path", self.host.commands())
 
+    def test_remove_all_refuses_data_path_not_proposed_by_host(self):
+        self.startup_with(self.apps_and_containers())
+        self.host.responses["find-data-folders"] = {
+            "folders": [{"path": DATA_PATH, "size_bytes": 10, "mtime": 1}]
+        }
+        self.controller.prepare_remove_all()
+        self.host.responses["find-data-folders"] = {
+            "folders": [{"path": DATA_PATH, "size_bytes": 10, "mtime": 1}]
+        }
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.remove_all([SECOND_DATA_PATH], confirmed=True)
+        self.assertEqual(context.exception.code, "data_path_not_allowed")
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        saved = self.store.load().state
+        self.assertEqual(len(saved["apps"]), 2)
+        self.assertEqual(len(saved["containers"]), 2)
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_remove_all_refuses_when_apps_changed_after_preparation(self):
+        self.startup_with(self.apps_and_containers())
+        self.host.responses["find-data-folders"] = {"folders": []}
+        self.controller.prepare_remove_all()
+        self.controller.state["apps"][0]["version"] = "2.10.37-1"
+        self.store.save(self.controller.state)
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.remove_all([], confirmed=True)
+        self.assertEqual(context.exception.code, "state_changed")
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"][0]["version"], "2.10.37-1")
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_remove_all_refuses_when_containers_changed_after_preparation(self):
+        self.startup_with(self.apps_and_containers())
+        self.host.responses["find-data-folders"] = {"folders": []}
+        self.controller.prepare_remove_all()
+        self.controller.state["containers"].append(
+            make_container("deblauncher-4", False, 3)
+        )
+        self.store.save(self.controller.state)
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.remove_all([], confirmed=True)
+        self.assertEqual(context.exception.code, "state_changed")
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        saved = self.store.load().state
+        self.assertEqual(len(saved["containers"]), 3)
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_remove_all_refuses_when_untracked_container_changes_after_preparation(self):
+        self.startup_with(self.apps_and_containers())
+        self.host.responses["find-data-folders"] = {"folders": []}
+        self.controller.prepare_remove_all()
+        self.host.responses["list-labeled-containers"] = {
+            "containers": [self.orphan_container()]
+        }
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.remove_all([], confirmed=True)
+        self.assertEqual(context.exception.code, "state_changed")
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("delete-data-path"), [])
+        saved = self.store.load().state
+        self.assertEqual(len(saved["apps"]), 2)
+        self.assertEqual(len(saved["containers"]), 2)
+        self.assertIsNone(saved["pending_operation"])
+
     def test_remove_all_rejects_non_boolean_confirmation(self):
         self.startup_with(self.apps_and_containers())
         for confirmed in (1, "oui", None):
@@ -479,6 +555,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
 
     def test_remove_all_lists_all_remaining_data_paths_on_cleanup_failure(self):
         self.startup_with(self.apps_and_containers())
+        self.allow_data_folders(DATA_PATH, SECOND_DATA_PATH)
         self.host.responses["destroy-container"] = successful_destroy
         self.host.responses["delete-data-path"] = HostBridgeError(
             "delete_failed", "Impossible de supprimer le dossier de données."
@@ -562,6 +639,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         state["settings"]["container_idle_stop_seconds"] = 60
         state["settings"]["deb_association_enabled"] = True
         self.startup_with(state)
+        self.allow_data_folders(DATA_PATH)
         self.host.responses["destroy-container"] = successful_destroy
         result = self.controller.remove_all([DATA_PATH], confirmed=True)
         self.assertEqual(result["status"], "removed")
@@ -578,6 +656,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
 
     def test_remove_all_partial_result_shape(self):
         self.startup_with(self.apps_and_containers())
+        self.allow_data_folders(DATA_PATH)
 
         def destroy_container(payload):
             if payload["name"] == "deblauncher-2":
@@ -699,6 +778,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[app], containers=[make_container()])
         )
+        self.allow_data_folders(DATA_PATH)
         self.host.responses["uninstall-package"] = {
             "remove": {"returncode": 0, "stdout": "", "stderr": ""},
             "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},

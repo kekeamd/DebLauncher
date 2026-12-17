@@ -224,6 +224,8 @@ class ControllerBase:
         self._started = False
         self._ignored_orphans = set()
         self._orphans = []
+        self._prepared_uninstall = None
+        self._prepared_remove_all = None
 
     def _timestamp(self):
         return self.clock().isoformat()
