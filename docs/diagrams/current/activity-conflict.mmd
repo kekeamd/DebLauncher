@@ -22,8 +22,8 @@ flowchart TD
     space -->|Non| errOther
     space -->|Oui| ask{"L'utilisateur accepte-t-il de créer<br/>un nouveau conteneur et de télécharger l'image ?"}
     ask -->|Non| cancelUser["Installation annulée à la demande de l'utilisateur<br/>rien n'a été modifié"]
-    ask -->|Oui| journal["Noter la création dans le journal d'opération"]
-    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2"]
+    ask -->|Oui| journal["Noter le nom du conteneur dans created_containers du journal<br/>avant de le créer"]
+    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2<br/>avec l'étiquette Podman DebLauncher"]
     create --> createOk{"Création réussie ?"}
     createOk -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
     createOk -->|Oui| testNew["Dans le nouveau conteneur<br/>apt-get update puis apt-get --simulate install"]
