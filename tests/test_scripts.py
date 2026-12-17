@@ -100,7 +100,7 @@ class DesktopTest(unittest.TestCase):
             "/tmp/my apps/run",
         )
         keys = desktop.parse_desktop_keys(content)
-        self.assertTrue(keys["Exec"].startswith('\"/tmp/my apps/run\" --container deblauncher-2'))
+        self.assertTrue(keys["Exec"].startswith('"/tmp/my apps/run" --container deblauncher-2'))
         self.assertTrue(keys["Exec"].endswith('-- app --open "a b"'))
         with self.assertRaises(desktop.DesktopError):
             desktop.build_launcher_desktop(
