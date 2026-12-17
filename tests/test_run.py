@@ -1,0 +1,826 @@
+# Fichier réalisé avec une assistance IA.
+"""Tests complets du lanceur DebLauncher (`deblauncher-run`)."""
+
+import contextlib
+import errno
+import fcntl
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUN_SCRIPT = os.path.join(ROOT, "src", "bin", "deblauncher-run")
+HOST_SCRIPT = os.path.join(ROOT, "src", "bin", "deblauncher-host")
+
+
+def load_script(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def proc(returncode=0, stdout="", stderr=""):
+    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+class RunnerTestBase(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.data = os.path.join(self.temp.name, "data")
+        os.makedirs(self.data)
+        self.env = mock.patch.dict(
+            os.environ,
+            {"HOME": self.temp.name, "DEBLAUNCHER_DATA_DIR": self.data},
+        )
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.module = load_script("deblauncher_run_unit_test", RUN_SCRIPT)
+
+    def write_state(self, payload):
+        with open(
+            os.path.join(self.data, "state.json"), "w", encoding="utf-8"
+        ) as handle:
+            json.dump(payload, handle)
+
+    def write_ref(self, name, pid, start_time, container="deblauncher", app_id="gimp"):
+        directory = self.module._refs_dir()
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "pid": pid,
+                    "start_time": start_time,
+                    "container": container,
+                    "app_id": app_id,
+                    "created_at": 1,
+                },
+                handle,
+            )
+        return path
+
+    def refs_entries(self):
+        directory = self.module._refs_dir()
+        if not os.path.isdir(directory):
+            return []
+        return sorted(os.listdir(directory))
+
+
+class ParseArgsTest(RunnerTestBase):
+    def test_unknown_argument_is_rejected(self):
+        with mock.patch.object(self.module, "_notify") as notify, \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(self.module._parse_args(["--inconnu"]))
+        self.assertIn("Argument inconnu : --inconnu", err.getvalue())
+        self.assertFalse(notify.called)
+
+    def test_missing_option_values_are_rejected(self):
+        for argv in (
+            ["--container"],
+            ["--app-id"],
+            ["--container", "deblauncher", "--app-id"],
+        ):
+            with self.subTest(argv=argv):
+                with mock.patch.object(self.module, "_notify"), \
+                     contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertIsNone(self.module._parse_args(argv))
+                self.assertIn("Argument inconnu", err.getvalue())
+
+    def test_invalid_app_id_and_container_are_rejected(self):
+        cases = [
+            ["--container", "deblauncher-1", "--app-id", "gimp", "--", "gimp"],
+            ["--container", "deblauncher\n", "--app-id", "gimp", "--", "gimp"],
+            ["--container", "../evil", "--app-id", "gimp", "--", "gimp"],
+            ["--container", "deblauncher", "--app-id", "GIMP", "--", "gimp"],
+            ["--container", "deblauncher", "--app-id", "gimp\n", "--", "gimp"],
+            ["--container", "deblauncher", "--app-id", "Bad/App", "--", "gimp"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                with mock.patch.object(self.module, "_notify") as notify:
+                    self.assertIsNone(self.module._parse_args(argv))
+                self.assertTrue(notify.called)
+
+    def test_missing_command_and_nul_are_rejected(self):
+        cases = [
+            ["--container", "deblauncher", "--app-id", "gimp"],
+            ["--container", "deblauncher", "--app-id", "gimp", "--"],
+            ["--container", "deblauncher", "--app-id", "gimp", "--", "a\x00b"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                with mock.patch.object(self.module, "_notify") as notify:
+                    self.assertIsNone(self.module._parse_args(argv))
+                self.assertTrue(notify.called)
+
+    def test_arguments_after_separator_are_preserved(self):
+        parsed = self.module._parse_args(
+            [
+                "--container", "deblauncher",
+                "--app-id", "gimp",
+                "--", "--container", "autre", "-x", "a b", "", "%U",
+            ]
+        )
+        self.assertEqual(
+            parsed,
+            (
+                "deblauncher",
+                "gimp",
+                ["--container", "autre", "-x", "a b", "", "%U"],
+            ),
+        )
+
+
+class IdleSecondsAndOperationTest(RunnerTestBase):
+    def test_idle_seconds_bounds(self):
+        self.assertEqual(self.module._idle_seconds(), 120)
+        for value, expected in (
+            (-5, 30),
+            (0, 30),
+            (5, 30),
+            (30, 30),
+            (120, 120),
+            (3600, 3600),
+            (99999, 3600),
+        ):
+            with self.subTest(value=value):
+                self.write_state({"settings": {"container_idle_stop_seconds": value}})
+                self.assertEqual(self.module._idle_seconds(), expected)
+
+    def test_idle_seconds_ignores_invalid_values(self):
+        for payload in (
+            {"settings": {"container_idle_stop_seconds": True}},
+            {"settings": {"container_idle_stop_seconds": False}},
+            {"settings": {"container_idle_stop_seconds": 45.0}},
+            {"settings": {"container_idle_stop_seconds": "45"}},
+            {"settings": {}},
+            {"settings": None},
+            [],
+        ):
+            with self.subTest(payload=payload):
+                self.write_state(payload)
+                self.assertEqual(self.module._idle_seconds(), 120)
+        with open(
+            os.path.join(self.data, "state.json"), "w", encoding="utf-8"
+        ) as handle:
+            handle.write("{")
+        self.assertEqual(self.module._idle_seconds(), 120)
+
+    def test_operation_in_progress_uses_container_name(self):
+        self.write_state(
+            {
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher-2",
+                }
+            }
+        )
+        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        self.assertTrue(self.module._operation_in_progress("deblauncher-2"))
+        self.write_state({"pending_operation": {"type": "remove_all"}})
+        self.assertTrue(self.module._operation_in_progress("deblauncher"))
+        self.assertTrue(self.module._operation_in_progress("deblauncher-2"))
+        self.write_state({"pending_operation": None})
+        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        self.write_state({"pending_operation": []})
+        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+
+    def test_operation_in_progress_handles_invalid_json(self):
+        with open(
+            os.path.join(self.data, "state.json"), "w", encoding="utf-8"
+        ) as handle:
+            handle.write("{")
+        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+
+    def test_abort_if_operation_notifies(self):
+        with mock.patch.object(
+            self.module, "_operation_in_progress", return_value=True
+        ), mock.patch.object(self.module, "_notify") as notify:
+            self.assertTrue(self.module._abort_if_operation("deblauncher"))
+        notify.assert_called_once_with(
+            "Une opération est en cours sur cette application, réessayez plus tard."
+        )
+        with mock.patch.object(
+            self.module, "_operation_in_progress", return_value=False
+        ), mock.patch.object(self.module, "_notify") as notify:
+            self.assertFalse(self.module._abort_if_operation("deblauncher"))
+        self.assertFalse(notify.called)
+
+
+class ContainerRunningTest(RunnerTestBase):
+    def test_container_running_reads_podman_state(self):
+        with mock.patch.object(self.module.subprocess, "run") as run:
+            run.return_value = proc(
+                0, json.dumps([{"State": {"Running": True}}]), ""
+            )
+            self.assertTrue(self.module._container_running("deblauncher"))
+            run.assert_called_once_with(
+                ["podman", "inspect", "deblauncher"],
+                stdout=self.module.subprocess.PIPE,
+                stderr=self.module.subprocess.DEVNULL,
+                text=True,
+                timeout=15,
+            )
+            run.return_value = proc(
+                0, json.dumps([{"State": {"Running": False}}]), ""
+            )
+            self.assertFalse(self.module._container_running("deblauncher"))
+
+    def test_container_running_treats_errors_as_stopped(self):
+        cases = [
+            mock.Mock(return_value=proc(1, "", "")),
+            mock.Mock(return_value=proc(0, "{", "")),
+            mock.Mock(return_value=proc(0, "[]", "")),
+            mock.Mock(return_value=proc(0, json.dumps([{"State": {}}]), "")),
+            mock.Mock(side_effect=FileNotFoundError("podman")),
+            mock.Mock(side_effect=self.module.subprocess.TimeoutExpired("podman", 15)),
+        ]
+        for run in cases:
+            with self.subTest(run=run):
+                with mock.patch.object(self.module.subprocess, "run", run):
+                    self.assertFalse(self.module._container_running("deblauncher"))
+
+
+class TimerHelpersTest(RunnerTestBase):
+    def test_cancel_timer_calls_both_units_and_tolerates_errors(self):
+        with mock.patch.object(self.module.subprocess, "run") as run:
+            self.module._cancel_timer("deblauncher-2")
+            run.assert_called_once_with(
+                [
+                    "systemctl", "--user", "stop",
+                    "deblauncher-idle-deblauncher-2.timer",
+                    "deblauncher-idle-deblauncher-2.service",
+                ],
+                stdout=self.module.subprocess.DEVNULL,
+                stderr=self.module.subprocess.DEVNULL,
+                timeout=15,
+            )
+        for error in (
+            OSError("absent"),
+            self.module.subprocess.TimeoutExpired("systemctl", 15),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with mock.patch.object(
+                    self.module.subprocess, "run", side_effect=error
+                ) as run:
+                    self.module._cancel_timer("deblauncher")
+                self.assertTrue(run.called)
+
+    def test_arm_timer_skips_missing_host_script(self):
+        with mock.patch.object(self.module.os.path, "exists", return_value=False), \
+             mock.patch.object(self.module.subprocess, "run") as run:
+            self.module._arm_timer("deblauncher")
+        self.assertFalse(run.called)
+
+    def test_arm_timer_reads_state_seconds(self):
+        self.write_state({"settings": {"container_idle_stop_seconds": 45}})
+        with mock.patch.object(self.module.os.path, "exists", return_value=True), \
+             mock.patch.object(self.module.subprocess, "run") as run:
+            self.module._arm_timer("deblauncher")
+        argv = run.call_args[0][0]
+        self.assertEqual(argv, [HOST_SCRIPT, "arm-idle-timer"])
+        self.assertEqual(
+            json.loads(run.call_args[1]["input"]),
+            {"container": "deblauncher", "seconds": 45},
+        )
+        self.assertEqual(run.call_args[1]["timeout"], 30)
+        self.assertIs(run.call_args[1]["stdout"], self.module.subprocess.DEVNULL)
+        self.assertIs(run.call_args[1]["stderr"], self.module.subprocess.DEVNULL)
+        self.assertTrue(run.call_args[1]["text"])
+
+    def test_arm_timer_ignores_subprocess_errors(self):
+        for error in (
+            OSError("absent"),
+            self.module.subprocess.TimeoutExpired("host", 30),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with mock.patch.object(self.module.os.path, "exists", return_value=True), \
+                     mock.patch.object(self.module.subprocess, "run", side_effect=error):
+                    self.module._arm_timer("deblauncher")
+
+
+class ReferencesTest(RunnerTestBase):
+    def test_remove_stale_refs_cleans_stale_entries_and_keeps_active(self):
+        def start_time(pid):
+            return {4242: "100", 4243: "0"}.get(pid)
+
+        active = self.write_ref("4242-100.json", 4242, "100")
+        changed = self.write_ref("4243-100.json", 4243, "100")
+        dead = self.write_ref("9999-100.json", 9999, "100")
+        bad = os.path.join(self.module._refs_dir(), "bad.json")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        temporary = os.path.join(self.module._refs_dir(), "x.tmp")
+        with open(temporary, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        notes = os.path.join(self.module._refs_dir(), "notes.txt")
+        with open(notes, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        with mock.patch.object(
+            self.module, "_process_start_time", side_effect=start_time
+        ):
+            self.module._remove_stale_refs()
+        self.assertTrue(os.path.exists(active))
+        self.assertTrue(os.path.exists(notes))
+        for path in (changed, dead, bad, temporary):
+            self.assertFalse(os.path.exists(path))
+
+    def test_active_refs_returns_valid_and_ignores_unreadable(self):
+        def start_time(pid):
+            return {4242: "100", 4243: "200"}.get(pid)
+
+        first = self.write_ref("4242-100.json", 4242, "100", app_id="gimp")
+        second = self.write_ref("4243-200.json", 4243, "200", app_id="inkscape")
+        bad = os.path.join(self.module._refs_dir(), "bad.json")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        notes = os.path.join(self.module._refs_dir(), "notes.txt")
+        with open(notes, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        with mock.patch.object(
+            self.module, "_process_start_time", side_effect=start_time
+        ):
+            refs = self.module._active_refs()
+        self.assertEqual(
+            {item["app_id"] for item in refs},
+            {"gimp", "inkscape"},
+        )
+        self.assertEqual(len(refs), 2)
+        self.assertTrue(os.path.exists(first))
+        self.assertTrue(os.path.exists(second))
+        self.assertFalse(os.path.exists(bad))
+        self.assertTrue(os.path.exists(notes))
+
+
+class LockAndNotifyTest(RunnerTestBase):
+    def test_acquire_and_release_lock(self):
+        path = os.path.join(self.data, "locks", "container-deblauncher.lock")
+        first = self.module._acquire_lock(path, 0.5)
+        self.assertIsNotNone(first)
+        self.assertTrue(os.path.exists(path))
+        self.module._release_lock(first)
+        second = self.module._acquire_lock(path, 0.5)
+        self.assertIsNotNone(second)
+        self.module._release_lock(second)
+
+    def test_acquire_lock_waits_then_succeeds(self):
+        path = os.path.join(self.data, "locks", "container-deblauncher.lock")
+        busy = OSError(errno.EAGAIN, "occupé")
+        with mock.patch.object(
+            self.module.fcntl, "flock", side_effect=[busy, None]
+        ) as flock, mock.patch.object(self.module.time, "sleep") as sleep, \
+             mock.patch.object(
+                 self.module.time, "monotonic", side_effect=[0.0, 0.0]
+             ):
+            fd = self.module._acquire_lock(path, 1.0)
+        self.assertIsNotNone(fd)
+        try:
+            self.assertEqual(flock.call_count, 2)
+            sleep.assert_called_once_with(0.1)
+        finally:
+            os.close(fd)
+
+    def test_acquire_lock_times_out_when_held(self):
+        path = os.path.join(self.data, "locks", "container-deblauncher.lock")
+        first = self.module._acquire_lock(path, 0.1)
+        self.assertIsNotNone(first)
+        try:
+            with mock.patch.object(self.module.time, "sleep") as sleep:
+                second = self.module._acquire_lock(path, 0.0)
+            self.assertIsNone(second)
+            self.assertFalse(sleep.called)
+        finally:
+            self.module._release_lock(first)
+
+    def test_acquire_lock_reraises_unexpected_flock_error(self):
+        path = os.path.join(self.data, "locks", "container-deblauncher.lock")
+        error = OSError(errno.EINVAL, "invalide")
+        with mock.patch.object(self.module.fcntl, "flock", side_effect=error):
+            with self.assertRaises(OSError):
+                self.module._acquire_lock(path, 1.0)
+
+    def test_release_lock_none_and_fd(self):
+        with mock.patch.object(self.module.fcntl, "flock") as flock, \
+             mock.patch.object(self.module.os, "close") as close:
+            self.module._release_lock(None)
+            self.assertFalse(flock.called)
+            self.assertFalse(close.called)
+            self.module._release_lock(12)
+            flock.assert_called_once_with(12, fcntl.LOCK_UN)
+            close.assert_called_once_with(12)
+
+    def test_notify_uses_notify_send_when_present(self):
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/notify-send"
+        ), mock.patch.object(self.module.subprocess, "run") as run:
+            self.module._notify("message de test")
+        run.assert_called_once_with(
+            [
+                "/usr/bin/notify-send",
+                "--app-name",
+                "DebLauncher",
+                "DebLauncher",
+                "message de test",
+            ],
+            stdout=self.module.subprocess.DEVNULL,
+            stderr=self.module.subprocess.DEVNULL,
+            timeout=10,
+        )
+
+    def test_notify_falls_back_to_stderr_when_absent_or_failing(self):
+        with mock.patch.object(self.module.shutil, "which", return_value=None), \
+             mock.patch.object(self.module.subprocess, "run") as run, \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.module._notify("message absent")
+        self.assertIn("message absent", err.getvalue())
+        self.assertFalse(run.called)
+        for error in (
+            OSError("échec"),
+            self.module.subprocess.TimeoutExpired("notify-send", 10),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with mock.patch.object(
+                    self.module.shutil, "which", return_value="/usr/bin/notify-send"
+                ), mock.patch.object(
+                    self.module.subprocess, "run", side_effect=error
+                ), contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.module._notify("message échec")
+                self.assertIn("message échec", err.getvalue())
+
+
+class MainTest(RunnerTestBase):
+    def base_patches(self, stack, parsed=None, running=True):
+        if parsed is None:
+            parsed = ("deblauncher", "gimp", ["gimp"])
+        stack.enter_context(
+            mock.patch.object(self.module, "_parse_args", return_value=parsed)
+        )
+        stack.enter_context(
+            mock.patch.object(self.module, "_acquire_lock", return_value=101)
+        )
+        stack.enter_context(mock.patch.object(self.module, "_release_lock"))
+        stack.enter_context(
+            mock.patch.object(self.module, "_remove_stale_refs")
+        )
+        stack.enter_context(
+            mock.patch.object(
+                self.module, "_container_running", return_value=running
+            )
+        )
+        cancel = stack.enter_context(
+            mock.patch.object(self.module, "_cancel_timer")
+        )
+        arm = stack.enter_context(mock.patch.object(self.module, "_arm_timer"))
+        notify = stack.enter_context(mock.patch.object(self.module, "_notify"))
+        return cancel, arm, notify
+
+    def test_invalid_arguments_return_2_and_notify(self):
+        with mock.patch.object(self.module, "_notify") as notify:
+            code = self.module.main(
+                [
+                    "deblauncher-run",
+                    "--container", "deblauncher-1",
+                    "--app-id", "gimp",
+                    "--", "gimp",
+                ]
+            )
+        self.assertEqual(code, 2)
+        notify.assert_called_once_with(
+            "Lanceur invalide : nom de conteneur manquant."
+        )
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_busy_lock_returns_1_without_launch(self):
+        lock_path = os.path.join(
+            self.module._locks_dir(), "container-deblauncher.lock"
+        )
+        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            with mock.patch.object(
+                self.module, "_parse_args",
+                return_value=("deblauncher", "gimp", ["gimp"]),
+            ), mock.patch.object(self.module, "REF_LOCK_TIMEOUT", 0.0), \
+                 mock.patch.object(self.module, "_notify") as notify, \
+                 mock.patch.object(self.module.subprocess, "run") as run:
+                code = self.module.main(["deblauncher-run"])
+            self.assertEqual(code, 1)
+            notify.assert_called_once_with(
+                "Le conteneur est occupé, réessayez dans un instant."
+            )
+            self.assertFalse(run.called)
+            self.assertEqual(self.refs_entries(), [])
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def test_operation_in_progress_returns_1_without_ref_or_launch(self):
+        self.write_state(
+            {
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher",
+                }
+            }
+        )
+        with contextlib.ExitStack() as stack:
+            cancel, arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(
+                    self.module, "_abort_if_operation",
+                    wraps=self.module._abort_if_operation,
+                )
+            )
+            running = stack.enter_context(
+                mock.patch.object(self.module, "_container_running")
+            )
+            stack.enter_context(
+                mock.patch.object(self.module, "_add_ref")
+            )
+            run = stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run")
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        self.assertTrue(notify.called)
+        self.assertFalse(cancel.called)
+        self.assertFalse(arm.called)
+        self.assertFalse(running.called)
+        self.assertFalse(run.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_add_ref_failure_returns_1_without_timer_or_launch(self):
+        with contextlib.ExitStack() as stack:
+            cancel, arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module, "_add_ref", return_value=None)
+            )
+            running = stack.enter_context(
+                mock.patch.object(self.module, "_container_running")
+            )
+            run = stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run")
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        notify.assert_called_once_with(
+            "Impossible d'enregistrer le lancement de l'application."
+        )
+        self.assertFalse(cancel.called)
+        self.assertFalse(arm.called)
+        self.assertFalse(running.called)
+        self.assertFalse(run.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_cancel_timer_precedes_launch_and_return_code_is_propagated(self):
+        events = []
+
+        def cancel(container):
+            events.append(("cancel", container))
+
+        def arm(container):
+            events.append(("arm", container))
+
+        def run(argv, **kwargs):
+            events.append(("run", list(argv)))
+            return proc(7, "", "")
+
+        with contextlib.ExitStack() as stack:
+            cancel_mock, arm_mock, notify = self.base_patches(stack)
+            cancel_mock.side_effect = cancel
+            arm_mock.side_effect = arm
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            run_mock = stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 7)
+        self.assertEqual(
+            events,
+            [
+                ("cancel", "deblauncher"),
+                ("run", ["distrobox", "enter", "deblauncher", "--", "gimp"]),
+                ("arm", "deblauncher"),
+            ],
+        )
+        self.assertEqual(run_mock.call_count, 1)
+        self.assertFalse(notify.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_stopped_container_is_started_before_launch(self):
+        events = []
+
+        def cancel(container):
+            events.append(("cancel", container))
+
+        def run(argv, **kwargs):
+            events.append(("run", list(argv), kwargs))
+            return proc(0, "", "")
+
+        with contextlib.ExitStack() as stack:
+            cancel_mock, arm_mock, _notify = self.base_patches(
+                stack, running=False
+            )
+            cancel_mock.side_effect = cancel
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(events[0], ("cancel", "deblauncher"))
+        self.assertEqual(
+            events[1][1],
+            ["distrobox", "enter", "deblauncher", "--", "true"],
+        )
+        self.assertEqual(events[1][2]["timeout"], 180)
+        self.assertEqual(
+            events[2][1],
+            ["distrobox", "enter", "deblauncher", "--", "gimp"],
+        )
+        self.assertTrue(arm_mock.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_container_start_failure_removes_ref_and_notifies(self):
+        with contextlib.ExitStack() as stack:
+            cancel, arm, notify = self.base_patches(stack, running=False)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            run = stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess, "run",
+                    return_value=proc(1, "", "Erreur de démarrage"),
+                )
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        self.assertEqual(run.call_count, 1)
+        self.assertTrue(cancel.called)
+        self.assertFalse(arm.called)
+        self.assertTrue(notify.called)
+        self.assertIn("Erreur de démarrage", str(notify.call_args))
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_short_application_failure_notifies(self):
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 13.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", return_value=proc(3, "", ""))
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 3)
+        notify.assert_called_once_with(
+            "L'application s'est fermée de façon inattendue (code 3)."
+        )
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_launch_oserror_and_keyboard_interrupt_return_1(self):
+        for error, expect_notify in (
+            (OSError("absent"), True),
+            (KeyboardInterrupt(), False),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with contextlib.ExitStack() as stack:
+                    _cancel, arm, notify = self.base_patches(stack)
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module, "_abort_if_operation", return_value=False
+                        )
+                    )
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module.time, "monotonic", side_effect=[100.0, 110.0]
+                        )
+                    )
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module.subprocess, "run", side_effect=error
+                        )
+                    )
+                    code = self.module.main(["deblauncher-run"])
+                self.assertEqual(code, 1)
+                self.assertEqual(bool(notify.called), expect_notify)
+                if expect_notify:
+                    self.assertIn("Impossible de lancer l'application", str(notify.call_args))
+                self.assertTrue(arm.called)
+                self.assertEqual(self.refs_entries(), [])
+
+    def test_other_reference_prevents_timer_rearm(self):
+        actual_start = self.module._process_start_time(os.getpid())
+        self.assertIsNotNone(actual_start)
+
+        def start_time(pid):
+            if pid == 4242:
+                return "100"
+            if pid == os.getpid():
+                return actual_start
+            return None
+
+        other = self.write_ref(
+            "4242-100.json", 4242, "100", container="deblauncher", app_id="other"
+        )
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, _notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(
+                    self.module, "_process_start_time", side_effect=start_time
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(arm.called)
+        self.assertTrue(os.path.exists(other))
+        self.assertEqual(self.refs_entries(), ["4242-100.json"])
+
+    def test_pending_operation_after_close_prevents_timer_rearm(self):
+        def run(argv, **kwargs):
+            self.write_state(
+                {
+                    "pending_operation": {
+                        "type": "uninstall",
+                        "container_name": "deblauncher",
+                    }
+                }
+            )
+            return proc(0, "", "")
+
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, _notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(arm.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_reference_removed_even_if_final_lock_unavailable(self):
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, _notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module, "_acquire_lock", side_effect=[101, None]
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(arm.called)
+        self.assertEqual(self.refs_entries(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
