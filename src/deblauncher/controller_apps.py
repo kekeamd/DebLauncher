@@ -438,21 +438,38 @@ class AppsMixin:
             ]
             if not remaining_apps and container != PRIMARY_CONTAINER:
                 try:
-                    result = self.host.call("destroy-container", {"name": container})
-                    if not isinstance(result, dict) or not (
-                        result.get("removed") or result.get("already_absent")
-                    ):
-                        containers_left.append(container)
-                        errors.append("Le conteneur secondaire n'a pas été supprimé.")
-                    else:
-                        self.state["containers"] = [
-                            item for item in self.state.get("containers", [])
-                            if item.get("name") != container
-                        ]
-                        tracker.discard(container)
+                    busy = self._container_has_active_references(container)
                 except HostBridgeError as error:
+                    busy = True
+                    busy_message = str(error)
+                else:
+                    busy_message = (
+                        "Le conteneur secondaire %s est encore utilisé." % container
+                    )
+                if busy:
                     containers_left.append(container)
-                    errors.append(str(error))
+                    errors.append(busy_message)
+                    tracker.discard(container)
+                    arm_error = self._arm_idle_if_unused(container)
+                    if arm_error:
+                        warnings.append(arm_error)
+                else:
+                    try:
+                        result = self.host.call("destroy-container", {"name": container})
+                        if not isinstance(result, dict) or not (
+                            result.get("removed") or result.get("already_absent")
+                        ):
+                            containers_left.append(container)
+                            errors.append("Le conteneur secondaire n'a pas été supprimé.")
+                        else:
+                            self.state["containers"] = [
+                                item for item in self.state.get("containers", [])
+                                if item.get("name") != container
+                            ]
+                            tracker.discard(container)
+                    except HostBridgeError as error:
+                        containers_left.append(container)
+                        errors.append(str(error))
             if remaining_data_paths or managed_files_left or containers_left:
                 pending["step"] = "cleanup"
                 pending["data_paths_to_delete"] = remaining_data_paths

@@ -295,6 +295,16 @@ class ControllerBase:
         except HostBridgeError as error:
             raise ControllerError(error.code, str(error), error.detail) from error
 
+    def _container_has_active_references(self, container):
+        """Indique si une référence active utilise le conteneur."""
+        result = self.host.call("check-app-running", {"container": container})
+        if not isinstance(result, dict):
+            return False
+        references = result.get("references")
+        if isinstance(references, list) and references:
+            return True
+        return bool(result.get("running"))
+
     def _arm_idle_if_unused(self, container):
         """Arme la minuterie du conteneur s'il existe et n'a aucune référence.
 
@@ -809,6 +819,13 @@ class ControllerBase:
         ]
         left_containers = []
         for name in list(pending.get("containers_left") or []):
+            try:
+                busy = self._container_has_active_references(name)
+            except HostBridgeError:
+                busy = True
+            if busy:
+                left_containers.append(name)
+                continue
             try:
                 result = self.host.call("destroy-container", {"name": name})
                 success = isinstance(result, dict) and (

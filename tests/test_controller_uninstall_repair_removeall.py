@@ -573,6 +573,91 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual([item["name"] for item in saved["containers"]], [PRIMARY_CONTAINER])
         self.assertEqual(saved["apps"], [])
 
+    def test_uninstall_app_keeps_secondary_container_with_active_reference(self):
+        containers = [
+            make_container(PRIMARY_CONTAINER, True, 0),
+            make_container("deblauncher-2", False, 1),
+        ]
+        self.startup_with(
+            base_state(
+                apps=[self.gimp_app(container="deblauncher-2")],
+                containers=containers,
+            )
+        )
+        successful_uninstall_responses(self.host)
+        self.host.responses["destroy-container"] = successful_destroy
+
+        def check_running(payload):
+            if payload.get("container") == "deblauncher-2" and not payload.get("app_id"):
+                return {
+                    "running": True,
+                    "references": [
+                        {
+                            "pid": 99,
+                            "container": "deblauncher-2",
+                            "app_id": "leftover",
+                        }
+                    ],
+                }
+            return {"running": False, "references": []}
+
+        self.host.responses["check-app-running"] = check_running
+        result = self.controller.uninstall_app("gimp", [])
+        self.assertEqual(result["status"], "partial")
+        self.assertTrue(
+            any("deblauncher-2" in error for error in result["errors"])
+        )
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        saved = self.store.load().state
+        self.assertIn(
+            "deblauncher-2", [item["name"] for item in saved["containers"]]
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["containers_left"], ["deblauncher-2"])
+
+    def test_startup_resume_uninstall_keeps_secondary_container_with_active_reference(self):
+        containers = [
+            make_container(PRIMARY_CONTAINER, True, 0),
+            make_container("deblauncher-2", False, 1),
+        ]
+        state = base_state(containers=containers)
+        state["pending_operation"] = pending_operation(
+            OP_UNINSTALL,
+            container_name="deblauncher-2",
+            package_name="gimp",
+            data_paths_to_delete=[],
+            managed_files=[],
+            containers_left=["deblauncher-2"],
+        )
+        self.store.save(state)
+        successful_uninstall_responses(self.host)
+        self.host.responses["destroy-container"] = successful_destroy
+        self.host.responses["check-app-running"] = lambda payload: {
+            "running": payload.get("container") == "deblauncher-2",
+            "references": (
+                [
+                    {
+                        "pid": 99,
+                        "container": "deblauncher-2",
+                        "app_id": "leftover",
+                    }
+                ]
+                if payload.get("container") == "deblauncher-2"
+                else []
+            ),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        saved = self.store.load().state
+        self.assertIn(
+            "deblauncher-2", [item["name"] for item in saved["containers"]]
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["containers_left"], ["deblauncher-2"])
+
     def test_uninstall_app_destroy_failure_keeps_partial_journal(self):
         containers = [
             make_container(PRIMARY_CONTAINER, True, 0),
