@@ -18,7 +18,7 @@ Il n'existe pas encore de version installable de DebLauncher.
 - Installer dans un conteneur Debian `deblauncher`. En cas de conflit, essayer les conteneurs de secours `deblauncher-2`, `deblauncher-3`, etc. Créer un nouveau conteneur si aucun conteneur existant ne convient.
 - Détruire tout de suite un nouveau conteneur si son installation échoue.
 - Démarrer un conteneur seulement quand une application ou une opération en a besoin. Ne jamais démarrer de conteneur à l'ouverture de la session.
-- Arrêter un conteneur après une période d'inactivité de 2 minutes par défaut. Cette durée est réglable.
+- Arrêter un conteneur après une période d'inactivité de 2 minutes par défaut. Cette durée est réglable entre 30 secondes et 1 heure.
 - Ne pas arrêter brutalement une application en cours. Partager le compteur d'activité avec le lanceur `deblauncher-run`.
 - Simuler l'installation avec `apt-get --simulate` avant de modifier le conteneur.
 - Afficher le résultat de la simulation avant d'installer ou de mettre à jour : le paquet, ses dépendances, les paquets mis à jour ou retirés, la taille. Installer seulement après l'accord de l'utilisateur. Demander aussi son accord avant de créer un conteneur.
@@ -32,8 +32,9 @@ Il n'existe pas encore de version installable de DebLauncher.
 - Avertir quand un paquet n'a pas d'entrée de menu. Ne l'installer qu'après un accord explicite. Il ne pourra pas être lancé depuis DebLauncher.
 - Supprimer DebLauncher et tout ce qu'il a créé depuis l'interface, avant de désinstaller le Flatpak.
 - Si l'état local est perdu, retrouver les conteneurs DebLauncher grâce à leur étiquette Podman et proposer de les adopter, de les supprimer ou de les ignorer.
+- Régénérer un lanceur dont le chemin a changé, sans fichier `.deb`. Les autres applications à réparer demandent une réinstallation avec un `.deb`.
 - Suivre le thème clair ou sombre du système. Afficher l'interface en français ou en anglais selon la langue du système.
-- Proposer l'association des fichiers `.deb` avec DebLauncher après accord de l'utilisateur.
+- Proposer l'association des fichiers `.deb` avec DebLauncher après accord de l'utilisateur. Ce choix reste modifiable dans les réglages.
 
 La mise à jour automatique des applications n'est pas dans la v1. Elle est notée dans les [pistes futures](docs/ROADMAP.md).
 
@@ -46,7 +47,7 @@ La mise à jour automatique des applications n'est pas dans la v1. Elle est not�
 - La minuterie d'inactivité utilise `systemd-run --user` et la session systemd de l'utilisateur.
 - L'état des applications et des conteneurs est conservé dans un fichier JSON local, sous `~/.var/app/io.github.kekeamd.DebLauncher/`. Le dossier de travail, les verrous et les icônes sont au même endroit.
 - Chaque conteneur créé par DebLauncher porte une étiquette Podman. C'est la preuve qu'il lui appartient : un conteneur sans cette étiquette n'est jamais touché.
-- Les fichiers `.desktop` sont placés dans `~/.local/share/applications/`. Leurs clés `TryExec` et `Exec` pointent vers les scripts du Flatpak par le chemin stable `active/files`, sans hash de commit : les entrées restent valides après `flatpak update`. Si ce chemin enregistré diffère du chemin stable actuel au démarrage (passage d'une installation utilisateur à une installation système, par exemple), l'application passe « à réparer » et DebLauncher propose de régénérer le lanceur. Si le Flatpak est désinstallé, les entrées disparaissent du menu.
+- Les fichiers `.desktop` sont placés dans `~/.local/share/applications/`. Leurs clés `TryExec` et `Exec` pointent vers les scripts du Flatpak par le chemin stable `active/files`, sans hash de commit : les entrées restent valides après `flatpak update`. Si ce chemin enregistré diffère du chemin stable actuel au démarrage (passage d'une installation utilisateur à une installation système, par exemple), l'application passe « à réparer » (raison `launcher_path_changed`) et DebLauncher propose de régénérer le lanceur. Pour les autres raisons, il faut réinstaller avec un `.deb`. Si le Flatpak est désinstallé, les entrées disparaissent du menu.
 - Les règles à respecter décrites dans la [documentation des diagrammes](docs/diagrams/README.md) s'appliquent pendant tout le développement et pendant toute l'exécution du programme.
 
 ## Langues et conventions
@@ -94,7 +95,7 @@ Au démarrage, DebLauncher vérifie ces prérequis sans démarrer de conteneur. 
 
 ## Licence
 
-DebLauncher est publié sous licence GPL-3.0-only, sans modification.
+DebLauncher est publié sous licence GPL-3.0-only, sans modification. Le texte complet est dans [LICENSE](LICENSE).
 
 ## Assistance IA
 
