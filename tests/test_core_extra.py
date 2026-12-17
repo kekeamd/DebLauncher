@@ -433,8 +433,13 @@ class StateExtraTest(unittest.TestCase):
             with open(store.backup_path, "w", encoding="utf-8") as handle:
                 json.dump(newer, handle)
             outcome = store.load()
-            self.assertEqual(outcome.status, "empty_lost")
-            self.assertFalse(outcome.readonly)
+            self.assertEqual(outcome.status, "readonly_newer")
+            self.assertTrue(outcome.readonly)
+            self.assertEqual(outcome.state, newer)
+            with open(store.state_path, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "{")
+            with open(store.backup_path, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle), newer)
 
     def test_store_older_schema_migration(self):
         with tempfile.TemporaryDirectory() as directory:
