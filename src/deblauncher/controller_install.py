@@ -1,0 +1,618 @@
+# Fichier réalisé avec une assistance IA.
+"""Installation et mise à jour des applications dans le contrôleur."""
+
+from deblauncher.controller_common import (
+    ControllerError,
+    InstallPlan,
+    UpdatePlan,
+    _clean_hints,
+    _dedupe,
+    _result_ok,
+    _result_text,
+)
+from deblauncher.core.apt import classify_apt_error, parse_plan
+from deblauncher.core.constants import (
+    DEBIAN_IMAGE,
+    OP_INSTALL,
+    OP_UPDATE,
+    PRIMARY_CONTAINER,
+    REPAIR_UPDATE_INCOMPLETE,
+    STATUS_NEEDS_REPAIR,
+    STATUS_OK,
+)
+from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.core.versions import (
+    VersionError,
+    architecture_compatible,
+    decide_update,
+    validate_architecture,
+    validate_package_name,
+    validate_version,
+)
+
+
+class InstallMixin:
+    def _prepare_existing_container(self, name, start=True):
+        info = self._host("container-info", {"name": name})
+        if not isinstance(info, dict) or not info.get("exists"):
+            raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+        if not info.get("has_label"):
+            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+        if not info.get("running"):
+            if not start:
+                return info
+            self._host("start-container", {"name": name})
+        return info
+
+    def _discard_new_container(self, name):
+        try:
+            self.host.call("destroy-container", {"name": name})
+        except Exception:
+            pass
+        self.state["containers"] = [
+            item for item in self.state.get("containers", [])
+            if item.get("name") != name
+        ]
+        pending = self.state.get("pending_operation")
+        if (
+            isinstance(pending, dict)
+            and pending.get("type") == OP_INSTALL
+            and name in (pending.get("created_containers") or [])
+        ):
+            self.state["pending_operation"] = None
+        self._save()
+
+    def _create_new_container(self, name, package="", prior_created=None):
+        created_containers = list(prior_created or []) + [name]
+        self._journal(
+            OP_INSTALL,
+            container_name=name,
+            package_name=package,
+            step="creating",
+            created_paths=[],
+            created_containers=created_containers,
+        )
+        try:
+            self.host.call(
+                "create-container", {"name": name, "image": DEBIAN_IMAGE}
+            )
+        except HostBridgeError as error:
+            try:
+                self.host.call("destroy-container", {"name": name})
+            except Exception:
+                pass
+            self.state["pending_operation"] = None
+            self._save()
+            raise ControllerError(error.code, str(error), error.detail) from error
+        containers = self.state.get("containers", [])
+        next_order = max((item.get("order", 0) for item in containers), default=-1) + 1
+        containers.append(
+            {
+                "name": name,
+                "primary": name == PRIMARY_CONTAINER,
+                "image": DEBIAN_IMAGE,
+                "order": next_order,
+            }
+        )
+        self._save()
+        try:
+            self.host.call("start-container", {"name": name})
+        except HostBridgeError as error:
+            try:
+                self.host.call("destroy-container", {"name": name})
+            except Exception:
+                pass
+            self.state["containers"] = [
+                item for item in self.state.get("containers", [])
+                if item.get("name") != name
+            ]
+            self.state["pending_operation"] = None
+            self._save()
+            raise ControllerError(error.code, str(error), error.detail) from error
+        return name
+
+    def _simulate_install(self, container, path, reinstall=False):
+        payload = {"container": container, "path": path}
+        if reinstall:
+            payload["reinstall"] = True
+        try:
+            response = self.host.call("simulate-install", payload)
+        except HostBridgeError as error:
+            raise ControllerError("simulation_failed", str(error), error.detail) from error
+        if not isinstance(response, dict):
+            raise ControllerError("simulation_failed", "Réponse de simulation invalide.")
+        update = response.get("update")
+        simulate = response.get("simulate")
+        if not _result_ok(update) or not isinstance(simulate, dict):
+            raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+        if simulate.get("returncode") != 0:
+            text = _result_text(simulate)
+            if text and classify_apt_error(text) == "conflict":
+                return None
+            raise ControllerError("simulation_failed", "La simulation APT a échoué.", text)
+        try:
+            return parse_plan(simulate.get("stdout") or "")
+        except Exception as error:
+            raise ControllerError("simulation_failed", "Sortie de simulation illisible.", str(error)) from error
+
+    def _install_menu_entry(self, container, package, version, app_id):
+        payload = {
+            "container": container,
+            "package": package,
+            "version": version,
+            "app_id": app_id,
+            "stable_run_path": self.host.run_script,
+        }
+        try:
+            result = self.host.call("install-menu-entry", payload)
+        except HostBridgeError as error:
+            raise ControllerError("menu_failed", str(error), error.detail) from error
+        if not isinstance(result, dict):
+            raise ControllerError("menu_failed", "Réponse invalide pour l'entrée du menu.")
+        has_menu = result.get("has_menu_entry")
+        desktop_paths = result.get("desktop_paths") or []
+        icon_paths = result.get("icon_paths") or []
+        if has_menu and not desktop_paths:
+            raise ControllerError("menu_failed", "L'entrée du menu est incomplète.")
+        return {
+            "desktop_paths": list(desktop_paths),
+            "icon_paths": list(icon_paths),
+            "display_name": result.get("display_name") or package,
+            "hints": list(result.get("hints") or [package]),
+        }
+
+    def _rollback_install(self, container, package, new_container, code, message):
+        cleanup_ok = True
+        status = None
+        try:
+            status = self.host.call(
+                "package-status", {"container": container, "package": package}
+            )
+        except HostBridgeError:
+            status = None
+        present = False
+        intact = False
+        if isinstance(status, dict) and status.get("returncode") == 0:
+            raw = str(status.get("status") or "")
+            present = bool(status.get("installed")) or "half-installed" in raw or "unpacked" in raw
+            intact = bool(status.get("installed")) and raw == "install ok installed"
+        if present:
+            if not intact:
+                try:
+                    self.host.call(
+                        "repair-dpkg", {"container": container, "package": package}
+                    )
+                except HostBridgeError:
+                    pass
+            try:
+                response = self.host.call(
+                    "uninstall-package", {"container": container, "package": package}
+                )
+                if not isinstance(response, dict) or not _result_ok(response.get("remove")):
+                    cleanup_ok = False
+            except HostBridgeError:
+                cleanup_ok = False
+        if new_container:
+            try:
+                self.host.call("destroy-container", {"name": new_container})
+            except HostBridgeError:
+                cleanup_ok = False
+            else:
+                self.state["containers"] = [
+                    item for item in self.state.get("containers", [])
+                    if item.get("name") != new_container
+                ]
+        if cleanup_ok:
+            self.state["pending_operation"] = None
+        self._save()
+        raise ControllerError(code, message)
+
+    def _rollback_update(self, app, container, package, new_version, code, message):
+        status_before = None
+        try:
+            status_before = self.host.call(
+                "package-status", {"container": container, "package": package}
+            )
+        except HostBridgeError:
+            status_before = None
+        status_after = None
+        try:
+            repair = self.host.call(
+                "repair-dpkg", {"container": container, "package": package}
+            )
+            if isinstance(repair, dict):
+                status_after = repair.get("status")
+        except HostBridgeError:
+            status_after = None
+
+        def intact(status):
+            return (
+                isinstance(status, dict)
+                and status.get("returncode") == 0
+                and bool(status.get("installed"))
+                and str(status.get("status") or "") == "install ok installed"
+                and str(status.get("version") or "") == app.get("version")
+            )
+
+        if intact(status_after) and intact(status_before):
+            app["status"] = STATUS_OK
+            app["repair_reason"] = ""
+        elif intact(status_after):
+            app["status"] = STATUS_OK
+            app["repair_reason"] = ""
+        else:
+            app["status"] = STATUS_NEEDS_REPAIR
+            app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+        self.state["pending_operation"] = None
+        self._save()
+        raise ControllerError(code, message)
+
+    def _find_free_container_name(self):
+        tracked = {item.get("name") for item in self.state.get("containers", [])}
+        number = 2
+        while number < 10000:
+            name = "deblauncher-%d" % number
+            if name not in tracked:
+                info = self._host("container-info", {"name": name})
+                if not isinstance(info, dict) or not info.get("exists"):
+                    return name
+            number += 1
+        raise ControllerError("container_limit", "Aucun nom de conteneur de secours libre.")
+
+    def install_deb(self, source_path, prompts):
+        """Installe un `.deb`, ou route vers la mise à jour s'il est suivi.
+
+        Renvoie `{"status": "installed", "app": ...}`,
+        `{"status": "updated", "app": ...}` ou `{"status": "cancelled"}`.
+        En cas d'échec, lève `ControllerError` après l'annulation propre.
+        """
+        with self._operation():
+            self._validate_source(source_path)
+            temporary = self._copy_to_work(source_path)
+            created_container = None
+            try:
+                containers = sorted(
+                    self.state.get("containers", []),
+                    key=lambda item: item.get("order", 0),
+                )
+                if containers:
+                    target = None
+                    info = None
+                    for container in containers:
+                        candidate = container.get("name")
+                        current = self._host("container-info", {"name": candidate})
+                        if isinstance(current, dict) and current.get("exists"):
+                            if not current.get("has_label"):
+                                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                            target = candidate
+                            info = current
+                            break
+                    if target is None:
+                        raise ControllerError("container_missing", "Aucun conteneur suivi n'existe.")
+                    if not info.get("running"):
+                        self._host("start-container", {"name": target})
+                else:
+                    target = PRIMARY_CONTAINER
+                    if not prompts.confirm_create_container(target, DEBIAN_IMAGE):
+                        return {"status": "cancelled"}
+                    created_container = self._create_new_container(target, package="")
+                metadata = self._host(
+                    "read-deb-metadata", {"container": target, "path": temporary}
+                )
+                if not isinstance(metadata, dict):
+                    raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.")
+                try:
+                    package = validate_package_name(metadata.get("package"))
+                    version = validate_version(metadata.get("version"))
+                    architecture = validate_architecture(metadata.get("architecture"))
+                except VersionError as error:
+                    raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.", str(error)) from error
+                has_install_scripts = bool(metadata.get("has_install_scripts"))
+                has_menu_entry = bool(metadata.get("has_menu_entry"))
+                existing = None
+                for app in self.state.get("apps", []):
+                    if app.get("package_name") == package:
+                        existing = app
+                        break
+                if existing is not None:
+                    return self._perform_update(existing["id"], temporary, prompts)
+                if created_container:
+                    candidates = [created_container]
+                else:
+                    candidates = [item.get("name") for item in containers]
+                selected = None
+                apt_plan = None
+                for index, candidate in enumerate(candidates):
+                    if index > 0:
+                        current = self._host("container-info", {"name": candidate})
+                        if not isinstance(current, dict) or not current.get("exists"):
+                            continue
+                        if not current.get("has_label"):
+                            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                        if not current.get("running"):
+                            self._host("start-container", {"name": candidate})
+                    arch_result = self._host("container-architecture", {"name": candidate})
+                    container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
+                    try:
+                        compatible = architecture_compatible(architecture, container_arch)
+                    except VersionError as error:
+                        raise ControllerError("architecture_mismatch", "Architecture du conteneur invalide.", str(error)) from error
+                    if not compatible:
+                        raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas au conteneur.")
+                    plan = self._simulate_install(candidate, temporary, reinstall=False)
+                    if plan is None:
+                        continue
+                    selected = candidate
+                    apt_plan = plan
+                    break
+                if selected is None:
+                    free_name = self._find_free_container_name()
+                    if not prompts.confirm_create_container(free_name, DEBIAN_IMAGE):
+                        if created_container:
+                            self._discard_new_container(created_container)
+                            created_container = None
+                        return {"status": "cancelled"}
+                    prior = [created_container] if created_container else []
+                    new_name = self._create_new_container(
+                        free_name, package=package, prior_created=prior
+                    )
+                    created_container = new_name
+                    arch_result = self._host("container-architecture", {"name": new_name})
+                    container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
+                    try:
+                        compatible = architecture_compatible(architecture, container_arch)
+                    except VersionError as error:
+                        raise ControllerError("architecture_mismatch", "Architecture du conteneur invalide.", str(error)) from error
+                    if not compatible:
+                        raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas au conteneur.")
+                    plan = self._simulate_install(new_name, temporary, reinstall=False)
+                    if plan is None:
+                        raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+                    selected = new_name
+                    apt_plan = plan
+                install_plan = InstallPlan(
+                    app_id=package,
+                    package=package,
+                    version=version,
+                    architecture=architecture,
+                    container=selected,
+                    apt_plan=apt_plan,
+                    has_install_scripts=has_install_scripts,
+                    has_menu_entry=has_menu_entry,
+                )
+                if not prompts.confirm_install_plan(install_plan):
+                    if created_container:
+                        self._discard_new_container(created_container)
+                        created_container = None
+                    return {"status": "cancelled"}
+                if not has_menu_entry:
+                    if not prompts.confirm_no_menu_entry(package, version):
+                        if created_container:
+                            self._discard_new_container(created_container)
+                            created_container = None
+                        return {"status": "cancelled"}
+                self._journal(
+                    OP_INSTALL,
+                    container_name=selected,
+                    package_name=package,
+                    step="installing",
+                    created_paths=[],
+                    created_containers=[created_container] if created_container else [],
+                )
+                response = self._host(
+                    "install-deb",
+                    {
+                        "container": selected,
+                        "path": temporary,
+                        "package": package,
+                        "reinstall": False,
+                    },
+                )
+                installed_ok = (
+                    isinstance(response, dict)
+                    and _result_ok(response.get("install"))
+                    and _result_ok(response.get("mark_manual"))
+                )
+                if not installed_ok:
+                    new_name = created_container
+                    created_container = None
+                    self._rollback_install(
+                        selected,
+                        package,
+                        new_name,
+                        "install_failed",
+                        "L'installation du paquet a échoué.",
+                    )
+                try:
+                    menu = self._install_menu_entry(
+                        selected, package, version, package
+                    )
+                except ControllerError as error:
+                    new_name = created_container
+                    created_container = None
+                    self._rollback_install(
+                        selected,
+                        package,
+                        new_name,
+                        "menu_failed",
+                        str(error),
+                    )
+                timestamp = self._timestamp()
+                display_name = menu["display_name"]
+                hints = _clean_hints(menu["hints"]) or _dedupe([package, display_name])
+                app = {
+                    "id": package,
+                    "display_name": display_name,
+                    "package_name": package,
+                    "version": version,
+                    "architecture": architecture,
+                    "container_name": selected,
+                    "status": STATUS_OK,
+                    "repair_reason": "",
+                    "desktop_entry_paths": list(menu["desktop_paths"]),
+                    "icon_paths": list(menu["icon_paths"]),
+                    "data_name_hints": hints,
+                    "installed_at": timestamp,
+                    "updated_at": timestamp,
+                }
+                self.state["apps"].append(app)
+                self.state["pending_operation"] = None
+                self._save()
+                created_container = None
+                try:
+                    self.host.call("apt-clean", {"container": selected})
+                except Exception:
+                    pass
+                return {"status": "installed", "app": app}
+            except BaseException:
+                if created_container is not None:
+                    self._discard_new_container(created_container)
+                    created_container = None
+                raise
+            finally:
+                self._cleanup_work(temporary)
+
+    def _perform_update(self, app_id, temporary, prompts):
+        app = self._find_app(app_id)
+        container = app["container_name"]
+        info = self._host("container-info", {"name": container})
+        if not isinstance(info, dict) or not info.get("exists"):
+            raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+        if not info.get("has_label"):
+            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+        running = self._host(
+            "check-app-running", {"container": container, "app_id": app_id}
+        )
+        if isinstance(running, dict) and running.get("running"):
+            raise ControllerError("app_running", "Fermez l'application avant de la mettre à jour.")
+        if not info.get("running"):
+            self._host("start-container", {"name": container})
+        metadata = self._host(
+            "read-deb-metadata", {"container": container, "path": temporary}
+        )
+        if not isinstance(metadata, dict):
+            raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.")
+        try:
+            package = validate_package_name(metadata.get("package"))
+            version = validate_version(metadata.get("version"))
+            architecture = validate_architecture(metadata.get("architecture"))
+        except VersionError as error:
+            raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.", str(error)) from error
+        if package != app.get("package_name"):
+            raise ControllerError("package_mismatch", "Ce paquet ne correspond pas à l'application.")
+        try:
+            decision = decide_update(app["version"], version, app["status"])
+        except VersionError as error:
+            raise ControllerError("version_rejected", str(error)) from error
+        reinstall = decision == "reinstall"
+        arch_result = self._host("container-architecture", {"name": container})
+        container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
+        try:
+            compatible = architecture_compatible(architecture, container_arch)
+            app_arch = app.get("architecture")
+            if compatible and app_arch not in (None, "unknown", "all"):
+                compatible = architecture_compatible(architecture, app_arch)
+        except VersionError as error:
+            raise ControllerError("architecture_mismatch", "Architecture invalide.", str(error)) from error
+        if not compatible:
+            raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas à l'application.")
+        apt_plan = self._simulate_install(container, temporary, reinstall=reinstall)
+        if apt_plan is None:
+            raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+        update_plan = UpdatePlan(
+            app_id=app_id,
+            display_name=app.get("display_name", package),
+            package=package,
+            current_version=app["version"],
+            new_version=version,
+            architecture=architecture,
+            container=container,
+            apt_plan=apt_plan,
+            has_install_scripts=bool(metadata.get("has_install_scripts")),
+            reinstall=reinstall,
+        )
+        if not prompts.confirm_update_plan(update_plan):
+            return {"status": "cancelled"}
+        self._journal(
+            OP_UPDATE,
+            container_name=container,
+            package_name=package,
+            previous_version=app["version"],
+            step="updating",
+        )
+        response = self._host(
+            "install-deb",
+            {
+                "container": container,
+                "path": temporary,
+                "package": package,
+                "reinstall": bool(reinstall),
+            },
+        )
+        installed_ok = (
+            isinstance(response, dict)
+            and _result_ok(response.get("install"))
+            and _result_ok(response.get("mark_manual"))
+        )
+        if not installed_ok:
+            self._rollback_update(
+                app,
+                container,
+                package,
+                version,
+                "install_failed",
+                "La mise à jour du paquet a échoué.",
+            )
+        try:
+            menu = self._install_menu_entry(container, package, version, app_id)
+        except ControllerError as error:
+            app["status"] = STATUS_NEEDS_REPAIR
+            app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+            self.state["pending_operation"] = None
+            self._save()
+            raise ControllerError("menu_failed", str(error), error.detail) from error
+        old_desktop = list(app.get("desktop_entry_paths") or [])
+        old_icons = list(app.get("icon_paths") or [])
+        new_desktop = list(menu["desktop_paths"])
+        new_icons = list(menu["icon_paths"])
+        app["display_name"] = menu["display_name"] or app.get("display_name")
+        app["version"] = version
+        app["architecture"] = architecture
+        app["status"] = STATUS_OK
+        app["repair_reason"] = ""
+        app["updated_at"] = self._timestamp()
+        app["desktop_entry_paths"] = new_desktop
+        app["icon_paths"] = new_icons
+        hints = _clean_hints(menu["hints"])
+        if hints:
+            app["data_name_hints"] = hints
+        for path in old_desktop + old_icons:
+            if path in new_desktop or path in new_icons:
+                continue
+            try:
+                self.host.call("remove-managed-file", {"path": path})
+            except HostBridgeError:
+                pass
+        self.state["pending_operation"] = None
+        self._save()
+        try:
+            self.host.call("apt-clean", {"container": container})
+        except Exception:
+            pass
+        return {"status": "updated", "app": app}
+
+    def update_app(self, app_id, source_path, prompts):
+        """Met à jour ou réinstalle une application avec un `.deb`.
+
+        Renvoie `{"status": "updated", "app": ...}` ou
+        `{"status": "cancelled"}`. En cas d'échec, lève `ControllerError`.
+        """
+        with self._operation():
+            self._validate_app_id(app_id)
+            self._find_app(app_id)
+            self._validate_source(source_path)
+            temporary = self._copy_to_work(source_path)
+            try:
+                return self._perform_update(app_id, temporary, prompts)
+            finally:
+                self._cleanup_work(temporary)
