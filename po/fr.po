@@ -1,0 +1,397 @@
+# French translation of DebLauncher.
+# Fichier réalisé avec une assistance IA.
+# Copyright (C) 2026 kekeamd
+# This file is distributed under the same license as the DebLauncher package.
+#
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deblauncher 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/kekeamd/DebLauncher/issues\n"
+"POT-Creation-Date: 2026-12-17 00:00+0000\n"
+"PO-Revision-Date: 2026-12-17 00:00+0000\n"
+"Last-Translator: kekeamd\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Associate .deb files with DebLauncher?"
+msgstr "Associer les fichiers .deb à DebLauncher ?"
+
+msgid "DebLauncher can open when you double-click a .deb file. You can change this choice later in Settings."
+msgstr "DebLauncher peut s'ouvrir quand vous double-cliquez sur un fichier .deb. Vous pourrez changer ce choix plus tard dans les réglages."
+
+msgid "_Not now"
+msgstr "_Pas maintenant"
+
+msgid "_Associate"
+msgstr "_Associer"
+
+msgid "Create a container?"
+msgstr "Créer un conteneur ?"
+
+msgid "The container “deblauncher” does not exist yet. DebLauncher must download the Debian image to create it (about 480 MB)."
+msgstr "Le conteneur « deblauncher » n'existe pas encore. DebLauncher doit télécharger l'image Debian pour le créer (environ 480 Mo)."
+
+msgid "_Cancel"
+msgstr "_Annuler"
+
+msgid "_Create container"
+msgstr "_Créer le conteneur"
+
+msgid "Installation plan"
+msgstr "Plan d'installation"
+
+msgid "_Install"
+msgstr "_Installer"
+
+msgid "Package"
+msgstr "Paquet"
+
+msgid "Review what will be installed in the container. Nothing is installed until you accept."
+msgstr "Vérifiez ce qui sera installé dans le conteneur. Rien n'est installé tant que vous n'avez pas accepté."
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Architecture"
+msgstr "Architecture"
+
+msgid "Container"
+msgstr "Conteneur"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Dependencies to download"
+msgstr "Dépendances à télécharger"
+
+msgid "Packages updated or removed"
+msgstr "Paquets mis à jour ou retirés"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Details"
+msgstr "Détails"
+
+msgid "Installation scripts"
+msgstr "Scripts d'installation"
+
+msgid "Present (postinst, prerm)"
+msgstr "Présents (postinst, prerm)"
+
+msgid "Menu entry"
+msgstr "Entrée de menu"
+
+msgid "Present"
+msgstr "Présente"
+
+msgid "Installation failed"
+msgstr "Échec de l'installation"
+
+msgid "The package could not be installed. Nothing was changed in the container. Check your network connection, then try again."
+msgstr "Le paquet n'a pas pu être installé. Rien n'a été modifié dans le conteneur. Vérifiez votre connexion réseau, puis réessayez."
+
+msgid "_Close"
+msgstr "_Fermer"
+
+msgid "This package has no menu entry"
+msgstr "Ce paquet n'a pas d'entrée de menu"
+
+msgid "The application will not appear in the application menu and cannot be launched from DebLauncher. You can still uninstall it later."
+msgstr "L'application n'apparaîtra pas dans le menu des applications et ne pourra pas être lancée depuis DebLauncher. Vous pourrez quand même la désinstaller plus tard."
+
+msgid "Install _anyway"
+msgstr "Installer _quand même"
+
+msgid "Untracked DebLauncher containers"
+msgstr "Conteneurs DebLauncher non suivis"
+
+msgid "Untracked containers"
+msgstr "Conteneurs non suivis"
+
+msgid "Containers found"
+msgstr "Conteneurs trouvés"
+
+msgid "The local state does not know these containers, but they have the DebLauncher label. Nothing was started. Choose Adopt, Delete or Ignore for each one."
+msgstr "L'état local ne connaît pas ces conteneurs, mais ils portent l'étiquette DebLauncher. Rien n'a été démarré. Choisissez Adopter, Supprimer ou Ignorer pour chacun."
+
+msgid "1.2 GB — created on 10/12/2026"
+msgstr "1,2 Go — créé le 10/12/2026"
+
+msgid "_Adopt"
+msgstr "_Adopter"
+
+msgid "_Delete"
+msgstr "_Supprimer"
+
+msgid "_Ignore"
+msgstr "_Ignorer"
+
+msgid "480 MB — created on 15/12/2026"
+msgstr "480 Mo — créé le 15/12/2026"
+
+msgid "Choices"
+msgstr "Choix"
+
+msgid "Adopt"
+msgstr "Adopter"
+
+msgid "Register the container and rebuild its applications from the menu entries marked DebLauncher, with status “needs repair”."
+msgstr "Enregistre le conteneur et reconstruit ses applications à partir des entrées de menu marquées DebLauncher, avec le statut « à réparer »."
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Remove the container after explicit confirmation. This is never automatic."
+msgstr "Supprime le conteneur après une confirmation explicite. Ce n'est jamais automatique."
+
+msgid "Ignore"
+msgstr "Ignorer"
+
+msgid "Leave the container untouched."
+msgstr "Ne touche pas au conteneur."
+
+msgid "DebLauncher — Missing prerequisites"
+msgstr "DebLauncher — Prérequis manquants"
+
+msgid "Missing prerequisites"
+msgstr "Prérequis manquants"
+
+msgid "DebLauncher cannot start"
+msgstr "DebLauncher ne peut pas démarrer"
+
+msgid "Fix the points below, then open DebLauncher again. No container was started."
+msgstr "Corrigez les points ci-dessous, puis ouvrez DebLauncher à nouveau. Aucun conteneur n'a été démarré."
+
+msgid "Distrobox or Podman is missing on the host. Install them on the host, then restart."
+msgstr "Distrobox ou Podman manque sur l'hôte. Installez-les sur l'hôte, puis redémarrez."
+
+msgid "systemd-run --user"
+msgstr "systemd-run --user"
+
+msgid "The user systemd session is not reachable. Check that it runs, then open DebLauncher again."
+msgstr "La session systemd de l'utilisateur n'est pas accessible. Vérifiez qu'elle fonctionne, puis ouvrez DebLauncher à nouveau."
+
+msgid "Python 3.9 or newer"
+msgstr "Python 3.9 ou plus récent"
+
+msgid "Install Python 3.9 or newer on the host to run the DebLauncher helper scripts."
+msgstr "Installez Python 3.9 ou plus récent sur l'hôte pour exécuter les scripts d'assistance de DebLauncher."
+
+msgid "Remove DebLauncher and everything it created"
+msgstr "Supprimer DebLauncher et tout ce qu'il a créé"
+
+msgid "Remove DebLauncher"
+msgstr "Supprimer DebLauncher"
+
+msgid "Remove _everything"
+msgstr "Tout _supprimer"
+
+msgid "Permanent removal"
+msgstr "Suppression définitive"
+
+msgid "Applications, containers, menu entries and icons created by DebLauncher are removed. Only the checked data folders are deleted. A container without the DebLauncher label is never touched."
+msgstr "Les applications, les conteneurs, les entrées de menu et les icônes créés par DebLauncher sont supprimés. Seuls les dossiers de données cochés sont supprimés. Un conteneur sans l'étiquette DebLauncher n'est jamais touché."
+
+msgid "Applications"
+msgstr "Applications"
+
+msgid "Containers"
+msgstr "Conteneurs"
+
+msgid "deblauncher, deblauncher-2, deblauncher-3 — 1 untracked"
+msgstr "deblauncher, deblauncher-2, deblauncher-3 — 1 non suivi"
+
+msgid "Menu entries and icons"
+msgstr "Entrées de menu et icônes"
+
+msgid "Application data"
+msgstr "Données de l'application"
+
+msgid "Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion."
+msgstr "Seuls les dossiers cochés sont supprimés. Les dossiers sont décochés par défaut et revérifiés juste avant la suppression."
+
+msgid "120.3 MB — last modified on 14/12/2026"
+msgstr "120,3 Mo — dernière modification le 14/12/2026"
+
+msgid "8.1 MB — last modified on 13/12/2026"
+msgstr "8,1 Mo — dernière modification le 13/12/2026"
+
+msgid "Next step"
+msgstr "Étape suivante"
+
+msgid "After this removal, uninstall the Flatpak with its data: flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
+msgstr "Après cette suppression, désinstallez le Flatpak avec ses données : flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "A container starts only when an application or an operation needs it. No container starts when the session opens."
+msgstr "Un conteneur démarre seulement quand une application ou une opération en a besoin. Aucun conteneur ne démarre à l'ouverture de la session."
+
+msgid "Inactivity timeout"
+msgstr "Durée d'inactivité"
+
+msgid "Stop an inactive container after this delay, in seconds (30 s to 1 h)."
+msgstr "Arrêter un conteneur inactif après ce délai, en secondes (30 s à 1 h)."
+
+msgid ".deb files"
+msgstr "Fichiers .deb"
+
+msgid "Associate .deb files with DebLauncher"
+msgstr "Associer les fichiers .deb à DebLauncher"
+
+msgid "Open DebLauncher when you double-click a .deb file."
+msgstr "Ouvrir DebLauncher quand vous double-cliquez sur un fichier .deb."
+
+msgid "Uninstall application"
+msgstr "Désinstaller l'application"
+
+msgid "Uninstall GIMP"
+msgstr "Désinstaller GIMP"
+
+msgid "_Uninstall"
+msgstr "_Désinstaller"
+
+msgid "Packages that will be removed"
+msgstr "Paquets qui seront retirés"
+
+msgid "Result of the simulation, unused dependencies included:"
+msgstr "Résultat de la simulation, dépendances devenues inutiles comprises :"
+
+msgid "Application"
+msgstr "Application"
+
+msgid "Dependency"
+msgstr "Dépendance"
+
+msgid "12.4 MB — last modified on 12/12/2026"
+msgstr "12,4 Mo — dernière modification le 12/12/2026"
+
+msgid "35.8 MB — last modified on 15/12/2026"
+msgstr "35,8 Mo — dernière modification le 15/12/2026"
+
+msgid "3.1 MB — last modified on 08/12/2026"
+msgstr "3,1 Mo — dernière modification le 08/12/2026"
+
+msgid "Update plan"
+msgstr "Plan de mise à jour"
+
+msgid "_Update"
+msgstr "_Mettre à jour"
+
+msgid "Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails."
+msgstr "Vérifiez la mise à jour. Le nouveau paquet est installé dans le même conteneur, et l'ancienne version est conservée si l'installation échoue."
+
+msgid "Current version"
+msgstr "Version actuelle"
+
+msgid "New version"
+msgstr "Nouvelle version"
+
+msgid "Present (postinst)"
+msgstr "Présents (postinst)"
+
+msgid "Kept"
+msgstr "Conservées"
+
+msgid "_Settings"
+msgstr "_Réglages"
+
+msgid "_Remove DebLauncher and everything it created…"
+msgstr "_Supprimer DebLauncher et tout ce qu'il a créé…"
+
+msgid "Demo screens (temporary)"
+msgstr "Écrans de démonstration (temporaire)"
+
+msgid "Empty application list"
+msgstr "Liste d'applications vide"
+
+msgid "Untracked containers…"
+msgstr "Conteneurs non suivis…"
+
+msgid "Associate .deb files…"
+msgstr "Associer les fichiers .deb…"
+
+msgid "Package without menu entry…"
+msgstr "Paquet sans entrée de menu…"
+
+msgid "Create a container…"
+msgstr "Créer un conteneur…"
+
+msgid "Error example…"
+msgstr "Exemple d'erreur…"
+
+msgid "Read-only banner"
+msgstr "Bannière de lecture seule"
+
+msgid "Operation in progress banner"
+msgstr "Bannière d'opération en cours"
+
+msgid "DebLauncher"
+msgstr "DebLauncher"
+
+msgid "_Install a .deb…"
+msgstr "_Installer un .deb…"
+
+msgid "Choose a .deb package to install"
+msgstr "Choisir un paquet .deb à installer"
+
+msgid "Main menu"
+msgstr "Menu principal"
+
+msgid "Read-only mode — update DebLauncher to change the local state."
+msgstr "Mode lecture seule — mettez DebLauncher à jour pour modifier l'état local."
+
+msgid "An operation is in progress, please wait."
+msgstr "Une opération est en cours, patientez."
+
+msgid "Installed applications"
+msgstr "Applications installées"
+
+msgid "Example data: the buttons are placeholders and no action is performed."
+msgstr "Données d'exemple : les boutons sont des espaces réservés et aucune action n'est effectuée."
+
+msgid "OK"
+msgstr "OK"
+
+msgid "_Launch"
+msgstr "_Lancer"
+
+msgid "_Update…"
+msgstr "_Mettre à jour…"
+
+msgid "U_ninstall…"
+msgstr "Désin_staller…"
+
+msgid "Needs repair"
+msgstr "À réparer"
+
+msgid "Launcher path changed"
+msgstr "Chemin du lanceur modifié"
+
+msgid "_Regenerate launcher"
+msgstr "_Régénérer le lanceur"
+
+msgid "Container missing"
+msgstr "Conteneur manquant"
+
+msgid "_Reinstall with a .deb…"
+msgstr "_Réinstaller…"
+
+msgid "No menu entry"
+msgstr "Aucune entrée de menu"
+
+msgid "No applications installed"
+msgstr "Aucune application installée"
+
+msgid "Install a .deb package to add an application. DebLauncher installs it in a Debian container and leaves the base system unchanged."
+msgstr "Installez un paquet .deb pour ajouter une application. DebLauncher l'installe dans un conteneur Debian et ne modifie pas le système de base."

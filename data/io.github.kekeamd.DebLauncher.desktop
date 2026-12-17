@@ -1,0 +1,14 @@
+# Fichier réalisé avec une assistance IA.
+[Desktop Entry]
+Name=DebLauncher
+Name[fr]=DebLauncher
+Comment=Install .deb packages in a Debian container
+Comment[fr]=Installer des paquets .deb dans un conteneur Debian
+Exec=io.github.kekeamd.DebLauncher
+Icon=io.github.kekeamd.DebLauncher
+Terminal=false
+Type=Application
+Categories=System;PackageManager;Utility;
+Keywords=deb;package;debian;distrobox;
+Keywords[fr]=deb;paquet;debian;distrobox;
+StartupNotify=true

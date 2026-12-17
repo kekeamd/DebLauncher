@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fichier réalisé avec une assistance IA. -->
+<component type="desktop-application">
+  <id>io.github.kekeamd.DebLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>DebLauncher</name>
+  <summary>Install .deb packages in a Debian container</summary>
+  <summary xml:lang="fr">Installer des paquets .deb dans un conteneur Debian</summary>
+  <description>
+    <p>DebLauncher installs .deb packages in a Debian Distrobox container. It adds each application to the application menu, then lets you launch, update or uninstall it. The base system is not changed.</p>
+    <p xml:lang="fr">DebLauncher installe des paquets .deb dans un conteneur Distrobox Debian. Il ajoute chaque application au menu des applications, puis permet de la lancer, de la mettre à jour ou de la désinstaller. Le système de base n'est pas modifié.</p>
+  </description>
+  <launchable type="desktop-id">io.github.kekeamd.DebLauncher.desktop</launchable>
+  <provides>
+    <binary>io.github.kekeamd.DebLauncher</binary>
+  </provides>
+  <url type="homepage">https://github.com/kekeamd/DebLauncher</url>
+  <developer>
+    <name>kekeamd</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-17"/>
+  </releases>
+</component>

@@ -1,0 +1,13 @@
+# Fichier réalisé avec une assistance IA.
+src/ui/association-dialog.blp
+src/ui/create-container-dialog.blp
+src/ui/install-plan-dialog.blp
+src/ui/message-dialog.blp
+src/ui/no-menu-entry-dialog.blp
+src/ui/orphan-containers-dialog.blp
+src/ui/prerequisites-window.blp
+src/ui/remove-all-dialog.blp
+src/ui/settings-dialog.blp
+src/ui/uninstall-dialog.blp
+src/ui/update-plan-dialog.blp
+src/ui/window.blp

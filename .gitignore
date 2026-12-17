@@ -1,0 +1,6 @@
+# Fichier réalisé avec une assistance IA.
+/builddir/
+_build/
+*.gresource
+__pycache__/
+*.pyc
