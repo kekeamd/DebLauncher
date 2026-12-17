@@ -1106,7 +1106,7 @@ class RepairLauncherTest(ControllerTestBase):
         self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
         self.assertEqual(saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED)
         pending = saved["pending_operation"]
-        self.assertIsNotNone(saved["pending_operation"])
+        self.assertIsNotNone(pending)
         self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
         self.assertEqual(
             pending["target_paths"],
