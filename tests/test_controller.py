@@ -214,7 +214,6 @@ def configure_install_responses(
             "display_name": package,
             "hints": [package],
         }
-    host.responses["install-menu-entry"] = host.responses["install-menu-entry"]
     host.responses["package-status"] = {
         "returncode": 0,
         "installed": True,
