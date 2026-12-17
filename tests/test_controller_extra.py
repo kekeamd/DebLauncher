@@ -2,12 +2,9 @@
 """Tests complémentaires du contrôleur : plans complets, lecture seule, verrou."""
 
 import json
+import os
+import sys
 import unittest
-
-ROOT_HELPER = "test_controller"
-
-import os  # noqa: E402
-import sys  # noqa: E402
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if TESTS_DIR not in sys.path:
