@@ -20,6 +20,9 @@ flowchart LR
         uc_rollback["Annuler ou terminer proprement en cas d'échec"]
         uc_check["Vérifier l'état au démarrage"]
         uc_wipe["Supprimer DebLauncher et tout ce qu'il a créé"]
+        uc_orphan["Adopter, supprimer ou ignorer un conteneur DebLauncher non suivi"]
+        uc_repair["Régénérer un lanceur après un changement de chemin"]
+        uc_settings["Modifier la durée d'inactivité ou l'association des fichiers .deb"]
     end
 
     distrobox[("Distrobox et Podman")]
@@ -31,6 +34,9 @@ flowchart LR
     user --> uc_list
     user --> uc_assoc
     user --> uc_wipe
+    user --> uc_orphan
+    user --> uc_repair
+    user --> uc_settings
     fm --> uc_open
     menu --> uc_launch
     system --> uc_stop
@@ -42,6 +48,8 @@ flowchart LR
     uc_update -.->|"inclut"| uc_plan
     uc_install -.->|"inclut"| uc_conflict
     uc_install -.->|"inclut"| uc_rollback
+    uc_check -.->|"inclut"| uc_orphan
+    uc_repair -.->|"inclut"| uc_rollback
     uc_update -.->|"inclut"| uc_rollback
     uc_uninstall -.->|"inclut"| uc_rollback
     uc_wipe -.->|"inclut"| uc_rollback
@@ -54,4 +62,5 @@ flowchart LR
     uc_launch --- distrobox
     uc_stop --- distrobox
     uc_check --- distrobox
+    uc_orphan --- distrobox
     uc_wipe --- distrobox

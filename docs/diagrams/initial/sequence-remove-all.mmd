@@ -1,0 +1,73 @@
+%% Fichier réalisé avec une assistance IA.
+%% Suppression de DebLauncher et de tout ce qu'il a créé hors de son dossier Flatpak. À faire avant de désinstaller le Flatpak.
+%% Convention : un bloc « Échec » avant toute modification met fin à l'opération sans rien changer.
+%% Après la première modification, la suppression se termine vers l'avant (voir activity-rollback.mmd) :
+%% chaque étape est répétable sans danger.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Demande de supprimer DebLauncher et tout ce qu'il a créé
+    UI->>CORE: Demande la suppression totale
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Cherche les conteneurs portant l'étiquette DebLauncher et absents de l'état local
+    HOST-->>CORE: Liste des conteneurs non suivis, inspection seule
+    CORE->>HOST: Vérifie qu'aucune application installée ne tourne, dans les conteneurs suivis ou non
+    opt Échec : des applications tournent
+        CORE-->>UI: Liste les applications à fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
+    CORE->>HOST: Contrôle chaque chemin
+    HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
+    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
+    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
+    U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
+    UI->>CORE: Transmet le choix
+
+    CORE->>CORE: Écrit le journal d'opération, type remove_all<br/>avec data_paths_to_delete et containers_left
+    loop Pour chaque conteneur, suivi ou étiqueté DebLauncher
+        CORE->>HOST: Arrête et détruit le conteneur
+        HOST->>DBX: distrobox stop puis distrobox rm
+        opt Échec : le conteneur ne peut pas être supprimé
+            CORE->>CORE: Le conteneur reste dans containers_left du journal, on continue avec les autres
+        end
+        CORE->>CORE: Retire de containers_left chaque conteneur supprimé
+    end
+
+    CORE->>HOST: Retire toutes les entrées de menu et les icônes
+    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local, et les .desktop marqués DebLauncher restés sans enregistrement
+
+    opt Suppression des données demandée
+        loop Pour chaque dossier de data_paths_to_delete
+            CORE->>CORE: Revérifie le chemin juste avant de supprimer
+            CORE->>HOST: Supprime ce dossier
+            alt Dossier supprimé
+                CORE->>CORE: Retire le dossier de data_paths_to_delete
+            else Échec : le dossier ne peut pas être supprimé
+                CORE->>CORE: Le garde dans data_paths_to_delete et note l'erreur
+            end
+        end
+    end
+
+    alt containers_left vide et data_paths_to_delete vide
+        CORE->>CORE: Vide l'état local et efface le journal d'opération, écriture atomique
+        CORE-->>UI: Suppression terminée
+        Note over CORE,UI: Il ne reste plus rien hors du dossier du Flatpak. Pour finir, désinstaller le Flatpak avec l'option de suppression de ses données.
+    else Des conteneurs ou des dossiers de données restent
+        CORE->>CORE: Met à jour l'état local sans effacer le journal, écriture atomique
+        CORE->>HOST: Demande l'armement de la minuterie pour les conteneurs restants sans référence
+        CORE-->>UI: Indique ce qui reste et propose de réessayer, le journal est conservé
+    end
+    CORE->>CORE: Libère le verrou d'opération

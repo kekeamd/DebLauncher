@@ -1,0 +1,103 @@
+%% Fichier réalisé avec une assistance IA.
+%% Désinstallation. Convention : un bloc « Échec » avant toute modification met fin à l'opération sans rien changer.
+%% Après la première modification, une désinstallation ne s'annule pas : elle se termine vers l'avant
+%% (voir activity-rollback.mmd). Toutes les étapes sont alors répétables sans danger.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Choisit une application et demande la désinstallation
+    UI->>CORE: Demande la désinstallation
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Vérifie qu'aucune instance de l'application ne tourne
+    opt Échec : l'application est en cours d'exécution
+        CORE-->>UI: Demande de la fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Démarre le conteneur de l'application si besoin
+    HOST->>DBX: distrobox enter conteneur -- vérification d'APT
+    opt Échec : le conteneur ne démarre pas
+        CORE-->>UI: Erreur explicite, rien n'a été modifié
+        CORE->>CORE: Libère le verrou d'opération
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Simule la désinstallation, autoremove compris
+    HOST->>DBX: apt-get --simulate remove --purge --auto-remove paquet
+    DBX-->>HOST: Paquets qui seraient retirés
+    HOST-->>CORE: Plan de désinstallation, ou erreur
+    Note over CORE,HOST: Cette simulation donne le même résultat que remove --purge suivi de autoremove --purge. Elle ne modifie rien.
+    opt Échec : la simulation échoue
+        CORE-->>UI: Erreur explicite, l'application reste installée
+        CORE->>CORE: Libère le verrou d'opération
+        CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>CORE: Cherche les dossiers de données possibles
+    Note over CORE,HOST: Dossiers dont le nom est exactement l'un des indices de noms de l'application, dans les dossiers XDG autorisés. Ceux qui correspondent aussi à une autre application suivie sont écartés.
+    CORE->>HOST: Contrôle chaque chemin
+    HOST-->>CORE: Chemins sûrs avec leur taille et leur date de dernière modification, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE-->>UI: Affiche la confirmation : les paquets qui seront retirés, dépendances comprises, et la liste exacte des dossiers, décochés par défaut
+    U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
+    UI->>CORE: Transmet le choix
+
+    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec data_paths_to_delete
+    CORE->>HOST: Désinstalle le paquet
+    HOST->>DBX: apt-get remove --purge paquet
+    DBX-->>HOST: Paquet retiré, déjà absent ou erreur
+    HOST-->>CORE: Résultat
+    alt Paquet retiré ou déjà absent
+        HOST->>DBX: apt-get autoremove --purge
+        HOST->>DBX: apt-get clean
+
+        opt L'application a une entrée de menu
+            CORE->>HOST: Retire l'intégration au menu
+            HOST->>MENU: Supprime exactement les fichiers listés dans l'enregistrement : .desktop et icône
+        end
+        CORE->>CORE: Retire l'application de l'état local, écriture atomique
+
+        alt Suppression des données demandée
+            loop Pour chaque dossier de data_paths_to_delete
+                CORE->>CORE: Revérifie le chemin juste avant de supprimer
+                CORE->>HOST: Supprime ce dossier
+                alt Dossier supprimé
+                    CORE->>CORE: Retire le dossier de data_paths_to_delete
+                else Échec : le dossier ne peut pas être supprimé
+                    CORE->>CORE: Le garde dans data_paths_to_delete et note l'erreur
+                end
+            end
+        else Données à conserver
+            Note over CORE: Aucun dossier de données n'est supprimé.
+        end
+
+        alt Conteneur de secours devenu vide
+            CORE->>HOST: Vérifie conteneur non principal, aucune application enregistrée, aucune référence
+            CORE->>HOST: Arrête et détruit le conteneur de secours
+            HOST->>DBX: distrobox stop puis distrobox rm
+            CORE->>CORE: Retire l'enregistrement du conteneur, écriture atomique
+        else Conteneur principal ou conteneur encore utilisé
+            CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
+        end
+
+        alt data_paths_to_delete vide
+            CORE->>CORE: Efface le journal d'opération et libère le verrou
+        else Des dossiers de données restent
+            CORE-->>UI: Indique lesquels sont restés, l'application est bien désinstallée
+            CORE->>CORE: Conserve le journal pour réessayer et libère le verrou
+        end
+    else Échec de la désinstallation du paquet
+        CORE-->>UI: Erreur explicite, l'application n'est pas entièrement désinstallée
+        Note over UI,CORE: Voir activity-rollback.mmd : l'opération reste dans le journal et sera reprise
+    end

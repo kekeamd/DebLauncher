@@ -5,14 +5,14 @@ flowchart TD
     start["Demande d'installation d'un .deb"] --> meta["Lire le nom, la version et l'architecture du paquet"]
     meta --> valid{"Fichier valide<br/>et architecture compatible ?"}
     valid -->|Non| errFile["Refuser avec un message clair<br/>rien n'est créé"]
-    valid -->|Oui| testMain["Dans le conteneur principal<br/>apt-get update puis apt-get --simulate install"]
+    valid -->|Oui| testMain["Dans le conteneur principal<br/>démarrer si besoin, apt-get update puis apt-get --simulate install"]
 
     testMain --> classMain{"Résultat de la simulation ?"}
     classMain -->|Succès| chosenMain["Conteneur principal retenu"]
     classMain -->|"Erreur indépendante du conteneur"| errOther["Arrêter tout de suite et afficher la cause<br/>réseau, disque plein, fichier corrompu, verrou dpkg"]
     classMain -->|"Conflit ou dépendances non satisfaites"| next{"Reste-t-il un conteneur de secours à tester ?"}
 
-    next -->|Oui| scan["Tester le prochain conteneur de secours<br/>dans l'ordre croissant"]
+    next -->|Oui| scan["Tester le prochain conteneur de secours dans l'ordre croissant<br/>démarrer le conteneur si besoin, apt-get update puis apt-get --simulate install"]
     scan --> classSec{"Résultat dans ce conteneur ?"}
     classSec -->|Succès| chosenOther["Conteneur de secours retenu"]
     classSec -->|"Erreur indépendante du conteneur"| errOther
@@ -22,14 +22,15 @@ flowchart TD
     space -->|Non| errOther
     space -->|Oui| ask{"L'utilisateur accepte-t-il de créer<br/>un nouveau conteneur et de télécharger l'image ?"}
     ask -->|Non| cancelUser["Installation annulée à la demande de l'utilisateur<br/>rien n'a été modifié"]
-    ask -->|Oui| journal["Noter la création dans le journal d'opération"]
-    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2"]
+    ask -->|Oui| journal["Noter le nom du conteneur dans created_containers du journal<br/>avant de le créer"]
+    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2<br/>avec l'étiquette Podman DebLauncher"]
     create --> createOk{"Création réussie ?"}
-    createOk -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
+    createOk -->|Non| destroyPartial["Détruire immédiatement tout conteneur partiel créé"]
+    destroyPartial --> errCreate["Afficher l'erreur de création<br/>réseau, image ou disque : rien n'est installé"]
     createOk -->|Oui| testNew["Dans le nouveau conteneur<br/>apt-get update puis apt-get --simulate install"]
     testNew --> okNew{"Simulation réussie ?"}
     okNew -->|Oui| chosenNew["Nouveau conteneur retenu"]
-    okNew -->|Non| destroy
+    okNew -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
     destroy --> errNew["Afficher l'erreur<br/>un conteneur propre échoue aussi, le paquet n'est pas installable sur cette base Debian"]
 
     chosenMain --> plan
@@ -39,11 +40,12 @@ flowchart TD
     accept -->|Non| cancelUser
     accept -->|Oui| install["Installer dans le conteneur retenu<br/>sans rafraîchir les index depuis la simulation"]
     install --> save["Enregistrer l'application et son conteneur"]
-    save --> idle["Programmer l'arrêt du conteneur si inactif"]
+    save --> idle["Programmer l'arrêt du conteneur retenu s'il est inactif<br/>et de chaque conteneur de secours démarré pour les tests<br/>s'il n'a aucune référence"]
 
     errFile --> rollback["Annulation propre<br/>voir activity-rollback.mmd"]
     errOther --> rollback
     errNew --> rollback
+    errCreate --> rollback
     cancelUser --> rollback
     rollback --> show["Informer l'utilisateur<br/>erreur expliquée, ou simple confirmation d'annulation"]
 
@@ -55,5 +57,5 @@ flowchart TD
 
     classDef bad fill:#fdecea,stroke:#c0392b,color:#1a1a1a
     classDef good fill:#e8f5e9,stroke:#2e7d32,color:#1a1a1a
-    class errFile,errOther,errNew,show bad
+    class errFile,errOther,errNew,errCreate,show bad
     class chosenMain,chosenOther,chosenNew,save good

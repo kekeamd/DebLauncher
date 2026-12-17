@@ -29,8 +29,11 @@ stateDiagram-v2
     Busy --> Idle: Dernière application terminée ou opération finie
     Idle --> Idle: Processus détachés détectés, minuterie réarmée
     Idle --> Stopping: Fin de la minuterie, vérifications réussies
+    Idle --> Stopping: Suppression totale, arrêt demandé
+    Busy --> Stopping: Suppression totale, aucune application en cours
     Stopping --> Stopped: Arrêt confirmé
-    Stopping --> Idle: Échec de l'arrêt, nouvelle tentative plus tard
+    Stopping --> Removing: Arrêt confirmé pour suppression totale
+    Stopping --> Idle: Échec de l'arrêt, nouvelle tentative plus tard ou suppression abandonnée
 
     Idle --> Stopped: Arrêt externe, par exemple redémarrage ou commande manuelle
     Busy --> Stopped: Arrêt externe, références périmées purgées
@@ -51,7 +54,7 @@ stateDiagram-v2
 
     note right of Stopping
         Un lancement pendant l'arrêt attend la fin,
-        puis le conteneur redémarre.
+        puis le conteneur redémarre, sauf pendant une suppression totale.
     end note
 
     note right of Absent
