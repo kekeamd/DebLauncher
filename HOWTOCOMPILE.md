@@ -4,7 +4,7 @@
 
 Ce guide donne les commandes pour tester, compiler et lancer DebLauncher dans son état actuel. L'interface est une démonstration statique : les boutons et les menus ouvrent des écrans d'exemple, sans fonctionnalités réelles.
 
-Si vous utilisez Bazzite ou Fedora immuable, utilisez la méthode Flatpak : elle fournit GTK4 et Libadwaita dans les versions attendues, sans paquet de développement sur l'hôte.
+Sur Bazzite ou Fedora immuable, la méthode Flatpak est recommandée : le SDK fournit tous les outils de compilation. La méthode Meson locale reste possible si les outils listés en bas du guide sont installés, par exemple dans un conteneur Distrobox.
 
 ## Lancer les tests
 
@@ -75,7 +75,7 @@ flatpak-builder --run builddir io.github.kekeamd.DebLauncher.yml io.github.kekea
 
 ## Compiler et lancer avec Meson (build local)
 
-Cette méthode sert au développement sur un système qui fournit les bonnes versions des bibliothèques. Elle ne fonctionne pas sur Bazzite ni sur Fedora immuable sans paquets de développement compatibles : elle demande Meson ≥ 1.0, Ninja, Blueprint, gettext, les outils GLib (`glib-compile-resources`), Python 3 avec PyGObject (voir `requirements.txt`), GTK4 ≥ 4.24 et Libadwaita ≥ 1.10 avec leurs fichiers de développement (`gtk4.pc`, `libadwaita-1.pc`). Le SDK Flatpak `org.gnome.Sdk//51` contient ces outils. Sur un hôte immuable, préférer la méthode Flatpak.
+Cette méthode sert au développement local avec les outils listés en bas du guide. Aucun fichier de développement GTK4 ou Libadwaita et aucun `pkg-config` ne sont nécessaires : l'application est en Python, et la compilation ne fait que compiler les Blueprints, générer les ressources et les traductions. GTK4 et Libadwaita restent nécessaires à l'exécution, avec leurs typelibs GObject utilisés par PyGObject et Blueprint.
 
 Sur un système classique, PyGObject s'installe plutôt avec le paquet système (`python3-gi` sur Debian/Ubuntu, `python3-gobject` sur Fedora) qu'avec `pip`, car il dépend de GTK4 et de Libadwaita.
 
@@ -103,19 +103,13 @@ meson install -C _build
 ~/.local/bin/io.github.kekeamd.DebLauncher
 ```
 
-Si le préfixe d'installation n'est pas `$HOME/.local`, ajouter le dossier des paquets Python installés à `PYTHONPATH` avant de lancer, par exemple :
+Si Python ne trouve pas le module `deblauncher`, ajouter le dossier des paquets Python installés (affiché par `meson install`) à `PYTHONPATH` avant de lancer, par exemple :
 
 ```bash
-PYTHONPATH=/usr/local/lib/python3.12/site-packages /usr/local/bin/io.github.kekeamd.DebLauncher
+PYTHONPATH="$HOME/.local/lib/python3/dist-packages" ~/.local/bin/io.github.kekeamd.DebLauncher
 ```
 
 Adapter le chemin et la version de Python au système.
-
-## Dépannage
-
-### « Package 'gtk4' not found » ou « Run-time dependency gtk4 found: NO » avec Meson
-
-`pkg-config` ne trouve pas GTK4 sur l'hôte. La compilation locale demande les fichiers de développement de GTK4 ≥ 4.24 et de Libadwaita ≥ 1.10. Bazzite et Fedora immuable ne les fournissent pas dans le système de base, et les versions de l'hôte peuvent être plus anciennes que celles du runtime GNOME 51. Utiliser la méthode Flatpak, qui fournit les bonnes versions dans le SDK.
 
 ## Outils nécessaires à la compilation
 
@@ -123,7 +117,7 @@ Adapter le chemin et la version de Python au système.
 
 - `flatpak` ;
 - `flatpak-builder` ;
-- le SDK `org.gnome.Sdk//51` : Meson, Ninja, Blueprint, gettext, Python 3, PyGObject, GTK4 ≥ 4.24, Libadwaita ≥ 1.10, GLib, pkg-config et les outils post-installation ;
+- le SDK `org.gnome.Sdk//51` : Meson, Ninja, Blueprint, gettext, Python 3, PyGObject, GTK4 ≥ 4.24, Libadwaita ≥ 1.10, GLib et les outils post-installation ;
 - le runtime `org.gnome.Platform//51` pour lancer l'application.
 
 ### Méthode Meson locale
@@ -133,10 +127,8 @@ Adapter le chemin et la version de Python au système.
 - Ninja ;
 - `blueprint-compiler` (Blueprint) ;
 - `gettext` (`msgfmt`, `xgettext`, `msgmerge`) ;
-- `pkg-config` (ou `pkgconf`) ;
 - les outils GLib (`glib-compile-resources`) ;
-- GTK4 ≥ 4.24 avec les fichiers de développement (`gtk4.pc`) ;
-- Libadwaita ≥ 1.10 avec les fichiers de développement (`libadwaita-1.pc`) ;
+- GTK4 et Libadwaita installés avec leurs typelibs GObject (l'interface a été validée avec GTK 4.14 et Libadwaita 1.5 ; le runtime Flatpak cible GTK 4.24 et Libadwaita 1.10) ;
 - pour `meson install` : `update-desktop-database` et `gtk4-update-icon-cache`.
 
 ### Tests

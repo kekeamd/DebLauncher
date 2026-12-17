@@ -29,6 +29,7 @@ py.install_sources(
 configure_file(
   input: 'io.github.kekeamd.DebLauncher.in',
   output: app_id,
+  copy: true,
   install: true,
   install_dir: bindir,
   install_mode: 'rwxr-xr-x',
