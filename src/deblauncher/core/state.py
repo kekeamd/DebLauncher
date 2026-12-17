@@ -200,6 +200,7 @@ def validate_pending_operation(pending):
         "previous_version",
         "data_paths_to_delete",
         "containers_left",
+        "managed_files",
         "started_at",
     )
     _validate_keys(pending, allowed, "pending_operation")
@@ -215,6 +216,7 @@ def validate_pending_operation(pending):
         "target_paths",
         "data_paths_to_delete",
         "containers_left",
+        "managed_files",
     ):
         if key in pending:
             _require_string_list(pending[key], key)

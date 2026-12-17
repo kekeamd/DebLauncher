@@ -29,7 +29,15 @@ def main():
             "Échecs attendus refusés : %s"
             % ", ".join(test.id() for test, _error in expected_failures)
         )
-    success = result.wasSuccessful() and not skipped and not expected_failures
+    no_tests = result.testsRun == 0
+    if no_tests:
+        print("Aucun test découvert.")
+    success = (
+        result.wasSuccessful()
+        and not skipped
+        and not expected_failures
+        and not no_tests
+    )
     return 0 if success else 1
 
 
