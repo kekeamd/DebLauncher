@@ -1,0 +1,116 @@
+%% Fichier réalisé avec une assistance IA.
+%% Installation d'un .deb. Convention : un bloc « Échec » met fin à l'opération après une annulation propre
+%% (voir activity-rollback.mmd). Les étapes suivantes ne sont alors pas exécutées.
+%% Aucune installation et aucune création de conteneur n'ont lieu sans l'accord de l'utilisateur.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant DBX as Distrobox
+    participant MENU as Menu des applications
+
+    U->>UI: Sélectionne un fichier .deb
+    UI->>CORE: Demande l'installation, avec le chemin fourni par le portail
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin. Les boutons d'action sont déjà désactivés pendant une opération.
+    end
+    CORE->>CORE: Écrit le journal d'opération, type installation
+    CORE->>CORE: Copie le .deb dans le dossier de travail sous un nom généré
+
+    CORE->>HOST: Vérifie le conteneur principal
+    HOST-->>CORE: Présent ou absent
+    opt Conteneur principal absent
+        CORE-->>UI: Demande l'accord pour le créer, avec la taille du téléchargement de l'image Debian
+        U->>UI: Accepte ou refuse
+        UI->>CORE: Transmet le choix
+        opt Échec : l'utilisateur refuse
+            CORE-->>UI: Installation annulée, rien n'a été modifié
+        end
+        CORE->>CORE: Note le conteneur dans created_containers du journal, avant de le créer
+        CORE->>HOST: Crée le conteneur principal
+        HOST->>DBX: distrobox create, avec l'étiquette Podman DebLauncher
+    end
+    CORE->>HOST: Démarre le conteneur principal si nécessaire
+    HOST->>DBX: Démarrage puis apt-get update, car une image neuve n'a pas d'index APT
+    DBX-->>HOST: Conteneur prêt
+    HOST-->>CORE: Conteneur prêt ou erreur
+    opt Échec : Distrobox, Podman ou le réseau est indisponible
+        CORE-->>UI: Erreur explicite avec un conseil de correction
+    end
+
+    CORE->>HOST: Lit les métadonnées et la liste des fichiers du .deb
+    HOST->>DBX: distrobox enter deblauncher -- dpkg-deb -f, -c et -I
+    DBX-->>HOST: Nom, version, architecture, fichiers et scripts d'installation
+    HOST-->>CORE: Métadonnées validées, avec la présence d'une entrée de menu et de scripts d'installation
+
+    alt Fichier illisible ou pas un paquet Debian
+        CORE-->>UI: Refuse avec le message « Ce fichier n'est pas un paquet .deb valide »
+    else Architecture incompatible avec le conteneur
+        CORE-->>UI: Refuse en indiquant l'architecture attendue
+    else Paquet déjà suivi, application en bon état, nouveau .deb plus récent que la version installée
+        CORE-->>UI: Propose la mise à jour
+        Note over CORE,UI: Voir sequence-update.mmd
+    else Paquet déjà suivi, application à réparer, version égale ou plus récente
+        CORE-->>UI: Propose la réparation ou la mise à jour
+        Note over CORE,UI: La même version est acceptée en priorité pour réparer. Voir sequence-update.mmd
+    else Paquet déjà suivi, version refusée
+        Note over CORE,UI: Version égale ou plus ancienne pour une application en bon état, ou version plus ancienne pour une application à réparer.
+        CORE-->>UI: Refuse avec un message clair
+    else Nouveau paquet
+        CORE->>HOST: Choisit le conteneur d'installation
+        Note over CORE,HOST: Voir activity-conflict.mmd : test dans le principal, puis dans les conteneurs de secours, puis dans un nouveau conteneur après accord de l'utilisateur.
+        HOST->>DBX: apt-get --simulate install, dans chaque conteneur testé
+        DBX-->>HOST: Résultat de la simulation
+        HOST-->>CORE: Conteneur retenu et plan d'installation, ou erreur classée
+        opt Échec : aucun conteneur ne convient, erreur indépendante du conteneur, ou création de conteneur refusée
+            CORE-->>UI: Erreur explicite, ou annulation confirmée
+        end
+
+        CORE-->>UI: Affiche le plan d'installation et demande l'accord
+        Note over CORE,UI: Le plan liste le paquet, ses dépendances à télécharger, les paquets mis à jour ou retirés, la taille, la présence de scripts d'installation et l'absence éventuelle d'entrée de menu.
+        U->>UI: Accepte ou refuse
+        UI->>CORE: Transmet le choix
+        opt Échec : l'utilisateur refuse le plan
+            CORE-->>UI: Installation annulée, rien n'a été modifié
+        end
+
+        CORE->>CORE: Note l'étape installation dans le journal
+        CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
+        HOST->>DBX: apt-get install ./paquet.deb
+        HOST->>DBX: apt-mark manual paquet
+        opt Échec : l'installation échoue malgré la simulation
+            CORE-->>UI: Erreur explicite avec le détail technique
+        end
+
+        alt Le paquet a une entrée de menu
+            CORE->>HOST: Intègre l'application au menu
+            HOST->>DBX: dpkg -L paquet, pour trouver les .desktop et les icônes
+            DBX-->>HOST: Liste des fichiers du paquet
+            HOST->>MENU: Crée le .desktop marqué DebLauncher avec TryExec et Exec vers le script du Flatpak, et copie l'icône dans le dossier de données du Flatpak. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version.
+            opt Échec : le lanceur ou l'icône ne peuvent pas être créés
+                CORE-->>UI: Erreur explicite, le paquet est retiré
+            end
+        else Paquet sans entrée de menu, accepté par l'utilisateur
+            CORE->>CORE: Aucune intégration au menu
+            Note over CORE,UI: L'application est suivie mais ne peut pas être lancée depuis DebLauncher.
+        end
+
+        CORE->>CORE: Relève les indices de noms de l'application
+        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, écriture atomique
+        opt Échec : l'état local ne peut pas être écrit
+            CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
+        end
+        CORE->>CORE: Efface le journal d'opération
+        CORE-->>UI: Installation réussie
+    end
+
+    Note over CORE,HOST: Dans tous les cas, succès, refus ou échec, la fin est la même.
+    CORE->>HOST: Supprime le .deb temporaire
+    HOST->>DBX: apt-get clean
+    CORE->>CORE: Libère le verrou d'opération
+    CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
