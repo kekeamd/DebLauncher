@@ -7,7 +7,8 @@ tests échouent avec `NotImplementedError`. Seuls les tests explicitement listé
 dans `EXPECTED_STUB_TESTS` sont acceptés, et seulement si l'erreur vient bien
 de `src/deblauncher/controller.py`. Toute autre erreur, y compris un
 `NotImplementedError` inattendu ou levé pendant le montage d'un test, fait
-échouer le lanceur. Le nombre exact de stubs observés doit aussi correspondre.
+échouer le lanceur. Les tests sautés et les échecs attendus sont refusés. Le
+nombre exact de stubs observés doit aussi correspondre.
 """
 
 import os
@@ -132,9 +133,8 @@ EXPECTED_STUB_TESTS = frozenset({
     "test_controller_install_update.InstallSectionLTest.test_install_journal_written_before_install_deb",
     "test_controller_install_update.InstallSectionLTest.test_install_mark_manual_failure_rolls_back",
     "test_controller_install_update.InstallSectionLTest.test_install_new_container_start_failure_cleans_up",
-    "test_controller_install_update.InstallSectionLTest.test_install_no_menu_refused_before_any_installation",
     "test_controller_install_update.InstallSectionLTest.test_install_package_status_unavailable_keeps_installation",
-    "test_controller_install_update.InstallSectionLTest.test_install_plan_refused_keeps_work_and_no_install",
+    "test_controller_install_update.InstallSectionLTest.test_install_plan_refused_cleans_work_and_no_install",
     "test_controller_install_update.InstallSectionLTest.test_install_prompt_exception_cleans_temp_and_releases_lock",
     "test_controller_install_update.InstallSectionLTest.test_install_rejects_directory_symlink_and_unreadable_source",
     "test_controller_install_update.InstallSectionLTest.test_install_repair_app_same_version_routes_to_reinstall",
@@ -193,7 +193,6 @@ EXPECTED_STUB_TESTS = frozenset({
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_repair_launcher_success_releases_lock",
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_failure_releases_lock",
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_false_without_prompt",
-    "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_host_failure_keeps_state",
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_readonly_state",
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_rejects_non_boolean_values",
     "test_controller_lifecycle.SettingsLockReadonlyTest.test_set_deb_association_releases_lock_after_success",
@@ -309,6 +308,14 @@ def _raised_by_controller(tb):
     return bool(frames) and os.path.realpath(frames[-1].filename) == CONTROLLER_PATH
 
 
+def _raised_in_test_body(test, tb):
+    """Retourne vrai si l'erreur traverse le corps de la méthode de test."""
+    method_name = getattr(test, "_testMethodName", None)
+    if not method_name:
+        return False
+    return any(frame.name == method_name for frame in traceback.extract_tb(tb))
+
+
 class StubAwareResult(unittest.TextTestResult):
     """Résultat de test qui accepte uniquement les stubs attendus."""
 
@@ -321,6 +328,7 @@ class StubAwareResult(unittest.TextTestResult):
             isinstance(err[1], NotImplementedError)
             and test.id() in EXPECTED_STUB_TESTS
             and _raised_by_controller(err[2])
+            and _raised_in_test_body(test, err[2])
         )
 
     def addError(self, test, err):
@@ -348,6 +356,8 @@ def main():
     result = runner.run(suite)
     missing = sorted(EXPECTED_STUB_TESTS - result.expected_stubs)
     unexpected = sorted(result.expected_stubs - EXPECTED_STUB_TESTS)
+    skipped = list(result.skipped)
+    expected_failures = list(result.expectedFailures)
     print(
         "Stubs attendus (NotImplementedError) : %d/%d"
         % (len(result.expected_stubs), len(EXPECTED_STUB_TESTS))
@@ -356,7 +366,23 @@ def main():
         print("Stubs attendus absents : %s" % ", ".join(missing))
     if unexpected:
         print("Stubs inattendus : %s" % ", ".join(unexpected))
-    success = result.wasSuccessful() and not missing and not unexpected
+    if skipped:
+        print(
+            "Tests sautés refusés : %s"
+            % ", ".join(test.id() for test, _reason in skipped)
+        )
+    if expected_failures:
+        print(
+            "Échecs attendus refusés : %s"
+            % ", ".join(test.id() for test, _error in expected_failures)
+        )
+    success = (
+        result.wasSuccessful()
+        and not missing
+        and not unexpected
+        and not skipped
+        and not expected_failures
+    )
     return 0 if success else 1
 
 
