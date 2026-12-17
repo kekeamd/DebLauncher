@@ -969,6 +969,105 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         )
         self.assertNotIn("write-desktop-entry", self.host.commands())
 
+    def test_startup_resume_update_preserves_unrelated_launcher_repair(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            version="1.0-1",
+            status=STATUS_NEEDS_REPAIR,
+            reason=REPAIR_LAUNCHER_PATH_CHANGED,
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(
+                    path=DESKTOP_PATH,
+                    version="1.0-1",
+                    try_exec="/old/run",
+                    exec_value=(
+                        "/old/run --container deblauncher "
+                        "--app-id gimp -- gimp %U"
+                    ),
+                    app_id="gimp",
+                )
+            ]
+        }
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(version="1.0-1"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
+        )
+
+    def test_startup_resume_install_clears_journal_when_created_container_missing(self):
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_INSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            created_paths=[],
+            created_containers=[PRIMARY_CONTAINER],
+        )
+        self.store.save(state)
+        self.host.responses["package-status"] = HostBridgeError(
+            "container_missing", "Le conteneur deblauncher n'existe pas."
+        )
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["containers"], [])
+
+    def test_startup_resume_remove_all_keeps_journal_when_destroy_returns_not_removed(self):
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_REMOVE_ALL,
+            containers_left=[PRIMARY_CONTAINER],
+            managed_files=[],
+            data_paths_to_delete=[],
+        )
+        self.store.save(state)
+        self.host.responses["destroy-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "removed": False,
+            "already_absent": False,
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["containers_left"], [PRIMARY_CONTAINER])
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER],
+        )
+        self.host.responses["destroy-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "removed": True,
+            "already_absent": False,
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["containers"], [])
+
     def test_startup_malformed_pending_operation_falls_back_to_empty_lost(self):
         raw = default_state()
         raw["pending_operation"] = {"type": "inconnu"}
