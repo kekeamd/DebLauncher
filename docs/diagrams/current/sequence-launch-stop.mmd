@@ -23,8 +23,8 @@ sequenceDiagram
         Note over RUN,NOTIF: Fin
     else Verrou obtenu
         LOCK->>LOCK: Supprime les références périmées, processus disparu ou PID réutilisé
-        Note over RUN,LOCK: Opération active : verrou d'opération tenu. Sans verrou, le journal vient d'une opération interrompue : seule l'application concernée est bloquée, jamais à l'étape cleanup.
-        alt Opération active (verrou tenu) sur ce conteneur ou sans conteneur, ou journal interrompu de cette application hors cleanup
+        Note over RUN,LOCK: Opération active : verrou d'opération tenu. Sans verrou, le journal vient d'une opération interrompue : pour une suppression totale, le lancement est refusé si le conteneur reste à supprimer, ou si la liste des conteneurs restants est absente ou vide hors cleanup. Pour les autres opérations, seule l'application concernée est bloquée, jamais à l'étape cleanup.
+        alt Opération active (verrou tenu) sur ce conteneur ou sans conteneur, journal interrompu de cette application hors cleanup, ou suppression totale interrompue avec ce conteneur restant ou sans conteneur restant hors cleanup
             RUN->>NOTIF: Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard
             RUN->>LOCK: Libère le verrou
             Note over RUN,NOTIF: Fin

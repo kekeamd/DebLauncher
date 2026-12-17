@@ -464,6 +464,57 @@ class RunnerContractTest(unittest.TestCase):
             }
         )
         self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        write_state(
+            {
+                "pending_operation": {
+                    "type": "remove_all",
+                    "step": "destroying",
+                    "containers_left": ["deblauncher"],
+                }
+            }
+        )
+        self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher-2", "gimp"))
+        write_state(
+            {
+                "pending_operation": {
+                    "type": "remove_all",
+                    "step": "cleanup",
+                    "containers_left": ["deblauncher-2"],
+                }
+            }
+        )
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        self.assertTrue(self.module._operation_blocks_launch("deblauncher-2", "gimp"))
+        write_state(
+            {
+                "pending_operation": {
+                    "type": "remove_all",
+                    "step": "destroying",
+                    "containers_left": [],
+                }
+            }
+        )
+        self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        write_state(
+            {
+                "pending_operation": {
+                    "type": "remove_all",
+                    "step": "cleanup",
+                }
+            }
+        )
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        write_state(
+            {
+                "pending_operation": {
+                    "type": "remove_all",
+                    "step": "cleanup",
+                    "containers_left": ["deblauncher"],
+                }
+            }
+        )
+        self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
         with open(state_path, "w", encoding="utf-8") as handle:
             handle.write("{")
         self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))

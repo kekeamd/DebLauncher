@@ -239,9 +239,17 @@ def _operation_blocks_launch(container, app_id):
     pending = state.get("pending_operation") if state is not None else None
     if not isinstance(pending, dict):
         return False
+    lock_held = _operation_lock_held()
+    if not lock_held and pending.get("type") == "remove_all":
+        containers_left = pending.get("containers_left")
+        if isinstance(containers_left, list) and container in containers_left:
+            return True
+        if not isinstance(containers_left, list) or not containers_left:
+            return pending.get("step") != "cleanup"
+        return False
     if pending.get("step") == "cleanup":
         return False
-    if _operation_lock_held():
+    if lock_held:
         pending_container = pending.get("container_name", "")
         return not pending_container or pending_container == container
     journal_package = pending.get("package_name")
