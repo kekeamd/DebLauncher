@@ -37,6 +37,8 @@ DEBIAN_IMAGE = "debian:stable"
 DEFAULT_IDLE_SECONDS = 120
 MIN_IDLE_SECONDS = 30
 MAX_IDLE_SECONDS = 3600
+IDLE_TIMER_PREFIX = "deblauncher-idle-"
+IDLE_TIMER_SEPARATOR = "--"
 
 
 class HostError(Exception):
@@ -1250,8 +1252,22 @@ def _idle_seconds():
     return DEFAULT_IDLE_SECONDS
 
 
+_timer_counter = 0
+
+
 def _timer_unit(container):
-    return "deblauncher-idle-" + container
+    global _timer_counter
+    _timer_counter += 1
+    suffix = "%d-%d-%d" % (time.time_ns(), os.getpid(), _timer_counter)
+    return (
+        IDLE_TIMER_PREFIX + container + IDLE_TIMER_SEPARATOR + suffix
+    )
+
+
+def _timer_cancel_pattern(container):
+    return (
+        IDLE_TIMER_PREFIX + container + IDLE_TIMER_SEPARATOR + "*.timer"
+    )
 
 
 def op_arm_idle_timer(payload):
@@ -1281,9 +1297,8 @@ def op_arm_idle_timer(payload):
 
 def op_cancel_idle_timer(payload):
     container = _validate_container(_payload_string(payload, "container"))
-    unit = _timer_unit(container)
     completed = _run(
-        ["systemctl", "--user", "stop", unit + ".timer", unit + ".service"],
+        ["systemctl", "--user", "stop", _timer_cancel_pattern(container)],
         timeout=30,
     )
     return {"cancelled": True, "returncode": completed.returncode}

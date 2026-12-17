@@ -58,6 +58,16 @@ class ParityTest(unittest.TestCase):
             self.assertEqual(module.MIN_IDLE_SECONDS, constants.MIN_IDLE_SECONDS)
             self.assertEqual(module.MAX_IDLE_SECONDS, constants.MAX_IDLE_SECONDS)
             self.assertEqual(module.DEFAULT_IDLE_SECONDS, constants.DEFAULT_IDLE_SECONDS)
+        self.assertEqual(self.host.IDLE_TIMER_PREFIX, "deblauncher-idle-")
+        self.assertEqual(self.runner.IDLE_TIMER_PREFIX, "deblauncher-idle-")
+        self.assertEqual(self.host.IDLE_TIMER_SEPARATOR, "--")
+        self.assertEqual(self.runner.IDLE_TIMER_SEPARATOR, "--")
+        self.assertEqual(
+            self.host.IDLE_TIMER_PREFIX, self.runner.IDLE_TIMER_PREFIX
+        )
+        self.assertEqual(
+            self.host.IDLE_TIMER_SEPARATOR, self.runner.IDLE_TIMER_SEPARATOR
+        )
 
     def test_container_lock_name_parity(self):
         self.assertEqual(
@@ -472,10 +482,13 @@ class RunnerContractTest(unittest.TestCase):
             self.assertFalse(self.module._container_running("deblauncher"))
         with mock.patch.object(self.module.subprocess, "run") as run:
             self.module._cancel_timer("deblauncher")
-            argv = run.call_args[0][0]
-            self.assertEqual(argv[:3], ["systemctl", "--user", "stop"])
-            self.assertIn("deblauncher-idle-deblauncher.timer", argv)
-            self.assertIn("deblauncher-idle-deblauncher.service", argv)
+            self.assertEqual(
+                run.call_args[0][0],
+                [
+                    "systemctl", "--user", "stop",
+                    "deblauncher-idle-deblauncher--*.timer",
+                ],
+            )
             run.side_effect = OSError("absent")
             self.module._cancel_timer("deblauncher")
         with mock.patch.object(self.module.os.path, "exists", return_value=False), \

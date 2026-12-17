@@ -28,6 +28,8 @@ LAUNCH_WAIT_NOTICE_SECONDS = 2.0
 DEFAULT_IDLE_SECONDS = 120
 MIN_IDLE_SECONDS = 30
 MAX_IDLE_SECONDS = 3600
+IDLE_TIMER_PREFIX = "deblauncher-idle-"
+IDLE_TIMER_SEPARATOR = "--"
 
 
 def _data_dir():
@@ -278,10 +280,12 @@ def _container_running(container):
 
 
 def _cancel_timer(container):
-    unit = "deblauncher-idle-" + container
+    pattern = (
+        IDLE_TIMER_PREFIX + container + IDLE_TIMER_SEPARATOR + "*.timer"
+    )
     try:
         subprocess.run(
-            ["systemctl", "--user", "stop", unit + ".timer", unit + ".service"],
+            ["systemctl", "--user", "stop", pattern],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=15,

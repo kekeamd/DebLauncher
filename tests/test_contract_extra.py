@@ -40,7 +40,6 @@ CONTROLLER_TEST_PATHS = (
 TEST_NON_COMMAND_TOKENS = {
     "deblauncher-host",
     "deblauncher-run",
-    "deblauncher-idle-deblauncher",
     "gimp-data",
     "old-plugin",
     "unknown-command",

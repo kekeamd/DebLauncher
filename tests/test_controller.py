@@ -68,7 +68,7 @@ class FakeHost:
             },
             "container-architecture": {"architecture": "amd64"},
             "check-app-running": {"running": False, "references": []},
-            "arm-idle-timer": {"armed": True, "unit": "deblauncher-idle-deblauncher", "seconds": 120},
+            "arm-idle-timer": {"armed": True, "unit": "deblauncher-idle-deblauncher--123456-1", "seconds": 120},
             "cancel-idle-timer": {"cancelled": True, "returncode": 0},
             "remove-temp-deb": {"removed": True, "already_absent": False},
             "apt-clean": {"clean": {"returncode": 0, "stdout": "", "stderr": ""}},

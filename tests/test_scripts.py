@@ -447,13 +447,17 @@ class HostScriptTest(HostScriptBase):
             {"container": "deblauncher", "seconds": 45}
         )
         self.assertTrue(result["armed"])
+        self.assertTrue(
+            result["unit"].startswith("deblauncher-idle-deblauncher--")
+        )
         argv = calls[-1]
-        self.assertEqual(argv[:4], ["systemd-run", "--user", "--unit=deblauncher-idle-deblauncher", "--on-active=45s"])
+        self.assertEqual(argv[:3], ["systemd-run", "--user", "--unit=" + result["unit"]])
+        self.assertEqual(argv[3], "--on-active=45s")
         self.assertEqual(argv[-3:], [self.module._stable_host_script(), "idle-stop", "deblauncher"])
         self.module.op_cancel_idle_timer({"container": "deblauncher"})
         self.assertEqual(
             calls[-1],
-            ["systemctl", "--user", "stop", "deblauncher-idle-deblauncher.timer", "deblauncher-idle-deblauncher.service"],
+            ["systemctl", "--user", "stop", "deblauncher-idle-deblauncher--*.timer"],
         )
 
 

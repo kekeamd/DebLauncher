@@ -527,8 +527,12 @@ class TimerAndHelperTest(HostTestCase):
             result = self.module.op_arm_idle_timer({"container": "deblauncher", "seconds": 5})
         self.assertEqual(result["seconds"], 30)
         self.assertTrue(result["armed"])
+        self.assertTrue(
+            result["unit"].startswith("deblauncher-idle-deblauncher--")
+        )
         argv = run.call_args[0][0]
         self.assertEqual(argv[:2], ["systemd-run", "--user"])
+        self.assertIn("--unit=" + result["unit"], argv)
         self.assertIn("--on-active=30s", argv)
         self.assertEqual(argv[-3:], [self.module.__file__, "idle-stop", "deblauncher"])
         with mock.patch.object(self.module.shutil, "which", return_value="/usr/bin/python3"), \
@@ -558,9 +562,74 @@ class TimerAndHelperTest(HostTestCase):
             result = self.module.op_cancel_idle_timer({"container": "deblauncher"})
         self.assertEqual(result, {"cancelled": True, "returncode": 3})
         argv = run.call_args[0][0]
-        self.assertEqual(argv[:3], ["systemctl", "--user", "stop"])
-        self.assertIn("deblauncher-idle-deblauncher.timer", argv)
-        self.assertIn("deblauncher-idle-deblauncher.service", argv)
+        self.assertEqual(
+            argv,
+            [
+                "systemctl", "--user", "stop",
+                "deblauncher-idle-deblauncher--*.timer",
+            ],
+        )
+
+    def test_arm_idle_timer_uses_unique_units_and_safe_pattern(self):
+        import fnmatch
+
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/python3"
+        ), mock.patch.object(
+            self.module, "_run", return_value=proc(0, "", "")
+        ) as run:
+            first = self.module.op_arm_idle_timer(
+                {"container": "deblauncher", "seconds": 45}
+            )
+            second = self.module.op_arm_idle_timer(
+                {"container": "deblauncher", "seconds": 45}
+            )
+        self.assertNotEqual(first["unit"], second["unit"])
+        self.assertIn("--unit=" + first["unit"], run.call_args_list[0][0][0])
+        self.assertIn("--unit=" + second["unit"], run.call_args_list[1][0][0])
+        pattern = self.module._timer_cancel_pattern("deblauncher")
+        self.assertTrue(
+            fnmatch.fnmatch(first["unit"] + ".timer", pattern)
+        )
+        other = self.module._timer_unit("deblauncher-2") + ".timer"
+        self.assertFalse(fnmatch.fnmatch(other, pattern))
+
+    def test_idle_stop_rearm_uses_a_new_unit_name(self):
+        calls = []
+
+        def fake_run(argv, **_kwargs):
+            calls.append(list(argv))
+            return proc(0, "", "")
+
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/python3"
+        ), mock.patch.object(
+            self.module, "_run", side_effect=fake_run
+        ):
+            first = self.module.op_arm_idle_timer(
+                {"container": "deblauncher", "seconds": 45}
+            )
+            with mock.patch.object(
+                self.module, "_operation_locked", return_value=False
+            ), mock.patch.object(
+                self.module, "_active_references", return_value=[]
+            ), mock.patch.object(
+                self.module, "_container_has_processes", return_value=True
+            ):
+                result = self.module.op_idle_stop({"container": "deblauncher"})
+        self.assertEqual(result, {"stopped": False, "reason": "processes"})
+        units = [
+            argv[2].split("=", 1)[1]
+            for argv in calls
+            if argv[:2] == ["systemd-run", "--user"]
+            and argv[2].startswith("--unit=")
+        ]
+        self.assertEqual(len(units), 2)
+        self.assertEqual(units[0], first["unit"])
+        self.assertNotEqual(units[0], units[1])
+        self.assertTrue(
+            units[1].startswith("deblauncher-idle-deblauncher--")
+        )
 
     def test_idle_stop_reasons(self):
         with mock.patch.object(self.module, "_operation_locked", return_value=True):

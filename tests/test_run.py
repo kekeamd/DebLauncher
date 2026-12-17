@@ -309,14 +309,13 @@ class ContainerRunningTest(RunnerTestBase):
 
 
 class TimerHelpersTest(RunnerTestBase):
-    def test_cancel_timer_calls_both_units_and_tolerates_errors(self):
+    def test_cancel_timer_uses_pattern_and_tolerates_errors(self):
         with mock.patch.object(self.module.subprocess, "run") as run:
             self.module._cancel_timer("deblauncher-2")
             run.assert_called_once_with(
                 [
                     "systemctl", "--user", "stop",
-                    "deblauncher-idle-deblauncher-2.timer",
-                    "deblauncher-idle-deblauncher-2.service",
+                    "deblauncher-idle-deblauncher-2--*.timer",
                 ],
                 stdout=self.module.subprocess.DEVNULL,
                 stderr=self.module.subprocess.DEVNULL,
