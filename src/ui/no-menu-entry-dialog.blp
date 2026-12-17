@@ -1,0 +1,14 @@
+// Fichier réalisé avec une assistance IA.
+// Avertissement pour un paquet sans entrée de menu : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $NoMenuEntryDialog : Adw.AlertDialog {
+  heading: _("This package has no menu entry");
+  body: _("The application will not appear in the application menu and cannot be launched from DebLauncher. You can still uninstall it later.");
+  responses [
+    cancel: _("_Cancel") suggested,
+    install: _("Install _anyway") destructive,
+  ]
+}

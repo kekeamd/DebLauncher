@@ -1,0 +1,101 @@
+// Fichier réalisé avec une assistance IA.
+// Conteneurs non suivis : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $OrphanContainersDialog : Adw.Dialog {
+  title: _("Untracked DebLauncher containers");
+  content-width: 720;
+  content-height: 640;
+
+  Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      title-widget: Adw.WindowTitle {
+        title: _("Untracked containers");
+      };
+      [end]
+      Gtk.Button {
+        label: _("_Close");
+        use-underline: true;
+        clicked => $on_close_clicked();
+      }
+    }
+
+    content: Adw.PreferencesPage {
+      vexpand: true;
+
+      Adw.PreferencesGroup {
+        title: _("Containers found");
+        description: _("The local state does not know these containers, but they have the DebLauncher label. Nothing was started. Choose Adopt, Delete or Ignore for each one.");
+
+        Adw.ActionRow {
+          title: "deblauncher-2";
+          subtitle: _("1.2 GB — created on 10/12/2026");
+          [suffix]
+          Gtk.Button {
+            label: _("_Adopt");
+            use-underline: true;
+            valign: center;
+            css-classes: ["suggested-action"];
+          }
+          [suffix]
+          Gtk.Button {
+            label: _("_Delete");
+            use-underline: true;
+            valign: center;
+            css-classes: ["destructive-action"];
+          }
+          [suffix]
+          Gtk.Button {
+            label: _("_Ignore");
+            use-underline: true;
+            valign: center;
+          }
+        }
+        Adw.ActionRow {
+          title: "deblauncher-3";
+          subtitle: _("480 MB — created on 15/12/2026");
+          [suffix]
+          Gtk.Button {
+            label: _("_Adopt");
+            use-underline: true;
+            valign: center;
+            css-classes: ["suggested-action"];
+          }
+          [suffix]
+          Gtk.Button {
+            label: _("_Delete");
+            use-underline: true;
+            valign: center;
+            css-classes: ["destructive-action"];
+          }
+          [suffix]
+          Gtk.Button {
+            label: _("_Ignore");
+            use-underline: true;
+            valign: center;
+          }
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Choices");
+
+        Adw.ActionRow {
+          title: _("Adopt");
+          subtitle: _("Register the container and rebuild its applications from the menu entries marked DebLauncher, with status “needs repair”.");
+        }
+        Adw.ActionRow {
+          title: _("Delete");
+          subtitle: _("Remove the container after explicit confirmation. This is never automatic.");
+        }
+        Adw.ActionRow {
+          title: _("Ignore");
+          subtitle: _("Leave the container untouched.");
+        }
+      }
+    };
+  }
+}

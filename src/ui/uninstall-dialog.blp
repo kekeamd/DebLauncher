@@ -1,0 +1,92 @@
+// Fichier réalisé avec une assistance IA.
+// Confirmation avant désinstallation : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $UninstallDialog : Adw.Dialog {
+  title: _("Uninstall application");
+  content-width: 600;
+  content-height: 680;
+
+  Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      title-widget: Adw.WindowTitle {
+        title: _("Uninstall GIMP");
+      };
+      [start]
+      Gtk.Button {
+        label: _("_Cancel");
+        use-underline: true;
+        clicked => $on_cancel_clicked();
+      }
+      [end]
+      Gtk.Button {
+        label: _("_Uninstall");
+        use-underline: true;
+        css-classes: ["destructive-action"];
+        clicked => $on_confirm_clicked();
+      }
+    }
+
+    content: Adw.PreferencesPage {
+      vexpand: true;
+
+      Adw.PreferencesGroup {
+        title: _("Packages that will be removed");
+        description: _("Result of the simulation, unused dependencies included:");
+
+        Adw.ActionRow {
+          title: "gimp";
+          subtitle: _("Application");
+        }
+        Adw.ActionRow {
+          title: "gimp-data";
+          subtitle: _("Dependency");
+        }
+        Adw.ActionRow {
+          title: "libgimp2.0";
+          subtitle: _("Dependency");
+        }
+        Adw.ActionRow {
+          title: "libgegl-0.4-0";
+          subtitle: _("Dependency");
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Application data");
+        description: _("Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion.");
+
+        Adw.ActionRow {
+          title: "~/.config/GIMP";
+          subtitle: _("12.4 MB — last modified on 12/12/2026");
+          [prefix]
+          Gtk.CheckButton {
+            valign: center;
+            active: false;
+          }
+        }
+        Adw.ActionRow {
+          title: "~/.cache/gimp";
+          subtitle: _("35.8 MB — last modified on 15/12/2026");
+          [prefix]
+          Gtk.CheckButton {
+            valign: center;
+            active: false;
+          }
+        }
+        Adw.ActionRow {
+          title: "~/.local/share/gimp";
+          subtitle: _("3.1 MB — last modified on 08/12/2026");
+          [prefix]
+          Gtk.CheckButton {
+            valign: center;
+            active: false;
+          }
+        }
+      }
+    };
+  }
+}

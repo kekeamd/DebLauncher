@@ -1,0 +1,13 @@
+// Fichier réalisé avec une assistance IA.
+// Exemple de message d'erreur : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $MessageDialog : Adw.AlertDialog {
+  heading: _("Installation failed");
+  body: _("The package could not be installed. Nothing was changed in the container. Check your network connection, then try again.");
+  responses [
+    ok: _("_Close") suggested,
+  ]
+}

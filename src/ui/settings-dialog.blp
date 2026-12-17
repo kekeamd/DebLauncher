@@ -1,0 +1,41 @@
+// Fichier réalisé avec une assistance IA.
+// Réglages : interface de démonstration, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $SettingsDialog : Adw.PreferencesDialog {
+  title: _("Settings");
+  search-enabled: false;
+  content-width: 420;
+  content-height: 460;
+
+  Adw.PreferencesPage {
+    Adw.PreferencesGroup {
+      title: _("Containers");
+      description: _("A container starts only when an application or an operation needs it. No container starts when the session opens.");
+
+      Adw.SpinRow {
+        title: _("Inactivity timeout");
+        subtitle: _("Stop an inactive container after this delay, in seconds (30 s to 1 h).");
+        adjustment: Gtk.Adjustment {
+          lower: 30;
+          upper: 3600;
+          value: 120;
+          step-increment: 30;
+          page-increment: 300;
+        };
+      }
+    }
+
+    Adw.PreferencesGroup {
+      title: _(".deb files");
+
+      Adw.SwitchRow {
+        title: _("Associate .deb files with DebLauncher");
+        subtitle: _("Open DebLauncher when you double-click a .deb file.");
+        active: false;
+      }
+    }
+  }
+}

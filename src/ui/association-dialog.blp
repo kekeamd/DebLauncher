@@ -1,0 +1,14 @@
+// Fichier réalisé avec une assistance IA.
+// Proposition d'association des fichiers .deb : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $AssociationDialog : Adw.AlertDialog {
+  heading: _("Associate .deb files with DebLauncher?");
+  body: _("DebLauncher can open when you double-click a .deb file. You can change this choice later in Settings.");
+  responses [
+    decline: _("_Not now"),
+    accept: _("_Associate") suggested,
+  ]
+}

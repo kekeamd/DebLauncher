@@ -1,0 +1,103 @@
+// Fichier réalisé avec une assistance IA.
+// Plan de mise à jour : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $UpdatePlanDialog : Adw.Dialog {
+  title: _("Update plan");
+  content-width: 600;
+  content-height: 680;
+
+  Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      title-widget: Adw.WindowTitle {
+        title: _("Update plan");
+      };
+      [start]
+      Gtk.Button {
+        label: _("_Cancel");
+        use-underline: true;
+        clicked => $on_cancel_clicked();
+      }
+      [end]
+      Gtk.Button {
+        label: _("_Update");
+        use-underline: true;
+        css-classes: ["suggested-action"];
+        clicked => $on_confirm_clicked();
+      }
+    }
+
+    content: Adw.PreferencesPage {
+      vexpand: true;
+
+      Adw.PreferencesGroup {
+        title: _("Application");
+        description: _("Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails.");
+
+        Adw.ActionRow {
+          title: _("Application");
+          subtitle: "Visual Studio Code";
+        }
+        Adw.ActionRow {
+          title: _("Package");
+          subtitle: "code";
+        }
+        Adw.ActionRow {
+          title: _("Current version");
+          subtitle: "1.85.0-1";
+        }
+        Adw.ActionRow {
+          title: _("New version");
+          subtitle: "1.85.1-1";
+        }
+        Adw.ActionRow {
+          title: _("Container");
+          subtitle: "deblauncher";
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Dependencies to download");
+
+        Adw.ActionRow {
+          title: "libgtk-3-0";
+          subtitle: "3.24.41-4ubuntu1.2 — 2.7 MB";
+        }
+        Adw.ActionRow {
+          title: "libnss3";
+          subtitle: "2:3.98-1build1 — 1.4 MB";
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Packages updated or removed");
+
+        Adw.ActionRow {
+          title: "libcurl4";
+          subtitle: "8.5.0-2ubuntu10 → 8.5.0-2ubuntu10.1 — 0.3 MB";
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Details");
+
+        Adw.ActionRow {
+          title: _("Installation scripts");
+          subtitle: _("Present (postinst)");
+          [suffix]
+          Gtk.Image {
+            icon-name: "dialog-warning-symbolic";
+            valign: center;
+          }
+        }
+        Adw.ActionRow {
+          title: _("Application data");
+          subtitle: _("Kept");
+        }
+      }
+    };
+  }
+}

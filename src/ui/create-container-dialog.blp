@@ -1,0 +1,14 @@
+// Fichier réalisé avec une assistance IA.
+// Confirmation avant de créer un conteneur : exemple statique, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+template $CreateContainerDialog : Adw.AlertDialog {
+  heading: _("Create a container?");
+  body: _("The container “deblauncher” does not exist yet. DebLauncher must download the Debian image to create it (about 480 MB).");
+  responses [
+    cancel: _("_Cancel"),
+    create: _("_Create container") suggested,
+  ]
+}

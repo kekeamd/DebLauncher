@@ -1,0 +1,285 @@
+// Fichier réalisé avec une assistance IA.
+// Fenêtre principale : interface de démonstration, sans fonctionnalités.
+
+using Gtk 4.0;
+using Adw 1;
+
+// Menu principal, déclaré au niveau supérieur pour être référencé par le MenuButton.
+menu primary_menu {
+  section {
+    item {
+      label: _("_Settings");
+      action: "win.settings";
+    }
+    item {
+      label: _("_Remove DebLauncher and everything it created…");
+      action: "win.remove_all";
+    }
+  }
+  section {
+    submenu {
+      label: _("Demo screens (temporary)");
+      item {
+        label: _("Empty application list");
+        action: "win.demo_empty";
+      }
+      item {
+        label: _("Missing prerequisites");
+        action: "win.demo_prerequisites";
+      }
+      item {
+        label: _("Untracked containers…");
+        action: "win.demo_orphans";
+      }
+      item {
+        label: _("Associate .deb files…");
+        action: "win.demo_association";
+      }
+      item {
+        label: _("Package without menu entry…");
+        action: "win.demo_no_menu_entry";
+      }
+      item {
+        label: _("Create a container…");
+        action: "win.demo_create_container";
+      }
+      item {
+        label: _("Error example…");
+        action: "win.demo_error";
+      }
+      item {
+        label: _("Read-only banner");
+        action: "win.demo_readonly";
+      }
+      item {
+        label: _("Operation in progress banner");
+        action: "win.demo_operation";
+      }
+    }
+  }
+}
+
+template $DebLauncherWindow : Adw.ApplicationWindow {
+  title: _("DebLauncher");
+  default-width: 980;
+  default-height: 640;
+  width-request: 420;
+  height-request: 420;
+
+  Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      [start]
+      Gtk.Button {
+        label: _("_Install a .deb…");
+        use-underline: true;
+        tooltip-text: _("Choose a .deb package to install");
+        clicked => $on_install_clicked();
+      }
+
+      title-widget: Adw.WindowTitle {
+        title: _("DebLauncher");
+      }
+
+      [end]
+      Gtk.MenuButton {
+        icon-name: "open-menu-symbolic";
+        primary: true;
+        tooltip-text: _("Main menu");
+        menu-model: primary_menu;
+      }
+    }
+
+    content: Gtk.Box {
+      orientation: vertical;
+
+      Adw.Banner readonly_banner {
+        title: _("Read-only mode — update DebLauncher to change the local state.");
+        revealed: false;
+      }
+
+      Adw.Banner operation_banner {
+        title: _("An operation is in progress, please wait.");
+        revealed: false;
+      }
+
+      Adw.PreferencesPage list_page {
+        vexpand: true;
+        hexpand: true;
+
+        Adw.PreferencesGroup {
+          title: _("Installed applications");
+          description: _("Example data: the buttons are placeholders and no action is performed.");
+
+          Adw.ActionRow {
+            title: "Visual Studio Code";
+            subtitle: "code 1.85.1-1 — deblauncher";
+            [prefix]
+            Gtk.Image {
+              icon-name: "application-x-executable-symbolic";
+            }
+            [suffix]
+            Gtk.Label {
+              label: _("OK");
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Launch");
+              use-underline: true;
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Update…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_update_clicked();
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("U_ninstall…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_uninstall_clicked();
+            }
+          }
+
+          Adw.ActionRow {
+            title: "Obsidian";
+            subtitle: "obsidian 1.5.3 — deblauncher";
+            [prefix]
+            Gtk.Image {
+              icon-name: "application-x-executable-symbolic";
+            }
+            [suffix]
+            Gtk.Label {
+              label: _("OK");
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Launch");
+              use-underline: true;
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Update…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_update_clicked();
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("U_ninstall…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_uninstall_clicked();
+            }
+          }
+
+          Adw.ActionRow {
+            title: "GIMP";
+            subtitle: "gimp 2.10.36-2 — deblauncher";
+            [prefix]
+            Gtk.Image {
+              icon-name: "dialog-warning-symbolic";
+            }
+            [suffix]
+            Gtk.Label {
+              label: _("Needs repair");
+              tooltip-text: _("Launcher path changed");
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Regenerate launcher");
+              use-underline: true;
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("U_ninstall…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_uninstall_clicked();
+            }
+          }
+
+          Adw.ActionRow {
+            title: "Audacity";
+            subtitle: "audacity 3.4.2 — deblauncher";
+            [prefix]
+            Gtk.Image {
+              icon-name: "dialog-warning-symbolic";
+            }
+            [suffix]
+            Gtk.Label {
+              label: _("Needs repair");
+              tooltip-text: _("Container missing");
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Reinstall with a .deb…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_reinstall_clicked();
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("U_ninstall…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_uninstall_clicked();
+            }
+          }
+
+          Adw.ActionRow {
+            title: "fd";
+            subtitle: "fd 9.0.0-1 — deblauncher";
+            [prefix]
+            Gtk.Image {
+              icon-name: "application-x-executable-symbolic";
+            }
+            [suffix]
+            Gtk.Label {
+              label: _("No menu entry");
+              valign: center;
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("_Update…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_update_clicked();
+            }
+            [suffix]
+            Gtk.Button {
+              label: _("U_ninstall…");
+              use-underline: true;
+              valign: center;
+              clicked => $on_uninstall_clicked();
+            }
+          }
+        }
+      }
+
+      Adw.StatusPage empty_page {
+        visible: false;
+        vexpand: true;
+        icon-name: "application-x-executable-symbolic";
+        title: _("No applications installed");
+        description: _("Install a .deb package to add an application. DebLauncher installs it in a Debian container and leaves the base system unchanged.");
+        child: Gtk.Button {
+          label: _("_Install a .deb…");
+          use-underline: true;
+          halign: center;
+          css-classes: ["pill", "suggested-action"];
+          clicked => $on_install_clicked();
+        };
+      }
+    };
+  }
+}
