@@ -505,23 +505,37 @@ class LauncherScriptTest(unittest.TestCase):
         os.unlink(path)
         self.assertEqual(self.module._active_refs(), [])
 
-    def test_operation_in_progress_and_idle_seconds(self):
+    def test_operation_blocks_launch_and_idle_seconds(self):
         state_path = os.path.join(self.data, "state.json")
         with open(state_path, "w", encoding="utf-8") as handle:
             json.dump(
                 {
                     "settings": {"container_idle_stop_seconds": 99999},
-                    "pending_operation": {"type": "update", "container_name": "deblauncher"},
+                    "apps": [
+                        {"id": "gimp", "package_name": "gimp"},
+                        {"id": "obsidian", "package_name": "obsidian"},
+                    ],
+                    "pending_operation": {
+                        "type": "update",
+                        "container_name": "deblauncher",
+                        "package_name": "gimp",
+                    },
                 },
                 handle,
             )
-        self.assertTrue(self.module._operation_in_progress("deblauncher"))
-        self.assertFalse(self.module._operation_in_progress("deblauncher-2"))
+        self.assertTrue(
+            self.module._operation_blocks_launch("deblauncher", "gimp")
+        )
+        self.assertFalse(
+            self.module._operation_blocks_launch("deblauncher", "obsidian")
+        )
         self.assertEqual(self.module._idle_seconds(), 3600)
         with open(state_path, "w", encoding="utf-8") as handle:
             json.dump({"settings": {}, "pending_operation": None}, handle)
         self.assertEqual(self.module._idle_seconds(), 120)
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        self.assertFalse(
+            self.module._operation_blocks_launch("deblauncher", "gimp")
+        )
 
     def test_process_start_time(self):
         start = self.module._process_start_time(os.getpid())

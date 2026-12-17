@@ -2,6 +2,7 @@
 """Tests de parité, de contrat hôte et du lanceur de DebLauncher."""
 
 import contextlib
+import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -401,22 +402,61 @@ class RunnerContractTest(unittest.TestCase):
         with open(state_path, "w", encoding="utf-8") as handle:
             handle.write("{")
         self.assertEqual(self.module._idle_seconds(), 120)
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        def write_state(payload):
+            with open(state_path, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        lock_path = os.path.join(self.data, "locks", "operation.lock")
+        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            write_state(
+                {"pending_operation": {"type": "update", "container_name": "deblauncher"}}
+            )
+            self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
+            self.assertFalse(self.module._operation_blocks_launch("deblauncher-2", "gimp"))
+            write_state({"pending_operation": {"type": "remove_all"}})
+            self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
+            self.assertTrue(self.module._operation_blocks_launch("deblauncher-2", "gimp"))
+            with mock.patch.object(self.module, "_notify") as notify:
+                self.assertTrue(self.module._abort_if_operation("deblauncher", "gimp"))
+                self.assertTrue(notify.called)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+        write_state(
+            {
+                "apps": [
+                    {"id": "gimp", "package_name": "gimp"},
+                    {"id": "obsidian", "package_name": "obsidian"},
+                ],
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher",
+                    "package_name": "gimp",
+                    "step": "updating",
+                },
+            }
+        )
+        self.assertTrue(self.module._operation_blocks_launch("deblauncher", "gimp"))
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "obsidian"))
+        write_state(
+            {
+                "apps": [{"id": "gimp", "package_name": "gimp"}],
+                "pending_operation": {
+                    "type": "uninstall",
+                    "container_name": "deblauncher",
+                    "package_name": "gimp",
+                    "step": "cleanup",
+                },
+            }
+        )
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
         with open(state_path, "w", encoding="utf-8") as handle:
-            json.dump({"pending_operation": {"type": "update"}}, handle)
-        self.assertTrue(self.module._operation_in_progress("deblauncher"))
-        self.assertTrue(self.module._operation_in_progress("deblauncher-2"))
-        with open(state_path, "w", encoding="utf-8") as handle:
-            json.dump({"pending_operation": {"type": "update", "container_name": "deblauncher-2"}}, handle)
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
-        with mock.patch.object(self.module, "_notify") as notify:
-            self.assertFalse(self.module._abort_if_operation("deblauncher"))
-            self.assertTrue(self.module._abort_if_operation("deblauncher-2"))
-        with open(state_path, "w", encoding="utf-8") as handle:
-            json.dump({"pending_operation": {"type": "update"}}, handle)
-        with mock.patch.object(self.module, "_notify") as notify:
-            self.assertTrue(self.module._abort_if_operation("deblauncher"))
-            self.assertTrue(notify.called)
+            handle.write("{")
+        self.assertFalse(self.module._operation_blocks_launch("deblauncher", "gimp"))
 
     def test_container_running_and_timers(self):
         with mock.patch.object(self.module.subprocess, "run") as run:

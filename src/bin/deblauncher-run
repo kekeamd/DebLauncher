@@ -185,22 +185,66 @@ def _release_lock(fd):
         os.close(fd)
 
 
-def _operation_in_progress(container):
+def _read_state():
     try:
         with open(os.path.join(_data_dir(), "state.json"), encoding="utf-8") as handle:
             state = json.load(handle)
-        pending = state.get("pending_operation")
     except (OSError, ValueError):
+        return None
+    return state if isinstance(state, dict) else None
+
+
+def _operation_lock_held():
+    """Indique si un autre processus tient le verrou d'opération."""
+    lock_path = os.path.join(_locks_dir(), "operation.lock")
+    try:
+        fd = os.open(lock_path, os.O_RDWR)
+    except OSError:
         return False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            return error.errno in (errno.EACCES, errno.EAGAIN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def _app_package_name(state, app_id):
+    apps = state.get("apps") if isinstance(state, dict) else None
+    if not isinstance(apps, list):
+        return ""
+    for app in apps:
+        if isinstance(app, dict) and app.get("id") == app_id:
+            package = app.get("package_name")
+            return package if isinstance(package, str) else ""
+    return ""
+
+
+def _operation_blocks_launch(container, app_id):
+    """Indique si le journal d'opération bloque le lancement demandé."""
+    state = _read_state()
+    pending = state.get("pending_operation") if state is not None else None
     if not isinstance(pending, dict):
         return False
-    pending_container = pending.get("container_name", "")
-    return not pending_container or pending_container == container
+    if pending.get("step") == "cleanup":
+        return False
+    if _operation_lock_held():
+        pending_container = pending.get("container_name", "")
+        return not pending_container or pending_container == container
+    journal_package = pending.get("package_name")
+    if not isinstance(journal_package, str) or not journal_package:
+        return False
+    return journal_package == _app_package_name(state, app_id)
 
 
-def _abort_if_operation(container):
-    if _operation_in_progress(container):
-        _notify("Une opération est en cours sur cette application, réessayez plus tard.")
+def _abort_if_operation(container, app_id):
+    if _operation_blocks_launch(container, app_id):
+        _notify(
+            "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard."
+        )
         return True
     return False
 
@@ -319,7 +363,7 @@ def main(argv):
     ref_path = None
     try:
         _remove_stale_refs()
-        if _abort_if_operation(container):
+        if _abort_if_operation(container, app_id):
             return 1
         try:
             ref_path = _add_ref(container, app_id)
@@ -376,7 +420,7 @@ def main(argv):
         if lock_fd is not None:
             _remove_stale_refs()
             remaining = _active_refs(container)
-            if not remaining and not _operation_in_progress(container):
+            if not remaining and not _operation_blocks_launch(container, app_id):
                 _arm_timer(container)
     finally:
         _release_lock(lock_fd)

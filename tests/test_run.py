@@ -74,6 +74,13 @@ class RunnerTestBase(unittest.TestCase):
             return []
         return sorted(os.listdir(directory))
 
+    def hold_operation_lock(self):
+        path = os.path.join(self.data, "locks", "operation.lock")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+
 
 class ParseArgsTest(RunnerTestBase):
     def test_unknown_argument_is_rejected(self):
@@ -175,44 +182,93 @@ class IdleSecondsAndOperationTest(RunnerTestBase):
             handle.write("{")
         self.assertEqual(self.module._idle_seconds(), 120)
 
-    def test_operation_in_progress_uses_container_name(self):
+    def test_cleanup_journal_without_lock_allows_launch(self):
         self.write_state(
             {
+                "apps": [{"id": "gimp", "package_name": "gimp"}],
                 "pending_operation": {
-                    "type": "update",
-                    "container_name": "deblauncher-2",
-                }
+                    "type": "uninstall",
+                    "container_name": "deblauncher",
+                    "package_name": "gimp",
+                    "step": "cleanup",
+                },
             }
         )
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
-        self.assertTrue(self.module._operation_in_progress("deblauncher-2"))
-        self.write_state({"pending_operation": {"type": "remove_all"}})
-        self.assertTrue(self.module._operation_in_progress("deblauncher"))
-        self.assertTrue(self.module._operation_in_progress("deblauncher-2"))
-        self.write_state({"pending_operation": None})
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
-        self.write_state({"pending_operation": []})
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        self.assertFalse(
+            self.module._operation_blocks_launch("deblauncher", "gimp")
+        )
 
-    def test_operation_in_progress_handles_invalid_json(self):
+    def test_active_operation_in_same_container_blocks_launch(self):
+        fd = self.hold_operation_lock()
+        try:
+            self.write_state(
+                {
+                    "pending_operation": {
+                        "type": "update",
+                        "container_name": "deblauncher-2",
+                    }
+                }
+            )
+            self.assertFalse(
+                self.module._operation_blocks_launch("deblauncher", "gimp")
+            )
+            self.assertTrue(
+                self.module._operation_blocks_launch("deblauncher-2", "gimp")
+            )
+            self.write_state({"pending_operation": {"type": "remove_all"}})
+            self.assertTrue(
+                self.module._operation_blocks_launch("deblauncher", "gimp")
+            )
+            self.assertTrue(
+                self.module._operation_blocks_launch("deblauncher-2", "gimp")
+            )
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def test_interrupted_update_of_other_app_allows_launch(self):
+        self.write_state(
+            {
+                "apps": [
+                    {"id": "gimp", "package_name": "gimp"},
+                    {"id": "obsidian", "package_name": "obsidian"},
+                ],
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher",
+                    "package_name": "obsidian",
+                    "step": "updating",
+                },
+            }
+        )
+        self.assertFalse(
+            self.module._operation_blocks_launch("deblauncher", "gimp")
+        )
+        self.assertTrue(
+            self.module._operation_blocks_launch("deblauncher", "obsidian")
+        )
+
+    def test_operation_blocks_launch_handles_invalid_json(self):
         with open(
             os.path.join(self.data, "state.json"), "w", encoding="utf-8"
         ) as handle:
             handle.write("{")
-        self.assertFalse(self.module._operation_in_progress("deblauncher"))
+        self.assertFalse(
+            self.module._operation_blocks_launch("deblauncher", "gimp")
+        )
 
     def test_abort_if_operation_notifies(self):
         with mock.patch.object(
-            self.module, "_operation_in_progress", return_value=True
+            self.module, "_operation_blocks_launch", return_value=True
         ), mock.patch.object(self.module, "_notify") as notify:
-            self.assertTrue(self.module._abort_if_operation("deblauncher"))
+            self.assertTrue(self.module._abort_if_operation("deblauncher", "gimp"))
         notify.assert_called_once_with(
-            "Une opération est en cours sur cette application, réessayez plus tard."
+            "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard."
         )
         with mock.patch.object(
-            self.module, "_operation_in_progress", return_value=False
+            self.module, "_operation_blocks_launch", return_value=False
         ), mock.patch.object(self.module, "_notify") as notify:
-            self.assertFalse(self.module._abort_if_operation("deblauncher"))
+            self.assertFalse(self.module._abort_if_operation("deblauncher", "gimp"))
         self.assertFalse(notify.called)
 
 
@@ -558,8 +614,7 @@ class MainTest(RunnerTestBase):
             cancel, arm, notify = self.base_patches(stack)
             stack.enter_context(
                 mock.patch.object(
-                    self.module, "_abort_if_operation",
-                    wraps=self.module._abort_if_operation,
+                    self.module, "_operation_lock_held", return_value=True
                 )
             )
             running = stack.enter_context(
@@ -871,14 +926,115 @@ class MainTest(RunnerTestBase):
         self.assertTrue(os.path.exists(other))
         self.assertEqual(self.refs_entries(), ["4242-100.json"])
 
+    def test_cleanup_journal_without_lock_launches_and_arms_timer(self):
+        self.write_state(
+            {
+                "apps": [{"id": "gimp", "package_name": "gimp"}],
+                "pending_operation": {
+                    "type": "uninstall",
+                    "container_name": "deblauncher",
+                    "package_name": "gimp",
+                    "step": "cleanup",
+                },
+            }
+        )
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_operation_lock_held", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(notify.called)
+        self.assertTrue(arm.called)
+        self.assertEqual(self.refs_entries(), [])
+
+    def test_active_operation_refuses_launch_in_same_container(self):
+        self.write_state(
+            {
+                "apps": [{"id": "gimp", "package_name": "gimp"}],
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher",
+                    "package_name": "other",
+                    "step": "updating",
+                },
+            }
+        )
+        fd = self.hold_operation_lock()
+        try:
+            with contextlib.ExitStack() as stack:
+                _cancel, arm, notify = self.base_patches(stack)
+                running = stack.enter_context(
+                    mock.patch.object(self.module, "_container_running")
+                )
+                run = stack.enter_context(
+                    mock.patch.object(self.module.subprocess, "run")
+                )
+                code = self.module.main(["deblauncher-run"])
+            self.assertEqual(code, 1)
+            self.assertTrue(notify.called)
+            self.assertEqual(
+                notify.call_args[0][0],
+                "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard.",
+            )
+            self.assertFalse(arm.called)
+            self.assertFalse(running.called)
+            self.assertFalse(run.called)
+            self.assertEqual(self.refs_entries(), [])
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def test_interrupted_update_of_other_app_allows_launch(self):
+        self.write_state(
+            {
+                "apps": [
+                    {"id": "gimp", "package_name": "gimp"},
+                    {"id": "obsidian", "package_name": "obsidian"},
+                ],
+                "pending_operation": {
+                    "type": "update",
+                    "container_name": "deblauncher",
+                    "package_name": "obsidian",
+                    "step": "updating",
+                },
+            }
+        )
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            run = stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess, "run", return_value=proc(0, "", "")
+                )
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(notify.called)
+        self.assertTrue(run.called)
+        self.assertTrue(arm.called)
+        self.assertEqual(self.refs_entries(), [])
+
     def test_pending_operation_after_close_prevents_timer_rearm(self):
         def run(argv, **kwargs):
             self.write_state(
                 {
+                    "apps": [{"id": "gimp", "package_name": "gimp"}],
                     "pending_operation": {
                         "type": "uninstall",
                         "container_name": "deblauncher",
-                    }
+                        "package_name": "gimp",
+                        "step": "uninstalling",
+                    },
                 }
             )
             return proc(0, "", "")
