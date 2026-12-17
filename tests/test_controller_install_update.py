@@ -776,6 +776,103 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertIsNone(saved["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 
+    def test_install_cancel_cleanup_failure_keeps_journal_and_can_resume(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        self.host.responses["create-container"] = lambda payload: {
+            "name": payload["name"],
+            "created": True,
+        }
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["destroy-container"] = HostBridgeError(
+            "destroy_failed", "Impossible de supprimer le conteneur."
+        )
+        self.assert_controller_error(
+            "cleanup_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts(install_plan=False)
+            ),
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]], [PRIMARY_CONTAINER]
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_INSTALL)
+        self.assertIn(PRIMARY_CONTAINER, pending["created_containers"])
+        self.assertEqual(self.work_entries(), [])
+        self.host.responses["destroy-container"] = lambda payload: {
+            "name": payload["name"],
+            "removed": True,
+            "already_absent": False,
+        }
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_install_rollback_new_container_destroyed_clears_journal(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        self.host.responses["create-container"] = lambda payload: {
+            "name": payload["name"],
+            "created": True,
+        }
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["package-status"] = {
+            "returncode": 0,
+            "installed": False,
+            "status": "install ok unpacked",
+            "version": "2.10.36-2",
+            "architecture": "amd64",
+            "stderr": "",
+        }
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": {
+                "returncode": 1,
+                "installed": False,
+                "status": "",
+                "version": "",
+                "architecture": "",
+                "stderr": "",
+            },
+        }
+        self.host.responses["uninstall-package"] = HostBridgeError(
+            "remove_failed", "Impossible de retirer le paquet après échec."
+        )
+        self.host.responses["destroy-container"] = lambda payload: {
+            "name": payload["name"],
+            "removed": True,
+            "already_absent": False,
+        }
+        self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertFalse(report.resumed_operation)
+
     def test_install_full_plan_and_scripts_do_not_block(self):
         self.startup_with(base_state(containers=[make_container()]))
         configure_install_responses(self.host, has_scripts=True)
