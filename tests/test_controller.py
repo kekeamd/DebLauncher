@@ -1,9 +1,8 @@
 # Fichier réalisé avec une assistance IA.
 """Tests du contrôleur de DebLauncher.
 
-Les corps des méthodes du contrôleur ne sont pas encore écrits. Ces tests
-décrivent le comportement attendu et échouent avec NotImplementedError tant
-que les méthodes ne sont pas implémentées.
+Ces tests décrivent le comportement attendu du contrôleur et s'appuient sur
+le faux hôte de test, sans dépendance à GTK.
 """
 
 import copy
