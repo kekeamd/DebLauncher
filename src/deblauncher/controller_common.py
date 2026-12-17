@@ -492,10 +492,26 @@ class ControllerBase:
                         if item.get("name") != container
                     ]
             else:
-                if not isinstance(status, dict) or status.get("returncode") != 0:
+                if not isinstance(status, dict):
                     return
+                returncode = status.get("returncode")
+                if returncode != 0:
+                    absent = (
+                        returncode == 1
+                        and status.get("installed") is False
+                        and status.get("status") == ""
+                    )
+                    if not absent:
+                        return
                 raw_status = str(status.get("status") or "")
-                present = bool(status.get("installed")) or "half-installed" in raw_status or "unpacked" in raw_status
+                present = (
+                    returncode == 0
+                    and (
+                        bool(status.get("installed"))
+                        or "half-installed" in raw_status
+                        or "unpacked" in raw_status
+                    )
+                )
                 if present:
                     try:
                         repair = self.host.call(
