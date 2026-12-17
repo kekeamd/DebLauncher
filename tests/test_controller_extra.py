@@ -161,7 +161,7 @@ class ControllerExtraTest(ControllerTestBase):
         self.assertFalse(lock.is_locked_by_other())
         self.assertEqual(self.work_entries(), [])
 
-    def test_restart_startup_does_not_repeat_association_actions(self):
+    def test_restart_startup_does_not_repeat_association_or_actions(self):
         state = base_state()
         state["settings"]["deb_association_prompted"] = True
         self.startup_with(state)
