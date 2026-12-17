@@ -28,9 +28,15 @@ subdir('data')
 subdir('src')
 subdir('po')
 
+# Les mises à jour du cache d'icônes et de la base .desktop sont optionnelles :
+# elles ne servent qu'à l'installation sur un système, pas pour tester l'interface.
+update_desktop_database_prog = find_program('update-desktop-database', required: false)
+gtk4_icon_cache_prog = find_program('gtk4-update-icon-cache', required: false)
+gtk_icon_cache_prog = find_program('gtk-update-icon-cache', required: false)
+
 gnome.post_install(
-  update_desktop_database: true,
-  gtk_update_icon_cache: true,
+  update_desktop_database: update_desktop_database_prog.found(),
+  gtk_update_icon_cache: gtk4_icon_cache_prog.found() or gtk_icon_cache_prog.found(),
 )
 
 test(

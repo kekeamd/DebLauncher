@@ -129,7 +129,7 @@ Adapter le chemin et la version de Python au système.
 - `gettext` (`msgfmt`, `xgettext`, `msgmerge`) ;
 - les outils GLib (`glib-compile-resources`) ;
 - GTK4 et Libadwaita installés avec leurs typelibs GObject (l'interface a été validée avec GTK 4.14 et Libadwaita 1.5 ; le runtime Flatpak cible GTK 4.24 et Libadwaita 1.10) ;
-- pour `meson install` : `update-desktop-database` et `gtk4-update-icon-cache`.
+- pour `meson install` (optionnels, ignorés s'ils sont absents) : `update-desktop-database` et `gtk4-update-icon-cache`.
 
 ### Tests
 
