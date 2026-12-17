@@ -3,8 +3,8 @@
 
 Ces tests couvrent les cas des diagrammes : reprise après interruption,
 verrou d'opération, conflits de conteneurs, annulation et retour arrière,
-données et entrées de menu. Ils échouent avec NotImplementedError tant que
-les corps des méthodes du contrôleur ne sont pas écrits.
+données et entrées de menu. Ils s'appuient sur le faux hôte de test, sans
+dépendance à GTK.
 """
 
 import json
