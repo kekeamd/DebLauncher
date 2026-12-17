@@ -2,9 +2,7 @@
 """Tests du cycle de vie du contrôleur : démarrage et reprise.
 
 Ces tests complètent les scénarios des sections I, J et K du cahier des
-charges. Les corps du contrôleur ne sont pas encore écrits : chaque test
-échoue avec NotImplementedError tant que la méthode appelée n'est pas
-implémentée.
+charges, avec le faux hôte de test et sans dépendance à GTK.
 """
 
 import copy
@@ -500,6 +498,24 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertFalse(os.path.exists(stale_path))
         self.assertFalse(os.path.exists(temporary_path))
 
+    def test_startup_host_errors_do_not_mark_healthy_apps(self):
+        app = make_app(desktop_paths=[DESKTOP_PATH])
+        state = base_state(apps=[app], containers=[make_container()])
+        for command in ("scan-desktop-entries", "container-info"):
+            with self.subTest(command=command):
+                self.store.save(state)
+                self.host.calls.clear()
+                self.host.responses.pop("scan-desktop-entries", None)
+                self.host.responses.pop("container-info", None)
+                self.host.responses[command] = HostBridgeError(
+                    "host_error", "Panne de l'hôte."
+                )
+                report = self.controller.startup()
+                saved = self.store.load().state
+                self.assertFalse(report.readonly)
+                self.assertEqual(saved["apps"][0]["status"], STATUS_OK)
+                self.assertEqual(saved["apps"][0]["repair_reason"], "")
+
     def test_startup_resume_install_keeps_journal_when_repair_fails(self):
         state = base_state(containers=[make_container()])
         state["pending_operation"] = pending_operation(
@@ -685,6 +701,77 @@ class StartupLifecycleTest(ControllerLifecycleBase):
             saved["apps"][0]["repair_reason"], REPAIR_UPDATE_INCOMPLETE
         )
 
+    def test_startup_resume_update_updates_version_when_menu_matches(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            version="1.0-1",
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(
+                    path=DESKTOP_PATH,
+                    container=PRIMARY_CONTAINER,
+                    package="gimp",
+                    version="1.1-1",
+                    name="GIMP",
+                    app_id="gimp",
+                )
+            ]
+        }
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(version="1.1-1"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"][0]["version"], "1.1-1")
+        self.assertEqual(saved["apps"][0]["status"], STATUS_OK)
+        self.assertEqual(saved["apps"][0]["repair_reason"], "")
+
+    def test_startup_resume_update_marks_incomplete_when_menu_missing(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            version="1.0-1",
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["scan-desktop-entries"] = {"entries": []}
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(version="1.1-1"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"][0]["version"], "1.1-1")
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_UPDATE_INCOMPLETE
+        )
+
     def test_startup_resume_uninstall_folder_failure_keeps_journal(self):
         app = make_app(
             app_id="gimp", package="gimp", desktop_paths=[DESKTOP_PATH]
@@ -775,6 +862,25 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         }
         self.assertEqual(destroyed, {PRIMARY_CONTAINER, "deblauncher-2"})
 
+    def test_startup_resume_remove_all_refreshes_orphan_report(self):
+        self.list_labeled("deblauncher-3")
+        state = default_state()
+        state["pending_operation"] = pending_operation(
+            OP_REMOVE_ALL,
+            containers_left=["deblauncher-3"],
+            data_paths_to_delete=[],
+        )
+        self.store.save(state)
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(report.orphan_containers, [])
+        self.assertEqual(self.controller.list_orphan_containers(), [])
+        self.assertIn(
+            {"name": "deblauncher-3"},
+            self.host.calls_for("destroy-container"),
+        )
+        self.assertIsNone(self.store.load().state["pending_operation"])
+
     def test_startup_resume_repair_launcher_unreadable_keeps_journal(self):
         app = make_app(
             app_id="gimp",
@@ -831,6 +937,37 @@ class StartupLifecycleTest(ControllerLifecycleBase):
             saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
         )
         self.assertTrue(self.host.calls_for("write-desktop-entry"))
+
+    def test_startup_resume_repair_launcher_rejects_mismatched_markers(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            status=STATUS_NEEDS_REPAIR,
+            reason=REPAIR_LAUNCHER_PATH_CHANGED,
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_REPAIR_LAUNCHER, target_paths=[DESKTOP_PATH]
+        )
+        self.store.save(state)
+        content = ORIGINAL_DESKTOP.replace(
+            "X-DebLauncher-Package=gimp", "X-DebLauncher-Package=autre"
+        ).replace(
+            "X-DebLauncher-Version=2.10.36-2", "X-DebLauncher-Version=9.9-9"
+        )
+        self.host.responses["read-desktop-entry"] = {"content": content}
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
+        )
+        self.assertNotIn("write-desktop-entry", self.host.commands())
 
     def test_startup_malformed_pending_operation_falls_back_to_empty_lost(self):
         raw = default_state()
