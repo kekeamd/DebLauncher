@@ -818,6 +818,149 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(saved["containers"], [])
         self.assertIsNone(saved["pending_operation"])
 
+    def test_install_cancel_cleanup_failure_resumes_when_package_status_returncode_one(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+
+        def simulate(payload):
+            if payload["container"] == PRIMARY_CONTAINER:
+                return {
+                    "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                    "simulate": {
+                        "returncode": 100,
+                        "stdout": "",
+                        "stderr": "E: Unmet dependencies.\n",
+                    },
+                }
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 0,
+                    "stdout": "Inst gimp (2.10.36-2 amd64 [121.5 MB])\n",
+                    "stderr": "",
+                },
+            }
+
+        self.host.responses["create-container"] = lambda payload: {
+            "name": payload["name"],
+            "image": payload["image"],
+            "created": True,
+        }
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["simulate-install"] = simulate
+
+        def destroy_container(payload):
+            if payload["name"] == "deblauncher-2":
+                raise HostBridgeError(
+                    "destroy_failed", "Impossible de supprimer le conteneur."
+                )
+            return {
+                "name": payload["name"],
+                "removed": True,
+                "already_absent": False,
+            }
+
+        self.host.responses["destroy-container"] = destroy_container
+        self.assert_controller_error(
+            "cleanup_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts(install_plan=False)
+            ),
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]], ["deblauncher-2"]
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_INSTALL)
+        self.assertEqual(pending["package_name"], "gimp")
+        self.assertEqual(pending["created_containers"], ["deblauncher-2"])
+        self.host.responses["package-status"] = {
+            "returncode": 1,
+            "installed": False,
+            "status": "",
+            "version": "",
+            "architecture": "",
+            "stderr": "dpkg-query: no packages found matching gimp\n",
+        }
+        self.host.responses["destroy-container"] = lambda payload: {
+            "name": payload["name"],
+            "removed": True,
+            "already_absent": False,
+        }
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("destroy-container"), [{"name": "deblauncher-2"}]
+        )
+        self.assertNotIn("uninstall-package", self.host.commands())
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_install_rollback_absent_package_destroy_failure_resumes_with_returncode_one(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        self.host.responses["create-container"] = lambda payload: {
+            "name": payload["name"],
+            "created": True,
+        }
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["package-status"] = {
+            "returncode": 1,
+            "installed": False,
+            "status": "",
+            "version": "",
+            "architecture": "",
+            "stderr": "dpkg-query: no packages found matching gimp\n",
+        }
+        self.host.responses["destroy-container"] = HostBridgeError(
+            "destroy_failed", "Impossible de supprimer le conteneur."
+        )
+        self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]], [PRIMARY_CONTAINER]
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_INSTALL)
+        self.assertEqual(pending["package_name"], "gimp")
+        self.assertEqual(pending["created_containers"], [PRIMARY_CONTAINER])
+        self.assertNotIn("uninstall-package", self.host.commands())
+        self.host.responses["destroy-container"] = lambda payload: {
+            "name": payload["name"],
+            "removed": True,
+            "already_absent": False,
+        }
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": PRIMARY_CONTAINER}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
     def test_install_rollback_new_container_destroyed_clears_journal(self):
         self.startup_with(base_state(containers=[]))
         configure_install_responses(self.host)
