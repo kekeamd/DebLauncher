@@ -25,7 +25,16 @@ sequenceDiagram
     CORE->>HOST: Vérifie le conteneur principal
     HOST-->>CORE: Présent ou absent
     opt Conteneur principal absent
-        CORE-->>UI: Demande l'accord pour le créer, avec la taille du téléchargement de l'image Debian
+        CORE->>HOST: Vérifie l'espace disque libre du dossier de stockage Podman
+        HOST-->>CORE: Espace libre ou insuffisant
+        opt Échec : espace disque insuffisant
+            CORE-->>UI: Erreur explicite, rien n'est créé
+        end
+        alt Image Debian déjà présente localement
+            CORE-->>UI: Demande l'accord pour le créer, avec la taille de l'image Debian locale
+        else Image Debian absente localement
+            CORE-->>UI: Demande l'accord pour le créer : téléchargement de l'image Debian, taille connue après le téléchargement
+        end
         U->>UI: Accepte ou refuse
         UI->>CORE: Transmet le choix
         opt Échec : l'utilisateur refuse
