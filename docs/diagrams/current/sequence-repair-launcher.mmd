@@ -1,0 +1,59 @@
+%% Fichier réalisé avec une assistance IA.
+%% Régénération du lanceur d'une application dont le chemin a changé.
+%% Convention : un bloc « Échec » met fin à l'opération après le traitement décrit dans activity-rollback.mmd.
+%% Toute modification prend le verrou d'opération et écrit le journal avant de commencer.
+sequenceDiagram
+    actor U as Utilisateur
+    participant UI as Interface
+    participant CORE as Cœur DebLauncher
+    participant HOST as Assistant hôte
+    participant MENU as Menu des applications
+
+    U->>UI: Choisit « Régénérer le lanceur » sur une application à réparer
+    UI->>CORE: Demande la régénération du lanceur
+
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>CORE: Vérifie que l'application est needs_repair avec la raison launcher_path_changed
+    opt Échec : autre raison ou application en bon état
+        CORE-->>UI: Refuse et indique qu'il faut réinstaller avec un .deb
+        CORE->>CORE: Libère le verrou d'opération
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Vérifie qu'aucune instance de l'application ne tourne
+    HOST-->>CORE: Aucune instance ou application en cours d'exécution
+    opt Échec : l'application est en cours d'exécution
+        CORE-->>UI: Demande de la fermer avant de réessayer
+        CORE->>CORE: Libère le verrou d'opération
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>HOST: Vérifie le chemin stable actuel et que les .desktop enregistrés existent, sont lisibles et marqués DebLauncher
+    HOST-->>CORE: Chemin stable valide et contenu des .desktop, ou erreur
+    opt Échec : chemin stable invalide ou lanceur absent ou invalide
+        CORE-->>UI: Erreur explicite, réinstaller l'application avec un .deb
+        CORE->>CORE: Libère le verrou d'opération
+        Note over UI,CORE: Fin, l'application reste needs_repair
+    end
+
+    CORE->>CORE: Écrit le journal d'opération, type repair_launcher, avec target_paths
+    CORE->>HOST: Réécrit chaque .desktop avec TryExec et Exec vers le chemin stable actuel, écriture atomique
+    HOST->>MENU: Remplace les .desktop un par un, sans toucher aux autres clés
+    HOST-->>CORE: Fichiers réécrits ou erreur
+    opt Échec de l'écriture d'un .desktop
+        CORE-->>UI: Erreur explicite, l'application reste needs_repair
+        Note over CORE,UI: Voir activity-rollback.mmd : reprise de la réécriture
+    end
+
+    CORE->>CORE: Passe l'application ok et efface la raison, écriture atomique
+    opt Échec : l'état local ne peut pas être écrit
+        CORE-->>UI: Erreur explicite, le journal d'opération est conservé
+        Note over CORE,UI: Voir activity-rollback.mmd
+    end
+    CORE->>CORE: Efface le journal d'opération et libère le verrou
+    CORE-->>UI: Lanceur régénéré

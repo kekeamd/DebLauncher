@@ -54,8 +54,8 @@ sequenceDiagram
         CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente (previous_version)
         CORE->>HOST: Prépare APT dans le conteneur de l'application
         HOST->>DBX: distrobox enter conteneur -- apt-get update
-        CORE->>HOST: Simule la mise à jour
-        HOST->>DBX: apt-get --simulate install ./nouveau.deb
+        CORE->>HOST: Simule la mise à jour, ou la réinstallation si la version est égale
+        HOST->>DBX: apt-get --simulate install ./nouveau.deb (--reinstall si version égale)
         DBX-->>HOST: Résultat de la simulation
         HOST-->>CORE: Plan de mise à jour ou erreur
         opt Échec : la simulation échoue
@@ -70,8 +70,8 @@ sequenceDiagram
             CORE-->>UI: Mise à jour annulée, rien n'a été modifié
         end
 
-        CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
-        HOST->>DBX: apt-get install ./nouveau.deb
+        CORE->>HOST: Installe, ou réinstalle pour une même version, sans rafraîchir les index APT
+        HOST->>DBX: apt-get install ./nouveau.deb (--reinstall si version égale)
         HOST->>DBX: apt-mark manual paquet
 
         alt Installation réussie
@@ -80,7 +80,15 @@ sequenceDiagram
             DBX-->>HOST: Liste des fichiers du paquet
             CORE->>HOST: Met à jour le lanceur, le .desktop dont X-DebLauncher-Version, et l'icône
             HOST->>MENU: Écrit les nouveaux fichiers avec TryExec et Exec vers active/files, puis retire ceux devenus obsolètes
-            CORE->>CORE: Met à jour la version, les chemins, les indices de noms et le statut ok dans l'état local, écriture atomique
+            opt Échec : le lanceur, le .desktop ou l'icône ne peuvent pas être mis à jour
+                CORE-->>UI: Erreur explicite, le paquet est installé et l'application passe needs_repair
+                Note over CORE,UI: Voir activity-rollback.mmd : raison update_incomplete
+            end
+            CORE->>CORE: Met à jour la version, les chemins, les indices de noms, le statut ok et efface la raison dans l'état local, écriture atomique
+            opt Échec : l'état local ne peut pas être écrit
+                CORE-->>UI: Erreur explicite, le journal d'opération est conservé
+                Note over CORE,UI: Voir activity-rollback.mmd : l'application passe needs_repair, raison update_incomplete
+            end
             CORE->>CORE: Efface le journal d'opération
             CORE-->>UI: Mise à jour terminée
             Note over CORE,UI: Les données de l'application sont conservées.
@@ -92,7 +100,7 @@ sequenceDiagram
             alt Ancienne version intacte
                 CORE-->>UI: Affiche l'erreur et garde l'ancienne version
             else Ancienne version endommagée
-                CORE->>CORE: Marque l'application needs_repair
+                CORE->>CORE: Marque l'application needs_repair, raison update_incomplete
                 CORE-->>UI: Explique le problème et propose de réinstaller avec un .deb de même version ou plus récent
             end
         end

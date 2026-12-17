@@ -1,6 +1,7 @@
 %% Fichier réalisé avec une assistance IA.
-%% Désinstallation. Convention : un bloc « Échec » met fin à l'opération. Une désinstallation ne s'annule pas,
-%% elle se termine (voir activity-rollback.mmd). Toutes les étapes sont donc répétables sans danger.
+%% Désinstallation. Convention : un bloc « Échec » avant toute modification met fin à l'opération sans rien changer.
+%% Après la première modification, une désinstallation ne s'annule pas : elle se termine vers l'avant
+%% (voir activity-rollback.mmd). Toutes les étapes sont alors répétables sans danger.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -28,7 +29,8 @@ sequenceDiagram
     HOST->>DBX: distrobox enter conteneur -- vérification d'APT
     opt Échec : le conteneur ne démarre pas
         CORE-->>UI: Erreur explicite, rien n'a été modifié
-        Note over UI,CORE: Fin, le verrou est libéré
+        CORE->>CORE: Libère le verrou d'opération
+        Note over UI,CORE: Fin
     end
 
     CORE->>HOST: Simule la désinstallation, autoremove compris
@@ -38,7 +40,9 @@ sequenceDiagram
     Note over CORE,HOST: Cette simulation donne le même résultat que remove --purge suivi de autoremove --purge. Elle ne modifie rien.
     opt Échec : la simulation échoue
         CORE-->>UI: Erreur explicite, l'application reste installée
-        Note over UI,CORE: Fin, le verrou est libéré
+        CORE->>CORE: Libère le verrou d'opération
+        CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
+        Note over UI,CORE: Fin
     end
 
     CORE->>CORE: Cherche les dossiers de données possibles
@@ -49,41 +53,51 @@ sequenceDiagram
     U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
-    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec les dossiers cochés
+    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec data_paths_to_delete
     CORE->>HOST: Désinstalle le paquet
     HOST->>DBX: apt-get remove --purge paquet
-    opt Échec de la désinstallation du paquet
-        Note over CORE,DBX: Si le paquet est déjà absent du conteneur, on poursuit. Sinon rien d'autre n'a été modifié.
-        CORE-->>UI: Erreur explicite, l'application reste installée
-    end
-    HOST->>DBX: apt-get autoremove --purge
-    HOST->>DBX: apt-get clean
+    DBX-->>HOST: Paquet retiré, déjà absent ou erreur
+    HOST-->>CORE: Résultat
+    alt Paquet retiré ou déjà absent
+        HOST->>DBX: apt-get autoremove --purge
+        HOST->>DBX: apt-get clean
 
-    opt L'application a une entrée de menu
-        CORE->>HOST: Retire l'intégration au menu
-        HOST->>MENU: Supprime exactement les fichiers listés dans l'enregistrement : .desktop et icône
-    end
-    CORE->>CORE: Retire l'application de l'état local, écriture atomique
-
-    alt Suppression des données demandée
-        CORE->>CORE: Relit les dossiers cochés dans le journal et revérifie chacun juste avant de supprimer
-        Note over CORE,HOST: Le chemin doit être dans un dossier XDG autorisé, jamais le dossier XDG lui-même ni le dossier personnel, et jamais via un lien symbolique.
-        CORE->>HOST: Supprime uniquement les dossiers cochés
-        opt Un dossier n'a pas pu être supprimé
-            CORE-->>UI: Indique lequel est resté, l'application est bien désinstallée
+        opt L'application a une entrée de menu
+            CORE->>HOST: Retire l'intégration au menu
+            HOST->>MENU: Supprime exactement les fichiers listés dans l'enregistrement : .desktop et icône
         end
-        CORE-->>UI: Désinstallation terminée avec suppression des données
-    else Données à conserver
-        CORE-->>UI: Désinstallation terminée, données conservées
-    end
+        CORE->>CORE: Retire l'application de l'état local, écriture atomique
 
-    alt Conteneur de secours devenu vide
-        CORE->>HOST: Vérifie conteneur non principal, aucune application enregistrée, aucune référence
-        CORE->>HOST: Arrête et détruit le conteneur de secours
-        HOST->>DBX: distrobox stop puis distrobox rm
-        CORE->>CORE: Retire l'enregistrement du conteneur, écriture atomique
-    else Conteneur principal ou conteneur encore utilisé
-        CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
-    end
+        alt Suppression des données demandée
+            loop Pour chaque dossier de data_paths_to_delete
+                CORE->>CORE: Revérifie le chemin juste avant de supprimer
+                CORE->>HOST: Supprime ce dossier
+                alt Dossier supprimé
+                    CORE->>CORE: Retire le dossier de data_paths_to_delete
+                else Échec : le dossier ne peut pas être supprimé
+                    CORE->>CORE: Le garde dans data_paths_to_delete et note l'erreur
+                end
+            end
+        else Données à conserver
+            Note over CORE: Aucun dossier de données n'est supprimé.
+        end
 
-    CORE->>CORE: Efface le journal d'opération et libère le verrou
+        alt Conteneur de secours devenu vide
+            CORE->>HOST: Vérifie conteneur non principal, aucune application enregistrée, aucune référence
+            CORE->>HOST: Arrête et détruit le conteneur de secours
+            HOST->>DBX: distrobox stop puis distrobox rm
+            CORE->>CORE: Retire l'enregistrement du conteneur, écriture atomique
+        else Conteneur principal ou conteneur encore utilisé
+            CORE->>HOST: Demande l'armement de la minuterie d'inactivité si aucune référence
+        end
+
+        alt data_paths_to_delete vide
+            CORE->>CORE: Efface le journal d'opération et libère le verrou
+        else Des dossiers de données restent
+            CORE-->>UI: Indique lesquels sont restés, l'application est bien désinstallée
+            CORE->>CORE: Conserve le journal pour réessayer et libère le verrou
+        end
+    else Échec de la désinstallation du paquet
+        CORE-->>UI: Erreur explicite, l'application n'est pas entièrement désinstallée
+        Note over UI,CORE: Voir activity-rollback.mmd : l'opération reste dans le journal et sera reprise
+    end

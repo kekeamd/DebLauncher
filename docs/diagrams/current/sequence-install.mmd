@@ -34,9 +34,14 @@ sequenceDiagram
         CORE->>CORE: Note le conteneur dans created_containers du journal, avant de le créer
         CORE->>HOST: Crée le conteneur principal
         HOST->>DBX: distrobox create, avec l'étiquette Podman DebLauncher
+        DBX-->>HOST: Conteneur créé ou erreur
+        opt Échec : le conteneur ne peut pas être créé
+            CORE-->>UI: Erreur explicite (réseau, image, disque), rien n'est installé
+            Note over CORE,UI: Voir activity-rollback.mmd : nettoyage du conteneur éventuel
+        end
     end
     CORE->>HOST: Démarre le conteneur principal si nécessaire
-    HOST->>DBX: Démarrage puis apt-get update, car une image neuve n'a pas d'index APT
+    HOST->>DBX: Démarre le conteneur
     DBX-->>HOST: Conteneur prêt
     HOST-->>CORE: Conteneur prêt ou erreur
     opt Échec : Distrobox, Podman ou le réseau est indisponible
@@ -102,7 +107,7 @@ sequenceDiagram
 
         CORE->>CORE: Relève les indices de noms de l'application
         Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
-        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, écriture atomique
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, statut ok et raison vide, écriture atomique
         opt Échec : l'état local ne peut pas être écrit
             CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
         end

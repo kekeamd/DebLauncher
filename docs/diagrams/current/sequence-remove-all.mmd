@@ -1,7 +1,8 @@
 %% Fichier réalisé avec une assistance IA.
 %% Suppression de DebLauncher et de tout ce qu'il a créé hors de son dossier Flatpak. À faire avant de désinstaller le Flatpak.
-%% Convention : un bloc « Échec » met fin à l'opération. Comme une désinstallation, elle se termine vers l'avant
-%% (voir activity-rollback.mmd) : chaque étape est répétable sans danger.
+%% Convention : un bloc « Échec » avant toute modification met fin à l'opération sans rien changer.
+%% Après la première modification, la suppression se termine vers l'avant (voir activity-rollback.mmd) :
+%% chaque étape est répétable sans danger.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -35,7 +36,7 @@ sequenceDiagram
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
-    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec les dossiers cochés et la liste des conteneurs à supprimer
+    CORE->>CORE: Écrit le journal d'opération, type remove_all<br/>avec data_paths_to_delete et containers_left
     loop Pour chaque conteneur, suivi ou étiqueté DebLauncher
         CORE->>HOST: Arrête et détruit le conteneur
         HOST->>DBX: distrobox stop puis distrobox rm
@@ -49,16 +50,24 @@ sequenceDiagram
     HOST->>MENU: Supprime exactement les fichiers listés dans l'état local, et les .desktop marqués DebLauncher restés sans enregistrement
 
     opt Suppression des données demandée
-        CORE->>CORE: Relit les dossiers cochés dans le journal et revérifie chacun juste avant de supprimer
-        CORE->>HOST: Supprime uniquement les dossiers cochés
+        loop Pour chaque dossier de data_paths_to_delete
+            CORE->>CORE: Revérifie le chemin juste avant de supprimer
+            CORE->>HOST: Supprime ce dossier
+            alt Dossier supprimé
+                CORE->>CORE: Retire le dossier de data_paths_to_delete
+            else Échec : le dossier ne peut pas être supprimé
+                CORE->>CORE: Le garde dans data_paths_to_delete et note l'erreur
+            end
+        end
     end
 
-    CORE->>CORE: Vide l'état local, écriture atomique
-    alt Tout a été supprimé
-        CORE->>CORE: Efface le journal d'opération
+    alt containers_left vide et data_paths_to_delete vide
+        CORE->>CORE: Vide l'état local et efface le journal d'opération, écriture atomique
         CORE-->>UI: Suppression terminée
         Note over CORE,UI: Il ne reste plus rien hors du dossier du Flatpak. Pour finir, désinstaller le Flatpak avec l'option de suppression de ses données.
-    else Des éléments restent
+    else Des conteneurs ou des dossiers de données restent
+        CORE->>CORE: Met à jour l'état local sans effacer le journal, écriture atomique
+        CORE->>HOST: Demande l'armement de la minuterie pour les conteneurs restants sans référence
         CORE-->>UI: Indique ce qui reste et propose de réessayer, le journal est conservé
     end
     CORE->>CORE: Libère le verrou d'opération

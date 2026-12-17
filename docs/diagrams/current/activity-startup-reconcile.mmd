@@ -32,20 +32,20 @@ flowchart TD
 
     purge --> inspect["Lire l'état réel des conteneurs, étiquettes comprises<br/>sans en démarrer aucun"]
     inspect --> contOk{"Chaque conteneur enregistré existe ?"}
-    contOk -->|Non| markMissing["Marquer needs_repair les applications de ce conteneur<br/>le message explique qu'il faut les réinstaller depuis un .deb"]
+    contOk -->|Non| markMissing["Marquer needs_repair les applications de ce conteneur<br/>raison container_missing<br/>le message explique qu'il faut les réinstaller depuis un .deb"]
     contOk -->|Oui| orphans
     markMissing --> orphans{"Conteneur portant l'étiquette DebLauncher<br/>et absent de l'état local ?"}
     orphans -->|Non| menuOk
-    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, statut needs_repair<br/>Supprimer : après confirmation explicite, jamais automatique"]
-    orphanChoice --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application qui en a un ?"}
-    menuOk -->|Non| markMenu["Marquer l'application needs_repair<br/>réinstaller avec un .deb régénère le lanceur"]
-    menuOk -->|Oui| pathOk{"Chemin enregistré dans les .desktop<br/>identique au chemin stable actuel ?"}
-    pathOk -->|Non| markPath["Marquer l'application needs_repair<br/>proposer de régénérer les .desktop marqués<br/>avec le chemin stable actuel"]
+    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, statut needs_repair, raison recovered<br/>Supprimer : après confirmation explicite, jamais automatique"]
+    orphanChoice --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application encore en bon état qui en a un ?"}
+    menuOk -->|Non| markMenu["Marquer l'application needs_repair, raison menu_missing<br/>réinstaller avec un .deb régénère le lanceur"]
+    menuOk -->|Oui| pathOk{"Pour chaque application encore en bon état,<br/>chemin enregistré dans les .desktop<br/>identique au chemin stable actuel ?"}
+    pathOk -->|Non| markPath["Marquer l'application needs_repair, raison launcher_path_changed<br/>proposer de régénérer les .desktop marqués<br/>avec le chemin stable actuel"]
     pathOk -->|Oui| list
     markMenu --> list
-    markPath --> list["Afficher la liste des applications<br/>avec leur état, ok ou à réparer"]
+    markPath --> list["Afficher la liste des applications<br/>avec leur état et, si à réparer, la raison"]
     list --> assoc{"Association des .deb<br/>déjà proposée ?"}
-    assoc -->|Non| propose["Proposer l'association des fichiers .deb"]
+    assoc -->|Non| propose["Proposer l'association des fichiers .deb<br/>enregistrer le choix dans deb_association_prompted et deb_association_enabled"]
     assoc -->|Oui| ready["Prêt"]
     propose --> ready
 
