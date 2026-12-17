@@ -23,8 +23,9 @@ sequenceDiagram
         Note over RUN,NOTIF: Fin
     else Verrou obtenu
         LOCK->>LOCK: Supprime les références périmées, processus disparu ou PID réutilisé
-        alt Mise à jour, désinstallation ou réparation de lanceur de cette application en cours
-            RUN->>NOTIF: Une opération est en cours sur cette application, réessayez plus tard
+        Note over RUN,LOCK: Opération active : verrou d'opération tenu. Sans verrou, le journal vient d'une opération interrompue : seule l'application concernée est bloquée, jamais à l'étape cleanup.
+        alt Opération active (verrou tenu) sur ce conteneur ou sans conteneur, ou journal interrompu de cette application hors cleanup
+            RUN->>NOTIF: Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard
             RUN->>LOCK: Libère le verrou
             Note over RUN,NOTIF: Fin
         else Lancement possible
@@ -50,9 +51,9 @@ sequenceDiagram
             end
 
             RUN->>LOCK: Demande le verrou, retire sa référence
-            alt D'autres références ou une opération en cours
+            alt D'autres références, ou une opération bloque ce lancement
                 LOCK->>LOCK: Ne rien arrêter
-            else Plus aucune référence ni opération
+            else Plus aucune référence et aucune opération bloquante
                 RUN->>TMR: Arme la minuterie d'inactivité
                 Note over TMR: Un lancement pendant la minuterie l'annule. Durée par défaut : 2 minutes, réglable.
             end

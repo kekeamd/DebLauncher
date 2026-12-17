@@ -68,6 +68,6 @@ Ces règles s'appliquent pendant tout le développement et pendant toute l'exéc
 5. Aucune suppression de données sans accord explicite, dossier par dossier, décochés par défaut. Chaque chemin est revérifié juste avant la suppression.
 6. Jamais de shell, jamais de texte libre dans une commande. L'assistant hôte lance seulement des commandes prévues, avec des arguments validés.
 7. Un conteneur utilisé n'est jamais arrêté ni supprimé automatiquement.
-8. Une application ne se lance pas pendant sa propre mise à jour, sa réparation de lanceur ou sa désinstallation, et inversement.
+8. Pendant une opération active (verrou d'opération tenu), aucune application du conteneur concerné ne se lance, et aucune application ne se lance si l'opération n'a pas de conteneur. Sans verrou, un journal d'opération interrompue n'empêche que le lancement de l'application concernée, sauf à l'étape `cleanup`. Une opération ne démarre pas pendant qu'une application de ce conteneur tourne.
 9. Une erreur est toujours expliquée : ce qui s'est passé, si quelque chose a été modifié, et que faire ensuite.
 10. Toute modification du projet est vérifiée avant et après : contrôle croisé entre README, roadmap, diagrammes `current/`, `preview.md`, modèle de données et règles, pour éviter toute nouvelle incohérence.
