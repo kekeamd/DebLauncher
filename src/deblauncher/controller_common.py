@@ -468,36 +468,52 @@ class ControllerBase:
         package = pending.get("package_name", "")
         paths = list(pending.get("created_paths") or [])
         containers = list(pending.get("created_containers") or [])
-        if not is_valid_container_name(container) or not package:
+        if not is_valid_container_name(container) and not containers:
             return
-        try:
-            status = self.host.call(
-                "package-status", {"container": container, "package": package}
-            )
-        except HostBridgeError:
-            return
-        if not isinstance(status, dict) or status.get("returncode") != 0:
-            return
-        raw_status = str(status.get("status") or "")
-        present = bool(status.get("installed")) or "half-installed" in raw_status or "unpacked" in raw_status
-        if present:
-            try:
-                repair = self.host.call(
-                    "repair-dpkg", {"container": container, "package": package}
-                )
-            except HostBridgeError:
-                return
-            repaired = repair.get("status") if isinstance(repair, dict) else None
-            if not isinstance(repaired, dict) or repaired.get("returncode") != 0:
+        if package:
+            if not is_valid_container_name(container):
                 return
             try:
-                response = self.host.call(
-                    "uninstall-package", {"container": container, "package": package}
+                status = self.host.call(
+                    "package-status", {"container": container, "package": package}
                 )
-            except HostBridgeError:
-                return
-            if not isinstance(response, dict) or not _result_ok(response.get("remove")):
-                return
+            except HostBridgeError as error:
+                if error.code != "container_missing":
+                    return
+                if container in containers:
+                    containers.remove(container)
+                    pending["created_containers"] = containers
+                    self.state["containers"] = [
+                        item for item in self.state.get("containers", [])
+                        if item.get("name") != container
+                    ]
+                    self._orphans = [
+                        item for item in self._orphans
+                        if item.get("name") != container
+                    ]
+            else:
+                if not isinstance(status, dict) or status.get("returncode") != 0:
+                    return
+                raw_status = str(status.get("status") or "")
+                present = bool(status.get("installed")) or "half-installed" in raw_status or "unpacked" in raw_status
+                if present:
+                    try:
+                        repair = self.host.call(
+                            "repair-dpkg", {"container": container, "package": package}
+                        )
+                    except HostBridgeError:
+                        return
+                    repaired = repair.get("status") if isinstance(repair, dict) else None
+                    if not isinstance(repaired, dict) or repaired.get("returncode") != 0:
+                        return
+                    try:
+                        response = self.host.call(
+                            "uninstall-package", {"container": container, "package": package}
+                        )
+                    except HostBridgeError:
+                        return
+                    if not isinstance(response, dict) or not _result_ok(response.get("remove")):
+                        return
         for index, path in enumerate(paths):
             try:
                 self.host.call("remove-managed-file", {"path": path})
@@ -508,14 +524,23 @@ class ControllerBase:
                 return
         for index, name in enumerate(containers):
             try:
-                self.host.call("destroy-container", {"name": name})
+                result = self.host.call("destroy-container", {"name": name})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
             except HostBridgeError:
+                success = False
+            if not success:
                 pending["created_paths"] = []
                 pending["created_containers"] = containers[index:]
                 self._save()
                 return
             self.state["containers"] = [
                 item for item in self.state.get("containers", [])
+                if item.get("name") != name
+            ]
+            self._orphans = [
+                item for item in self._orphans
                 if item.get("name") != name
             ]
         self.state["pending_operation"] = None
@@ -593,10 +618,7 @@ class ControllerBase:
                         else:
                             app["status"] = STATUS_NEEDS_REPAIR
                             app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
-                elif not (
-                    app.get("status") == STATUS_NEEDS_REPAIR
-                    and app.get("repair_reason") == REPAIR_UPDATE_INCOMPLETE
-                ):
+                elif app.get("status") != STATUS_NEEDS_REPAIR:
                     app["status"] = STATUS_OK
                     app["repair_reason"] = ""
             else:
@@ -633,12 +655,17 @@ class ControllerBase:
             ):
                 app = item
                 break
+        managed_files = list(pending.get("managed_files") or [])
         if app is not None:
             for path in list(app.get("desktop_entry_paths") or []) + list(app.get("icon_paths") or []):
-                try:
-                    self.host.call("remove-managed-file", {"path": path})
-                except HostBridgeError:
-                    pass
+                if path not in managed_files:
+                    managed_files.append(path)
+        left_files = []
+        for path in managed_files:
+            try:
+                self.host.call("remove-managed-file", {"path": path})
+            except HostBridgeError:
+                left_files.append(path)
         data_paths = list(pending.get("data_paths_to_delete") or [])
         remaining = []
         for path in data_paths:
@@ -673,7 +700,8 @@ class ControllerBase:
                 ]
             else:
                 left_containers.append(name)
-        if remaining or left_containers:
+        if left_files or remaining or left_containers:
+            pending["managed_files"] = left_files
             pending["data_paths_to_delete"] = remaining
             if left_containers:
                 pending["containers_left"] = left_containers
@@ -690,8 +718,13 @@ class ControllerBase:
         left_containers = []
         for name in containers:
             try:
-                self.host.call("destroy-container", {"name": name})
+                result = self.host.call("destroy-container", {"name": name})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
             except HostBridgeError:
+                success = False
+            if not success:
                 left_containers.append(name)
                 continue
             self.state["containers"] = [
