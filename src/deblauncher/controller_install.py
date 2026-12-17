@@ -44,22 +44,31 @@ class InstallMixin:
             self._host("start-container", {"name": name})
         return info
 
-    def _discard_new_container(self, name):
-        try:
-            self.host.call("destroy-container", {"name": name})
-        except Exception:
-            pass
-        self.state["containers"] = [
-            item for item in self.state.get("containers", [])
-            if item.get("name") != name
-        ]
+    def _discard_new_container(self, names):
+        if isinstance(names, str):
+            names = [names]
+        names = list(names)
+        for name in names:
+            try:
+                self.host.call("destroy-container", {"name": name})
+            except Exception:
+                pass
+            self.state["containers"] = [
+                item for item in self.state.get("containers", [])
+                if item.get("name") != name
+            ]
+            self._orphans = [
+                item for item in self._orphans
+                if item.get("name") != name
+            ]
         pending = self.state.get("pending_operation")
-        if (
-            isinstance(pending, dict)
-            and pending.get("type") == OP_INSTALL
-            and name in (pending.get("created_containers") or [])
-        ):
-            self.state["pending_operation"] = None
+        if isinstance(pending, dict) and pending.get("type") == OP_INSTALL:
+            remaining = [
+                name for name in (pending.get("created_containers") or [])
+                if name not in names
+            ]
+            if not remaining:
+                self.state["pending_operation"] = None
         self._save()
 
     def _create_new_container(self, name, package="", prior_created=None):
@@ -161,7 +170,7 @@ class InstallMixin:
             "hints": list(result.get("hints") or [package]),
         }
 
-    def _rollback_install(self, container, package, new_container, code, message):
+    def _rollback_install(self, container, package, new_containers, code, message):
         cleanup_ok = True
         status = None
         try:
@@ -192,7 +201,9 @@ class InstallMixin:
                     cleanup_ok = False
             except HostBridgeError:
                 cleanup_ok = False
-        if new_container:
+        if isinstance(new_containers, str):
+            new_containers = [new_containers]
+        for new_container in list(new_containers or []):
             try:
                 self.host.call("destroy-container", {"name": new_container})
             except HostBridgeError:
@@ -200,6 +211,10 @@ class InstallMixin:
             else:
                 self.state["containers"] = [
                     item for item in self.state.get("containers", [])
+                    if item.get("name") != new_container
+                ]
+                self._orphans = [
+                    item for item in self._orphans
                     if item.get("name") != new_container
                 ]
         if cleanup_ok:
@@ -269,7 +284,7 @@ class InstallMixin:
         with self._operation():
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
-            created_container = None
+            created_containers = []
             try:
                 containers = sorted(
                     self.state.get("containers", []),
@@ -295,7 +310,11 @@ class InstallMixin:
                     target = PRIMARY_CONTAINER
                     if not prompts.confirm_create_container(target, DEBIAN_IMAGE):
                         return {"status": "cancelled"}
-                    created_container = self._create_new_container(target, package="")
+                    created_containers.append(
+                        self._create_new_container(
+                            target, package="", prior_created=created_containers
+                        )
+                    )
                 metadata = self._host(
                     "read-deb-metadata", {"container": target, "path": temporary}
                 )
@@ -316,12 +335,14 @@ class InstallMixin:
                         break
                 if existing is not None:
                     return self._perform_update(existing["id"], temporary, prompts)
-                if created_container:
-                    candidates = [created_container]
+                if created_containers:
+                    candidates = [created_containers[-1]]
                 else:
                     candidates = [item.get("name") for item in containers]
                 selected = None
                 apt_plan = None
+                checked_any = False
+                compatible_any = False
                 for index, candidate in enumerate(candidates):
                     if index > 0:
                         current = self._host("container-info", {"name": candidate})
@@ -333,30 +354,35 @@ class InstallMixin:
                             self._host("start-container", {"name": candidate})
                     arch_result = self._host("container-architecture", {"name": candidate})
                     container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
+                    checked_any = True
                     try:
                         compatible = architecture_compatible(architecture, container_arch)
                     except VersionError as error:
                         raise ControllerError("architecture_mismatch", "Architecture du conteneur invalide.", str(error)) from error
                     if not compatible:
-                        raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas au conteneur.")
+                        continue
+                    compatible_any = True
                     plan = self._simulate_install(candidate, temporary, reinstall=False)
                     if plan is None:
                         continue
                     selected = candidate
                     apt_plan = plan
                     break
+                if selected is None and checked_any and not compatible_any:
+                    raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond à aucun conteneur.")
                 if selected is None:
                     free_name = self._find_free_container_name()
                     if not prompts.confirm_create_container(free_name, DEBIAN_IMAGE):
-                        if created_container:
-                            self._discard_new_container(created_container)
-                            created_container = None
+                        if created_containers:
+                            self._discard_new_container(created_containers)
+                            created_containers = []
                         return {"status": "cancelled"}
-                    prior = [created_container] if created_container else []
                     new_name = self._create_new_container(
-                        free_name, package=package, prior_created=prior
+                        free_name,
+                        package=package,
+                        prior_created=list(created_containers),
                     )
-                    created_container = new_name
+                    created_containers.append(new_name)
                     arch_result = self._host("container-architecture", {"name": new_name})
                     container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
                     try:
@@ -381,15 +407,15 @@ class InstallMixin:
                     has_menu_entry=has_menu_entry,
                 )
                 if not prompts.confirm_install_plan(install_plan):
-                    if created_container:
-                        self._discard_new_container(created_container)
-                        created_container = None
+                    if created_containers:
+                        self._discard_new_container(created_containers)
+                        created_containers = []
                     return {"status": "cancelled"}
                 if not has_menu_entry:
                     if not prompts.confirm_no_menu_entry(package, version):
-                        if created_container:
-                            self._discard_new_container(created_container)
-                            created_container = None
+                        if created_containers:
+                            self._discard_new_container(created_containers)
+                            created_containers = []
                         return {"status": "cancelled"}
                 self._journal(
                     OP_INSTALL,
@@ -397,7 +423,7 @@ class InstallMixin:
                     package_name=package,
                     step="installing",
                     created_paths=[],
-                    created_containers=[created_container] if created_container else [],
+                    created_containers=list(created_containers),
                 )
                 response = self._host(
                     "install-deb",
@@ -414,12 +440,12 @@ class InstallMixin:
                     and _result_ok(response.get("mark_manual"))
                 )
                 if not installed_ok:
-                    new_name = created_container
-                    created_container = None
+                    new_names = list(created_containers)
+                    created_containers = []
                     self._rollback_install(
                         selected,
                         package,
-                        new_name,
+                        new_names,
                         "install_failed",
                         "L'installation du paquet a échoué.",
                     )
@@ -428,12 +454,12 @@ class InstallMixin:
                         selected, package, version, package
                     )
                 except ControllerError as error:
-                    new_name = created_container
-                    created_container = None
+                    new_names = list(created_containers)
+                    created_containers = []
                     self._rollback_install(
                         selected,
                         package,
-                        new_name,
+                        new_names,
                         "menu_failed",
                         str(error),
                     )
@@ -458,16 +484,16 @@ class InstallMixin:
                 self.state["apps"].append(app)
                 self.state["pending_operation"] = None
                 self._save()
-                created_container = None
+                created_containers = []
                 try:
                     self.host.call("apt-clean", {"container": selected})
                 except Exception:
                     pass
                 return {"status": "installed", "app": app}
             except BaseException:
-                if created_container is not None:
-                    self._discard_new_container(created_container)
-                    created_container = None
+                if created_containers:
+                    self._discard_new_container(created_containers)
+                    created_containers = []
                 raise
             finally:
                 self._cleanup_work(temporary)
