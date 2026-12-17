@@ -216,6 +216,33 @@ class AppsMixin:
         if isinstance(result, dict) and result.get("running"):
             raise ControllerError("app_running", "Fermez l'application avant cette opération.")
 
+    def _wait_containers_not_running(self, containers):
+        """Refuse l'opération si une référence active utilise un conteneur."""
+        for container in containers:
+            result = self._host("check-app-running", {"container": container})
+            if not isinstance(result, dict):
+                continue
+            references = result.get("references")
+            if not isinstance(references, list):
+                references = []
+            if not references and not result.get("running"):
+                continue
+            labels = []
+            for reference in references:
+                if not isinstance(reference, dict):
+                    continue
+                app_id = reference.get("app_id") or reference.get("container")
+                if isinstance(app_id, str) and app_id and app_id not in labels:
+                    labels.append(app_id)
+            if not labels:
+                labels.append(container)
+            detail = ", ".join(labels)
+            raise ControllerError(
+                "app_running",
+                "Fermez ces applications avant de réessayer : %s." % detail,
+                detail,
+            )
+
     def prepare_uninstall(self, app_id):
         """Simule la désinstallation et cherche les dossiers de données.
 
@@ -444,8 +471,6 @@ class AppsMixin:
         Renvoie un `RemoveAllPlan`.
         """
         with self._operation(resume_pending=False):
-            for app in self.state.get("apps", []):
-                self._app_wait_not_running(app)
             result = self._host("list-labeled-containers", {})
             labeled = result.get("containers", []) if isinstance(result, dict) else []
             if not isinstance(labeled, list):
@@ -462,6 +487,11 @@ class AppsMixin:
                     continue
                 seen.add(name)
                 untracked.append(entry)
+            target_names = _dedupe(
+                [item.get("name") for item in tracked]
+                + [entry.get("name") for entry in untracked]
+            )
+            self._wait_containers_not_running(target_names)
             hints = []
             for app in self.state.get("apps", []):
                 hints.extend(app.get("data_name_hints") or [])
@@ -536,6 +566,7 @@ class AppsMixin:
                 seen_targets.add(name)
                 orphan_names.add(name)
                 targets.append(name)
+            self._wait_containers_not_running(targets)
             for name in targets:
                 tracker.add(name)
             managed_files = []

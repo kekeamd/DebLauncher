@@ -80,7 +80,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
     def test_prepare_remove_all_refuses_secondary_running_app(self):
         self.startup_with(self.apps_and_containers())
         self.host.responses["check-app-running"] = lambda payload: {
-            "running": payload.get("app_id") == "obsidian",
+            "running": payload.get("container") == "deblauncher-2",
             "references": (
                 [
                     {
@@ -89,13 +89,14 @@ class RemoveAllSectionPTest(ControllerTestBase):
                         "app_id": "obsidian",
                     }
                 ]
-                if payload.get("app_id") == "obsidian"
+                if payload.get("container") == "deblauncher-2"
                 else []
             ),
         }
         with self.assertRaises(ControllerError) as context:
             self.controller.prepare_remove_all()
         self.assertEqual(context.exception.code, "app_running")
+        self.assertIn("obsidian", str(context.exception))
         self.assertNotIn("destroy-container", self.host.commands())
         self.assertEqual(len(self.store.load().state["apps"]), 2)
 
@@ -104,14 +105,14 @@ class RemoveAllSectionPTest(ControllerTestBase):
         checked = []
 
         def check_running(payload):
-            checked.append(payload.get("app_id"))
+            checked.append(payload.get("container"))
             return {
                 "running": True,
                 "references": [
                     {
                         "pid": 42,
-                        "container": PRIMARY_CONTAINER,
-                        "app_id": payload.get("app_id"),
+                        "container": payload.get("container"),
+                        "app_id": "gimp",
                     }
                 ],
             }
@@ -120,7 +121,74 @@ class RemoveAllSectionPTest(ControllerTestBase):
         with self.assertRaises(ControllerError) as context:
             self.controller.prepare_remove_all()
         self.assertEqual(context.exception.code, "app_running")
-        self.assertEqual(checked, ["gimp"])
+        self.assertEqual(checked, [PRIMARY_CONTAINER])
+        self.assertIn("gimp", context.exception.detail)
+
+    def test_prepare_remove_all_refuses_running_app_in_untracked_container(self):
+        state = self.apps_and_containers()
+        self.startup_with(state)
+        self.host.responses["list-labeled-containers"] = {
+            "containers": [self.orphan_container()]
+        }
+
+        def check_running(payload):
+            if payload.get("container") == "deblauncher-3":
+                return {
+                    "running": True,
+                    "references": [
+                        {
+                            "pid": 77,
+                            "container": "deblauncher-3",
+                            "app_id": "oldapp",
+                        }
+                    ],
+                }
+            return {"running": False, "references": []}
+
+        self.host.responses["check-app-running"] = check_running
+        with self.assertRaises(ControllerError) as context:
+            self.controller.prepare_remove_all()
+        self.assertEqual(context.exception.code, "app_running")
+        self.assertIn("oldapp", str(context.exception))
+        self.assertIn("oldapp", context.exception.detail)
+        self.assertNotIn("destroy-container", self.host.commands())
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], state["apps"])
+        self.assertEqual(saved["containers"], state["containers"])
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_remove_all_refuses_when_app_starts_after_preparation(self):
+        state = self.apps_and_containers()
+        self.startup_with(state)
+        self.host.responses["find-data-folders"] = {"folders": []}
+        self.controller.prepare_remove_all()
+        self.host.responses["check-app-running"] = lambda payload: {
+            "running": payload.get("container") == PRIMARY_CONTAINER,
+            "references": (
+                [
+                    {
+                        "pid": 88,
+                        "container": PRIMARY_CONTAINER,
+                        "app_id": "gimp",
+                    }
+                ]
+                if payload.get("container") == PRIMARY_CONTAINER
+                else []
+            ),
+        }
+        self.host.calls.clear()
+        with self.assertRaises(ControllerError) as context:
+            self.controller.remove_all([], confirmed=True)
+        self.assertEqual(context.exception.code, "app_running")
+        self.assertIn("gimp", str(context.exception))
+        self.assertIn("gimp", context.exception.detail)
+        self.assertNotIn("destroy-container", self.host.commands())
+        self.assertNotIn("remove-managed-file", self.host.commands())
+        self.assertNotIn("delete-data-path", self.host.commands())
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], state["apps"])
+        self.assertEqual(saved["containers"], state["containers"])
+        self.assertIsNone(saved["pending_operation"])
 
     def test_prepare_remove_all_includes_labeled_orphans(self):
         self.startup_with(self.apps_and_containers())

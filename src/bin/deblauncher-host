@@ -459,6 +459,20 @@ def op_destroy_container(payload):
             "container_not_owned",
             "Le conteneur %s ne porte pas l'étiquette DebLauncher." % name,
         )
+    references = _active_references(container=name)
+    if references:
+        labels = []
+        for reference in references:
+            if not isinstance(reference, dict):
+                continue
+            app_id = reference.get("app_id") or reference.get("container")
+            if isinstance(app_id, str) and app_id and app_id not in labels:
+                labels.append(app_id)
+        raise HostError(
+            "container_busy",
+            "Le conteneur %s est encore utilisé." % name,
+            ", ".join(labels),
+        )
     if info["running"]:
         _run(["distrobox", "stop", "--yes", name], timeout=120)
     completed = _run(["distrobox", "rm", "--force", "--yes", name], timeout=180)

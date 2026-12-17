@@ -465,6 +465,29 @@ class ContainerCommandsTest(HostTestCase):
              mock.patch.object(self.module, "_run", return_value=proc(0, "", "")):
             self.assert_host_error("destroy_failed", self.module.op_destroy_container, {"name": "deblauncher"})
 
+    def test_destroy_container_refuses_active_reference(self):
+        running = {
+            "exists": True,
+            "running": True,
+            "has_label": True,
+            "created": "",
+            "size": None,
+        }
+        active = [{"pid": 42, "container": "deblauncher", "app_id": "gimp"}]
+        with mock.patch.object(
+            self.module, "_container_info", return_value=running
+        ), mock.patch.object(
+            self.module, "_active_references", return_value=active
+        ) as refs, mock.patch.object(self.module, "_run") as run:
+            error = self.assert_host_error(
+                "container_busy",
+                self.module.op_destroy_container,
+                {"name": "deblauncher"},
+            )
+        refs.assert_called_once_with(container="deblauncher")
+        run.assert_not_called()
+        self.assertIn("deblauncher", error.message)
+
     def test_container_architecture_cases(self):
         with mock.patch.object(self.module, "_require_owned"), \
              mock.patch.object(self.module, "_enter", return_value=proc(0, "amd64\n", "")):

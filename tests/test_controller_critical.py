@@ -967,10 +967,10 @@ class RemoveAllCriticalTest(ControllerTestBase):
     def test_prepare_remove_all_refuses_running_app(self):
         self.startup_with(self.apps_and_containers())
         self.host.responses["check-app-running"] = lambda payload: {
-            "running": payload.get("app_id") == "gimp",
+            "running": payload.get("container") == PRIMARY_CONTAINER,
             "references": (
                 [{"pid": 42, "container": PRIMARY_CONTAINER, "app_id": "gimp"}]
-                if payload.get("app_id") == "gimp"
+                if payload.get("container") == PRIMARY_CONTAINER
                 else []
             ),
         }
