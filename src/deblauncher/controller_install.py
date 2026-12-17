@@ -48,11 +48,18 @@ class InstallMixin:
         if isinstance(names, str):
             names = [names]
         names = list(names)
+        failed = []
         for name in names:
             try:
-                self.host.call("destroy-container", {"name": name})
-            except Exception:
-                pass
+                result = self.host.call("destroy-container", {"name": name})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
+            except HostBridgeError:
+                success = False
+            if not success:
+                failed.append(name)
+                continue
             self.state["containers"] = [
                 item for item in self.state.get("containers", [])
                 if item.get("name") != name
@@ -65,11 +72,22 @@ class InstallMixin:
         if isinstance(pending, dict) and pending.get("type") == OP_INSTALL:
             remaining = [
                 name for name in (pending.get("created_containers") or [])
-                if name not in names
+                if name not in names or name in failed
             ]
-            if not remaining:
+            for name in failed:
+                if name not in remaining:
+                    remaining.append(name)
+            if remaining:
+                pending["created_containers"] = remaining
+                if (
+                    pending.get("container_name") in names
+                    and pending.get("container_name") not in failed
+                ):
+                    pending["container_name"] = remaining[0]
+            else:
                 self.state["pending_operation"] = None
         self._save()
+        return failed
 
     def _create_new_container(self, name, package="", prior_created=None):
         created_containers = list(prior_created or []) + [name]
@@ -203,12 +221,17 @@ class InstallMixin:
                 cleanup_ok = False
         if isinstance(new_containers, str):
             new_containers = [new_containers]
-        for new_container in list(new_containers or []):
+        new_list = list(new_containers or [])
+        remaining_new = []
+        for new_container in new_list:
             try:
-                self.host.call("destroy-container", {"name": new_container})
+                result = self.host.call("destroy-container", {"name": new_container})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
             except HostBridgeError:
-                cleanup_ok = False
-            else:
+                success = False
+            if success:
                 self.state["containers"] = [
                     item for item in self.state.get("containers", [])
                     if item.get("name") != new_container
@@ -217,6 +240,16 @@ class InstallMixin:
                     item for item in self._orphans
                     if item.get("name") != new_container
                 ]
+            else:
+                cleanup_ok = False
+                remaining_new.append(new_container)
+        pending = self.state.get("pending_operation")
+        if new_list:
+            if remaining_new:
+                if isinstance(pending, dict):
+                    pending["created_containers"] = remaining_new
+            else:
+                cleanup_ok = True
         if cleanup_ok:
             self.state["pending_operation"] = None
         self._save()
@@ -374,8 +407,13 @@ class InstallMixin:
                     free_name = self._find_free_container_name()
                     if not prompts.confirm_create_container(free_name, DEBIAN_IMAGE):
                         if created_containers:
-                            self._discard_new_container(created_containers)
+                            failed = self._discard_new_container(created_containers)
                             created_containers = []
+                            if failed:
+                                raise ControllerError(
+                                    "cleanup_failed",
+                                    "Le conteneur temporaire n'a pas été supprimé.",
+                                )
                         return {"status": "cancelled"}
                     new_name = self._create_new_container(
                         free_name,
@@ -408,14 +446,24 @@ class InstallMixin:
                 )
                 if not prompts.confirm_install_plan(install_plan):
                     if created_containers:
-                        self._discard_new_container(created_containers)
+                        failed = self._discard_new_container(created_containers)
                         created_containers = []
+                        if failed:
+                            raise ControllerError(
+                                "cleanup_failed",
+                                "Le conteneur temporaire n'a pas été supprimé.",
+                            )
                     return {"status": "cancelled"}
                 if not has_menu_entry:
                     if not prompts.confirm_no_menu_entry(package, version):
                         if created_containers:
-                            self._discard_new_container(created_containers)
+                            failed = self._discard_new_container(created_containers)
                             created_containers = []
+                            if failed:
+                                raise ControllerError(
+                                    "cleanup_failed",
+                                    "Le conteneur temporaire n'a pas été supprimé.",
+                                )
                         return {"status": "cancelled"}
                 self._journal(
                     OP_INSTALL,
@@ -492,7 +540,10 @@ class InstallMixin:
                 return {"status": "installed", "app": app}
             except BaseException:
                 if created_containers:
-                    self._discard_new_container(created_containers)
+                    try:
+                        self._discard_new_container(created_containers)
+                    except Exception:
+                        pass
                     created_containers = []
                 raise
             finally:
