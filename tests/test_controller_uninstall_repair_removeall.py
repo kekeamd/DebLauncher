@@ -274,14 +274,6 @@ class UninstallSectionNTest(ControllerTestBase):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
-        self.host.responses["package-status"] = {
-            "returncode": 1,
-            "installed": False,
-            "status": "",
-            "version": "",
-            "architecture": "",
-            "stderr": "dpkg-query: no packages found matching gimp\n",
-        }
         self.host.responses["uninstall-package"] = {
             "remove": {
                 "returncode": 0,
@@ -295,6 +287,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual(result["status"], "uninstalled")
         self.assertEqual(self.store.load().state["apps"], [])
         self.assertIsNone(self.store.load().state["pending_operation"])
+        self.assertNotIn("package-status", self.host.commands())
         self.assertEqual(
             self.host.calls_for("uninstall-package"),
             [{"container": PRIMARY_CONTAINER, "package": "gimp"}],
@@ -390,7 +383,7 @@ class UninstallSectionNTest(ControllerTestBase):
 
         self.host.responses["remove-managed-file"] = remove_file
         result = self.controller.uninstall_app("gimp", [])
-        self.assertEqual(result["status"], "uninstalled")
+        self.assertEqual(result["status"], "partial")
         self.assertEqual(len(result["errors"]), 1)
         attempted = {
             payload["path"]
@@ -400,7 +393,59 @@ class UninstallSectionNTest(ControllerTestBase):
             attempted,
             {DESKTOP_PATH, SECOND_DESKTOP_PATH, ICON_PATH, SECOND_ICON_PATH},
         )
-        self.assertEqual(self.store.load().state["apps"], [])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_UNINSTALL)
+        self.assertEqual(pending["managed_files"], [DESKTOP_PATH])
+        self.host.responses.pop("remove-managed-file")
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertIn(
+            {"path": DESKTOP_PATH},
+            self.host.calls_for("remove-managed-file"),
+        )
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"], [])
+
+    def test_startup_resume_uninstall_retries_failed_managed_files(self):
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UNINSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            data_paths_to_delete=[],
+            managed_files=[DESKTOP_PATH, ICON_PATH],
+        )
+        self.store.save(state)
+        successful_uninstall_responses(self.host)
+
+        def remove_file(payload):
+            if payload["path"] == ICON_PATH:
+                raise HostBridgeError("invalid_path", "Suppression impossible.")
+            return {"removed": True, "already_absent": False}
+
+        self.host.responses["remove-managed-file"] = remove_file
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_UNINSTALL)
+        self.assertEqual(pending["managed_files"], [ICON_PATH])
+        self.host.responses.pop("remove-managed-file")
+        self.host.calls.clear()
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertIn(
+            {"path": ICON_PATH},
+            self.host.calls_for("remove-managed-file"),
+        )
+        self.assertIsNone(self.store.load().state["pending_operation"])
 
     def test_uninstall_app_deletes_multiple_data_paths(self):
         self.startup_with(
