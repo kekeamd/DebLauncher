@@ -421,8 +421,11 @@ class LockAndNotifyTest(RunnerTestBase):
     def test_notify_uses_notify_send_when_present(self):
         with mock.patch.object(
             self.module.shutil, "which", return_value="/usr/bin/notify-send"
-        ), mock.patch.object(self.module.subprocess, "run") as run:
+        ), mock.patch.object(self.module.subprocess, "run") as run, \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            run.return_value = proc(0, "", "")
             self.module._notify("message de test")
+        self.assertEqual(err.getvalue(), "")
         run.assert_called_once_with(
             [
                 "/usr/bin/notify-send",
@@ -455,6 +458,16 @@ class LockAndNotifyTest(RunnerTestBase):
                 ), contextlib.redirect_stderr(io.StringIO()) as err:
                     self.module._notify("message échec")
                 self.assertIn("message échec", err.getvalue())
+
+    def test_notify_falls_back_to_stderr_when_notify_send_returns_nonzero(self):
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/notify-send"
+        ), mock.patch.object(
+            self.module.subprocess, "run", return_value=proc(1, "", "échec")
+        ) as run, contextlib.redirect_stderr(io.StringIO()) as err:
+            self.module._notify("message code retour")
+        self.assertTrue(run.called)
+        self.assertIn("message code retour", err.getvalue())
 
 
 class MainTest(RunnerTestBase):
@@ -560,30 +573,39 @@ class MainTest(RunnerTestBase):
         self.assertEqual(self.refs_entries(), [])
 
     def test_add_ref_failure_returns_1_without_timer_or_launch(self):
-        with contextlib.ExitStack() as stack:
-            cancel, arm, notify = self.base_patches(stack)
-            stack.enter_context(
-                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
-            )
-            stack.enter_context(
-                mock.patch.object(self.module, "_add_ref", return_value=None)
-            )
-            running = stack.enter_context(
-                mock.patch.object(self.module, "_container_running")
-            )
-            run = stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run")
-            )
-            code = self.module.main(["deblauncher-run"])
-        self.assertEqual(code, 1)
-        notify.assert_called_once_with(
-            "Impossible d'enregistrer le lancement de l'application."
-        )
-        self.assertFalse(cancel.called)
-        self.assertFalse(arm.called)
-        self.assertFalse(running.called)
-        self.assertFalse(run.called)
-        self.assertEqual(self.refs_entries(), [])
+        for error in (None, PermissionError("refus"), OSError("disque plein")):
+            with self.subTest(error=type(error).__name__ if error else "None"):
+                with contextlib.ExitStack() as stack:
+                    cancel, arm, notify = self.base_patches(stack)
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module, "_abort_if_operation", return_value=False
+                        )
+                    )
+                    if error is None:
+                        stack.enter_context(
+                            mock.patch.object(self.module, "_add_ref", return_value=None)
+                        )
+                    else:
+                        stack.enter_context(
+                            mock.patch.object(self.module, "_add_ref", side_effect=error)
+                        )
+                    running = stack.enter_context(
+                        mock.patch.object(self.module, "_container_running")
+                    )
+                    run = stack.enter_context(
+                        mock.patch.object(self.module.subprocess, "run")
+                    )
+                    code = self.module.main(["deblauncher-run"])
+                self.assertEqual(code, 1)
+                notify.assert_called_once_with(
+                    "Impossible d'enregistrer le lancement de l'application."
+                )
+                self.assertFalse(cancel.called)
+                self.assertFalse(arm.called)
+                self.assertFalse(running.called)
+                self.assertFalse(run.called)
+                self.assertEqual(self.refs_entries(), [])
 
     def test_cancel_timer_precedes_launch_and_return_code_is_propagated(self):
         events = []
@@ -735,6 +757,40 @@ class MainTest(RunnerTestBase):
                 self.assertTrue(arm.called)
                 self.assertEqual(self.refs_entries(), [])
 
+    def test_short_launch_failure_notifies_only_once(self):
+        for error, expect_notify in (
+            (OSError("absent"), True),
+            (KeyboardInterrupt(), False),
+        ):
+            with self.subTest(error=type(error).__name__):
+                with contextlib.ExitStack() as stack:
+                    _cancel, arm, notify = self.base_patches(stack)
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module, "_abort_if_operation", return_value=False
+                        )
+                    )
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module.time, "monotonic", side_effect=[10.0, 11.0]
+                        )
+                    )
+                    stack.enter_context(
+                        mock.patch.object(
+                            self.module.subprocess, "run", side_effect=error
+                        )
+                    )
+                    code = self.module.main(["deblauncher-run"])
+                self.assertEqual(code, 1)
+                if expect_notify:
+                    notify.assert_called_once_with(
+                        "Impossible de lancer l'application : absent"
+                    )
+                else:
+                    self.assertFalse(notify.called)
+                self.assertTrue(arm.called)
+                self.assertEqual(self.refs_entries(), [])
+
     def test_other_reference_prevents_timer_rearm(self):
         actual_start = self.module._process_start_time(os.getpid())
         self.assertIsNotNone(actual_start)
@@ -768,6 +824,42 @@ class MainTest(RunnerTestBase):
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
         self.assertFalse(arm.called)
+        self.assertTrue(os.path.exists(other))
+        self.assertEqual(self.refs_entries(), ["4242-100.json"])
+
+    def test_other_container_reference_does_not_prevent_timer_rearm(self):
+        actual_start = self.module._process_start_time(os.getpid())
+        self.assertIsNotNone(actual_start)
+
+        def start_time(pid):
+            if pid == 4242:
+                return "100"
+            if pid == os.getpid():
+                return actual_start
+            return None
+
+        other = self.write_ref(
+            "4242-100.json", 4242, "100", container="deblauncher-2", app_id="other"
+        )
+        with contextlib.ExitStack() as stack:
+            _cancel, arm, _notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(
+                    self.module, "_process_start_time", side_effect=start_time
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertTrue(arm.called)
         self.assertTrue(os.path.exists(other))
         self.assertEqual(self.refs_entries(), ["4242-100.json"])
 
