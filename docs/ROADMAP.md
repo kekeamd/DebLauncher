@@ -4,6 +4,18 @@
 
 Ces éléments sont hors périmètre de la v1.
 
+## Sauvegarde avant modification
+
+En v1, les diagrammes ne prévoient pas de sauvegarde des données des applications avant une mise à jour ou une désinstallation. Seule la copie `.bak` de l'état local est prévue.
+
+Il faudra définir plus tard s'il faut sauvegarder les dossiers de données confirmés avant une opération, où les stocker, et comment les restaurer.
+
+## Affichage complet des données
+
+L'interface garde une vue digeste et masque par défaut les éléments peu utiles.
+
+Une option permettra de tout afficher de force, par exemple les détails techniques et les chemins masqués.
+
 ## Mise à jour automatique des applications
 
 En v1, l'utilisateur fournit un nouveau fichier `.deb`. DebLauncher compare le nom du paquet et la version, puis propose la mise à jour s'il est plus récent.

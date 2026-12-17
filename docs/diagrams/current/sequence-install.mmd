@@ -50,10 +50,14 @@ sequenceDiagram
         CORE-->>UI: Refuse avec le message « Ce fichier n'est pas un paquet .deb valide »
     else Architecture incompatible avec le conteneur
         CORE-->>UI: Refuse en indiquant l'architecture attendue
-    else Paquet déjà suivi, nouveau .deb plus récent que la version installée, ou application à réparer
+    else Paquet déjà suivi, application en bon état, nouveau .deb plus récent que la version installée
         CORE-->>UI: Propose la mise à jour
         Note over CORE,UI: Voir sequence-update.mmd
-    else Paquet déjà suivi, version égale ou plus ancienne
+    else Paquet déjà suivi, application à réparer, version égale ou plus récente
+        CORE-->>UI: Propose la réparation ou la mise à jour
+        Note over CORE,UI: La même version est acceptée en priorité pour réparer. Voir sequence-update.mmd
+    else Paquet déjà suivi, version refusée
+        Note over CORE,UI: Version égale ou plus ancienne pour une application en bon état, ou version plus ancienne pour une application à réparer.
         CORE-->>UI: Refuse avec un message clair
     else Nouveau paquet
         CORE->>HOST: Choisit le conteneur d'installation

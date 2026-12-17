@@ -54,6 +54,8 @@ Si le Flatpak est désinstallé en premier, les entrées de menu disparaissent s
 
 ## Règles à respecter
 
+Ces règles s'appliquent pendant tout le développement et pendant toute l'exécution du programme.
+
 1. Un seul changement à la fois. Une installation, une mise à jour, une désinstallation ou une suppression totale prend le verrou d'opération.
 2. Le journal d'opération est écrit avant la première modification et effacé après la dernière. S'il reste au démarrage, l'opération a été interrompue.
 3. L'état local n'est jamais écrit à moitié : fichier temporaire, renommage, copie `.bak`.

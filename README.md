@@ -24,7 +24,7 @@ Il n'existe pas encore de version installable de DebLauncher.
 - Afficher le résultat de la simulation avant d'installer ou de mettre à jour : le paquet, ses dépendances, les paquets mis à jour ou retirés, la taille. Installer seulement après l'accord de l'utilisateur. Demander aussi son accord avant de créer un conteneur.
 - Marquer le paquet comme installé manuellement avec `apt-mark manual`. Garder les dépendances et nettoyer le cache APT.
 - Ne conserver aucun fichier `.deb` après une installation ou une mise à jour.
-- Mettre à jour une application avec un `.deb` fourni par l'utilisateur. Comparer le nom du paquet et la version avec les règles de version Debian. Demander confirmation, puis réinstaller dans le même conteneur. Garder l'ancienne version si l'installation échoue. Si elle est abîmée, marquer l'application « à réparer ».
+- Mettre à jour une application avec un `.deb` fourni par l'utilisateur. Lire les métadonnées dans le conteneur de l'application. Comparer le nom du paquet et la version avec les règles de version Debian. Pour une application en bon état, accepter seulement une version plus récente. Pour une application « à réparer », accepter une version égale ou plus récente, avec priorité à la même version. Demander confirmation, puis réinstaller dans le même conteneur. Garder l'ancienne version si l'installation échoue. Si elle est abîmée, marquer l'application « à réparer ».
 - Désinstaller un paquet avec `apt-get remove --purge`, `apt-get autoremove --purge` et le nettoyage du cache APT.
 - Proposer de supprimer ou de conserver les données de l'application. Ne supprimer que les dossiers XDG confirmés par l'utilisateur.
 - Arrêter et détruire un conteneur de secours devenu vide.
@@ -44,6 +44,14 @@ La mise à jour automatique des applications n'est pas dans la v1. Elle est not�
 - Le lanceur `deblauncher-run` démarre une application depuis le menu et partage le compteur d'activité avec DebLauncher.
 - L'état des applications et des conteneurs est conservé dans un fichier JSON local, sous `~/.var/app/io.github.kekeamd.DebLauncher/`. Le dossier de travail, les verrous et les icônes sont au même endroit.
 - Les fichiers `.desktop` sont placés dans `~/.local/share/applications/`. Leur clé `TryExec` pointe vers un script du Flatpak, ce qui les masque si le Flatpak est désinstallé.
+- Les règles à respecter décrites dans la [documentation des diagrammes](docs/diagrams/README.md) s'appliquent pendant tout le développement et pendant toute l'exécution du programme.
+
+## Langues et conventions
+
+- Le code et les identifiants techniques sont en anglais.
+- Les commentaires du code sont en français.
+- L'interface suit la langue du système : français ou anglais.
+- La documentation du projet est en français.
 
 ## Désinstaller DebLauncher
 
