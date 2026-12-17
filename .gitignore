@@ -1,6 +1,9 @@
 # Fichier réalisé avec une assistance IA.
 /builddir/
+/build/
 _build/
+.flatpak-builder/
 *.gresource
+*.mo
 __pycache__/
 *.pyc
