@@ -1029,7 +1029,7 @@ flowchart TD
     i2 --> i3["Supprimer le paquet<br/>apt-get remove --purge puis autoremove"]
     i1 -->|Non| i4
     i3 --> i4{"Fichiers de menu ou icône déjà créés ?"}
-    i4 -->|Oui| i5["Supprimer exactement les fichiers notés dans le journal"]
+    i4 -->|Oui| i5["Supprimer exactement les fichiers notés dans le journal<br/>et tout .desktop marqué DebLauncher dont X-DebLauncher-Container et X-DebLauncher-Package correspondent au journal,<br/>si aucune application de l'état ne le référence"]
     i4 -->|Non| i6
     i5 --> i6{"Conteneur de created_containers<br/>et sans aucune application ?"}
     i6 -->|Oui| i7["Arrêter puis détruire ce conteneur<br/>s'il existe et porte l'étiquette DebLauncher<br/>la création a pu être interrompue"]
