@@ -10,7 +10,9 @@ Il installe chaque paquet `.deb` dans un conteneur Distrobox Debian. Il ajoute l
 
 Les diagrammes sont validés : `initial/` est la copie gelée de référence et `current/` évolue.
 
-Le développement a commencé par l'interface. L'interface GTK4 et Libadwaita est en place avec des exemples statiques et des boutons sans fonctionnalités. Les fonctionnalités ne sont pas encore reliées.
+Le développement a commencé par l'interface. L'interface GTK4 et Libadwaita est en place avec des exemples statiques et des boutons sans fonctionnalités.
+
+Le socle fonctionnel indépendant de l'interface est en place : comparaison des versions Debian, état local atomique, verrous et références d'activité, analyse des simulations APT, fichiers de lanceur, pont vers l'hôte, assistant hôte et lanceur. L'interface n'est pas encore reliée à ce socle.
 
 Il n'existe pas encore de version installable de DebLauncher.
 

@@ -26,6 +26,25 @@ py.install_sources(
   subdir: 'deblauncher',
 )
 
+py.install_sources(
+  'deblauncher/core/__init__.py',
+  'deblauncher/core/apt.py',
+  'deblauncher/core/constants.py',
+  'deblauncher/core/desktop.py',
+  'deblauncher/core/host_bridge.py',
+  'deblauncher/core/locks.py',
+  'deblauncher/core/state.py',
+  'deblauncher/core/versions.py',
+  subdir: 'deblauncher/core',
+)
+
+install_data(
+  'bin/deblauncher-host',
+  'bin/deblauncher-run',
+  install_dir: bindir,
+  install_mode: 'rwxr-xr-x',
+)
+
 configure_file(
   input: 'io.github.kekeamd.DebLauncher.in',
   output: app_id,
