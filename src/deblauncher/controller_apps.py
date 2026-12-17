@@ -1,0 +1,581 @@
+# Fichier réalisé avec une assistance IA.
+"""Opérations du contrôleur : orphelins, réglages, désinstallation, réparation et suppression totale."""
+
+import os
+
+from deblauncher.controller_common import (
+    APP_ID_RE,
+    ControllerError,
+    RemoveAllPlan,
+    UninstallPlan,
+    _clean_hints,
+    _dedupe,
+    _result_ok,
+    _result_text,
+)
+from deblauncher.core.apt import AptError, parse_uninstall_plan
+from deblauncher.core.constants import (
+    DEBIAN_IMAGE,
+    OP_REMOVE_ALL,
+    OP_REPAIR_LAUNCHER,
+    OP_UNINSTALL,
+    PRIMARY_CONTAINER,
+    REPAIR_LAUNCHER_PATH_CHANGED,
+    REPAIR_RECOVERED,
+    STATUS_NEEDS_REPAIR,
+    STATUS_OK,
+    is_valid_container_name,
+)
+from deblauncher.core.desktop import (
+    DesktopError,
+    parse_desktop_keys,
+    rewrite_launcher_desktop,
+    validate_stable_run_path,
+)
+from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.core.state import StateError, clamp_idle_seconds
+from deblauncher.core.versions import VersionError, validate_package_name, validate_version
+
+
+class AppsMixin:
+    def adopt_container(self, container_name):
+        """Adopte un conteneur non suivi et reconstruit ses applications.
+
+        Les applications reconstruites passent `needs_repair` avec la raison
+        `recovered`. Renvoie `{"container": nom, "apps": [...]}`.
+        """
+        with self._operation():
+            if not is_valid_container_name(container_name):
+                raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+            tracked = {item.get("name") for item in self.state.get("containers", [])}
+            if container_name in tracked:
+                raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+            if container_name in self._ignored_orphans:
+                raise ControllerError("container_ignored", "Ce conteneur a été ignoré pour cette session.")
+            orphan_names = {item.get("name") for item in self._orphans}
+            if container_name not in orphan_names:
+                raise ControllerError("not_orphan", "Ce conteneur n'est pas dans la liste des orphelins.")
+            info = self._host("container-info", {"name": container_name})
+            if not isinstance(info, dict) or not info.get("exists"):
+                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+            if not info.get("has_label"):
+                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            scan = self._host("scan-desktop-entries", {})
+            entries = scan.get("entries", []) if isinstance(scan, dict) else []
+            mine = [
+                entry for entry in entries
+                if isinstance(entry, dict) and entry.get("container") == container_name
+            ]
+            if not mine:
+                raise ControllerError("no_desktop_entries", "Ce conteneur n'a aucune entrée de menu DebLauncher.")
+            grouped = {}
+            order = []
+            for entry in mine:
+                package = entry.get("package")
+                version = entry.get("version")
+                path = entry.get("path")
+                try:
+                    validate_package_name(package)
+                    validate_version(version)
+                except VersionError as error:
+                    raise ControllerError("invalid_desktop_entry", "Entrée de menu invalide.", str(error)) from error
+                if not isinstance(path, str) or not os.path.isabs(path):
+                    raise ControllerError("invalid_desktop_entry", "Chemin d'entrée de menu invalide.")
+                if package not in grouped:
+                    basename = os.path.basename(path)
+                    prefix = "io.github.kekeamd.DebLauncher."
+                    candidate = ""
+                    if basename.startswith(prefix) and basename.endswith(".desktop"):
+                        candidate = basename[len(prefix):-len(".desktop")]
+                    app_id = candidate if APP_ID_RE.fullmatch(candidate) else package
+                    if APP_ID_RE.fullmatch(app_id) is None:
+                        app_id = "app-%s" % len(self.state.get("apps", []))
+                    display_name = entry.get("name") or package
+                    grouped[package] = {
+                        "id": app_id,
+                        "display_name": display_name,
+                        "version": version,
+                        "paths": [],
+                    }
+                    order.append(package)
+                if path not in grouped[package]["paths"]:
+                    grouped[package]["paths"].append(path)
+            timestamp = self._timestamp()
+            existing_ids = {item.get("id") for item in self.state.get("apps", [])}
+            apps = []
+            for package in order:
+                group = grouped[package]
+                app_id = group["id"]
+                base_id = app_id
+                suffix = 2
+                while app_id in existing_ids:
+                    app_id = "%s-%d" % (base_id, suffix)
+                    suffix += 1
+                existing_ids.add(app_id)
+                display_name = group["display_name"]
+                hints = _dedupe([package, display_name])
+                app = {
+                    "id": app_id,
+                    "display_name": display_name,
+                    "package_name": package,
+                    "version": group["version"],
+                    "architecture": "unknown",
+                    "container_name": container_name,
+                    "status": STATUS_NEEDS_REPAIR,
+                    "repair_reason": REPAIR_RECOVERED,
+                    "desktop_entry_paths": list(group["paths"]),
+                    "icon_paths": [],
+                    "data_name_hints": hints,
+                    "installed_at": timestamp,
+                    "updated_at": timestamp,
+                }
+                apps.append(app)
+            containers = self.state.get("containers", [])
+            next_order = max((item.get("order", 0) for item in containers), default=-1) + 1
+            containers.append(
+                {
+                    "name": container_name,
+                    "primary": False,
+                    "image": DEBIAN_IMAGE,
+                    "order": next_order,
+                }
+            )
+            self.state.setdefault("apps", []).extend(apps)
+            self._orphans = [
+                item for item in self._orphans
+                if item.get("name") != container_name
+            ]
+            self._save()
+            return {"container": container_name, "apps": apps}
+
+    def ignore_container(self, container_name):
+        """Retire un conteneur non suivi de la liste pour cette session."""
+        if not self._started or self.state is None:
+            raise ControllerError("not_started", "Le contrôleur n'est pas démarré.")
+        if not is_valid_container_name(container_name):
+            raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+        tracked = {item.get("name") for item in self.state.get("containers", [])}
+        if container_name in tracked:
+            raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+        self._ignored_orphans.add(container_name)
+
+    def delete_orphan_container(self, container_name, confirmed=False):
+        """Détruit un conteneur non suivi après confirmation explicite."""
+        with self._operation():
+            if not is_valid_container_name(container_name):
+                raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+            tracked = {item.get("name") for item in self.state.get("containers", [])}
+            if container_name in tracked:
+                raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+            if container_name in self._ignored_orphans:
+                raise ControllerError("container_ignored", "Ce conteneur a été ignoré pour cette session.")
+            if not isinstance(confirmed, bool):
+                raise ControllerError("invalid_argument", "La confirmation doit être un booléen.")
+            if not confirmed:
+                raise ControllerError("confirmation_required", "Confirmez la suppression du conteneur.")
+            result = self.host.call("destroy-container", {"name": container_name})
+            if isinstance(result, dict) and (
+                result.get("removed") or result.get("already_absent")
+            ):
+                self._orphans = [
+                    item for item in self._orphans
+                    if item.get("name") != container_name
+                ]
+            return result
+
+    def set_idle_timeout(self, seconds):
+        """Borne et enregistre la durée d'inactivité, puis renvoie sa valeur."""
+        with self._operation():
+            if isinstance(seconds, bool) or not isinstance(seconds, int):
+                raise ControllerError("invalid_argument", "La durée d'inactivité doit être un entier.")
+            try:
+                clamped = clamp_idle_seconds(seconds)
+            except StateError as error:
+                raise ControllerError("invalid_argument", str(error)) from error
+            self.state["settings"]["container_idle_stop_seconds"] = clamped
+            self._save()
+            return clamped
+
+    def set_deb_association(self, enabled):
+        """Enregistre le choix d'association des `.deb` et l'applique sur l'hôte."""
+        with self._operation():
+            if not isinstance(enabled, bool):
+                raise ControllerError("invalid_argument", "La valeur doit être un booléen.")
+            self._host("set-deb-association", {"enabled": enabled})
+            self.state["settings"]["deb_association_prompted"] = True
+            self.state["settings"]["deb_association_enabled"] = enabled
+            self._save()
+            return enabled
+
+    def _app_wait_not_running(self, app):
+        result = self._host(
+            "check-app-running",
+            {"container": app["container_name"], "app_id": app["id"]},
+        )
+        if isinstance(result, dict) and result.get("running"):
+            raise ControllerError("app_running", "Fermez l'application avant cette opération.")
+
+    def prepare_uninstall(self, app_id):
+        """Simule la désinstallation et cherche les dossiers de données.
+
+        Renvoie un `UninstallPlan`, sans rien modifier.
+        """
+        with self._operation():
+            self._validate_app_id(app_id)
+            app = self._find_app(app_id)
+            container = app["container_name"]
+            self._app_wait_not_running(app)
+            info = self._host("container-info", {"name": container})
+            if not isinstance(info, dict) or not info.get("exists"):
+                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+            if not info.get("has_label"):
+                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            if not info.get("running"):
+                self._host("start-container", {"name": container})
+            response = self._host(
+                "simulate-uninstall",
+                {"container": container, "package": app["package_name"]},
+            )
+            simulate = response.get("simulate") if isinstance(response, dict) else None
+            if not isinstance(simulate, dict) or simulate.get("returncode") != 0:
+                raise ControllerError("simulation_failed", "La simulation de désinstallation a échoué.")
+            try:
+                apt_plan = parse_uninstall_plan(simulate.get("stdout") or "")
+            except AptError as error:
+                raise ControllerError("simulation_failed", str(error)) from error
+            hints = _clean_hints(
+                list(app.get("data_name_hints") or [])
+                + [app.get("package_name"), app.get("display_name")]
+            )
+            reserved = []
+            for other in self.state.get("apps", []):
+                if other.get("id") == app.get("id"):
+                    continue
+                reserved.extend(other.get("data_name_hints") or [])
+                reserved.append(other.get("package_name"))
+                reserved.append(other.get("display_name"))
+            reserved = _clean_hints(reserved)
+            folders_result = self._host(
+                "find-data-folders", {"hints": hints, "reserved": reserved}
+            )
+            folders = folders_result.get("folders", []) if isinstance(folders_result, dict) else []
+            if not isinstance(folders, list):
+                folders = []
+            return UninstallPlan(
+                app_id=app["id"],
+                display_name=app.get("display_name", app["package_name"]),
+                package=app["package_name"],
+                container=container,
+                apt_plan=apt_plan,
+                data_folders=list(folders),
+            )
+
+    def uninstall_app(self, app_id, data_paths_to_delete):
+        """Désinstalle une application et supprime les dossiers cochés.
+
+        Renvoie `{"status": "uninstalled", "remaining_data_paths": [...],
+        "errors": [...]}`. Le journal reste présent si des dossiers restent.
+        """
+        with self._operation():
+            self._validate_app_id(app_id)
+            app = self._find_app(app_id)
+            container = app["container_name"]
+            package = app["package_name"]
+            data_paths = list(data_paths_to_delete or [])
+            self._app_wait_not_running(app)
+            info = self._host("container-info", {"name": container})
+            if not isinstance(info, dict) or not info.get("exists"):
+                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+            if not info.get("has_label"):
+                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            if not info.get("running"):
+                self._host("start-container", {"name": container})
+            pending = self._journal(
+                OP_UNINSTALL,
+                container_name=container,
+                package_name=package,
+                data_paths_to_delete=data_paths,
+                step="uninstalling",
+            )
+            response = self._host(
+                "uninstall-package", {"container": container, "package": package}
+            )
+            if not isinstance(response, dict) or not _result_ok(response.get("remove")):
+                raise ControllerError("uninstall_failed", "La désinstallation du paquet a échoué.")
+            errors = []
+            for key in ("autoremove", "clean"):
+                result = response.get(key)
+                if result is not None and not _result_ok(result):
+                    errors.append(_result_text(result) or "%s a échoué" % key)
+            for path in list(app.get("desktop_entry_paths") or []) + list(app.get("icon_paths") or []):
+                try:
+                    self.host.call("remove-managed-file", {"path": path})
+                except HostBridgeError as error:
+                    errors.append(str(error))
+            remaining_data_paths = []
+            for path in data_paths:
+                try:
+                    self.host.call("delete-data-path", {"path": path})
+                except HostBridgeError as error:
+                    remaining_data_paths.append(path)
+                    errors.append(str(error))
+            self.state["apps"] = [
+                item for item in self.state.get("apps", [])
+                if item.get("id") != app_id
+            ]
+            containers_left = []
+            remaining_apps = [
+                item for item in self.state.get("apps", [])
+                if item.get("container_name") == container
+            ]
+            if not remaining_apps:
+                if container == PRIMARY_CONTAINER:
+                    try:
+                        self.host.call("arm-idle-timer", {"container": container})
+                    except HostBridgeError as error:
+                        errors.append(str(error))
+                else:
+                    try:
+                        result = self.host.call("destroy-container", {"name": container})
+                        if not isinstance(result, dict) or not (
+                            result.get("removed") or result.get("already_absent")
+                        ):
+                            containers_left.append(container)
+                            errors.append("Le conteneur secondaire n'a pas été supprimé.")
+                        else:
+                            self.state["containers"] = [
+                                item for item in self.state.get("containers", [])
+                                if item.get("name") != container
+                            ]
+                    except HostBridgeError as error:
+                        containers_left.append(container)
+                        errors.append(str(error))
+            if remaining_data_paths or containers_left:
+                pending["step"] = "cleanup"
+                pending["data_paths_to_delete"] = remaining_data_paths
+                pending["containers_left"] = containers_left
+            else:
+                self.state["pending_operation"] = None
+            self._save()
+            status = "partial" if containers_left else "uninstalled"
+            return {
+                "status": status,
+                "remaining_data_paths": remaining_data_paths,
+                "errors": errors,
+            }
+
+    def repair_launcher(self, app_id):
+        """Régénère les `.desktop` d'une application `launcher_path_changed`.
+
+        Renvoie `{"status": "repaired", "app": ...}`.
+        """
+        with self._operation():
+            self._validate_app_id(app_id)
+            app = self._find_app(app_id)
+            paths = list(app.get("desktop_entry_paths") or [])
+            if (
+                app.get("status") != STATUS_NEEDS_REPAIR
+                or app.get("repair_reason") != REPAIR_LAUNCHER_PATH_CHANGED
+                or not paths
+            ):
+                raise ControllerError("repair_not_supported", "Cette application ne peut pas être réparée ainsi.")
+            self._app_wait_not_running(app)
+            run_script = self.host.run_script
+            try:
+                validate_stable_run_path(run_script)
+            except DesktopError as error:
+                raise ControllerError("repair_failed", str(error)) from error
+            prepared = []
+            for path in paths:
+                result = self._host("read-desktop-entry", {"path": path})
+                content = result.get("content") if isinstance(result, dict) else None
+                if not isinstance(content, str):
+                    raise ControllerError("repair_failed", "Contenu .desktop illisible.")
+                try:
+                    rewritten = rewrite_launcher_desktop(content, run_script)
+                    keys = parse_desktop_keys(rewritten)
+                except DesktopError as error:
+                    raise ControllerError("repair_failed", str(error)) from error
+                if (
+                    keys.get("X-DebLauncher-Container") != app["container_name"]
+                    or keys.get("X-DebLauncher-Package") != app["package_name"]
+                    or keys.get("X-DebLauncher-Version") != app["version"]
+                ):
+                    raise ControllerError("repair_failed", "Le fichier .desktop ne correspond pas à l'application.")
+                prepared.append((path, rewritten))
+            pending = self._journal(
+                OP_REPAIR_LAUNCHER,
+                container_name=app["container_name"],
+                package_name=app["package_name"],
+                target_paths=paths,
+                step="repairing",
+            )
+            for path, content in prepared:
+                try:
+                    self.host.call(
+                        "write-desktop-entry", {"path": path, "content": content}
+                    )
+                except HostBridgeError as error:
+                    raise ControllerError("repair_failed", str(error), error.detail) from error
+            app["status"] = STATUS_OK
+            app["repair_reason"] = ""
+            app["updated_at"] = self._timestamp()
+            self.state["pending_operation"] = None
+            self._save()
+            return {"status": "repaired", "app": app}
+
+    def prepare_remove_all(self):
+        """Prépare la suppression totale, sans rien supprimer.
+
+        Renvoie un `RemoveAllPlan`.
+        """
+        with self._operation():
+            for app in self.state.get("apps", []):
+                self._app_wait_not_running(app)
+            result = self._host("list-labeled-containers", {})
+            labeled = result.get("containers", []) if isinstance(result, dict) else []
+            if not isinstance(labeled, list):
+                labeled = []
+            tracked = list(self.state.get("containers", []))
+            tracked_names = {item.get("name") for item in tracked}
+            untracked = []
+            seen = set()
+            for entry in labeled:
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("name")
+                if not is_valid_container_name(name) or name in tracked_names or name in seen:
+                    continue
+                seen.add(name)
+                untracked.append(entry)
+            hints = []
+            for app in self.state.get("apps", []):
+                hints.extend(app.get("data_name_hints") or [])
+                hints.append(app.get("package_name"))
+                hints.append(app.get("display_name"))
+            hints = _clean_hints(hints)
+            folders_result = self._host(
+                "find-data-folders", {"hints": hints, "reserved": []}
+            )
+            folders = folders_result.get("folders", []) if isinstance(folders_result, dict) else []
+            if not isinstance(folders, list):
+                folders = []
+            data_folders = []
+            seen_paths = set()
+            for folder in folders:
+                if not isinstance(folder, dict):
+                    continue
+                path = folder.get("path")
+                if path in seen_paths:
+                    continue
+                seen_paths.add(path)
+                data_folders.append(folder)
+            return RemoveAllPlan(
+                apps=list(self.state.get("apps", [])),
+                containers=tracked,
+                untracked_containers=untracked,
+                data_folders=data_folders,
+            )
+
+    def remove_all(self, data_paths_to_delete, confirmed=False):
+        """Supprime conteneurs, menu, icônes et données cochées.
+
+        Renvoie `{"status": "removed" | "partial", "containers_left": [...],
+        "data_paths_left": [...], "errors": [...]}`.
+        """
+        with self._operation():
+            if not isinstance(confirmed, bool) or not confirmed:
+                raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
+            data_paths = list(data_paths_to_delete or [])
+            labeled_result = self._host("list-labeled-containers", {})
+            labeled = labeled_result.get("containers", []) if isinstance(labeled_result, dict) else []
+            if not isinstance(labeled, list):
+                labeled = []
+            scan_result = self._host("scan-desktop-entries", {})
+            entries = scan_result.get("entries", []) if isinstance(scan_result, dict) else []
+            if not isinstance(entries, list):
+                entries = []
+            tracked = list(self.state.get("containers", []))
+            targets = []
+            seen_targets = set()
+            for item in tracked:
+                name = item.get("name")
+                if name not in seen_targets:
+                    seen_targets.add(name)
+                    targets.append(name)
+            orphan_names = set()
+            for entry in labeled:
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("name")
+                if not is_valid_container_name(name) or name in seen_targets:
+                    continue
+                seen_targets.add(name)
+                orphan_names.add(name)
+                targets.append(name)
+            managed_files = []
+            seen_files = set()
+            for app in self.state.get("apps", []):
+                for path in list(app.get("desktop_entry_paths") or []) + list(app.get("icon_paths") or []):
+                    if path not in seen_files:
+                        seen_files.add(path)
+                        managed_files.append(path)
+            for entry in entries:
+                if isinstance(entry, dict):
+                    path = entry.get("path")
+                    if isinstance(path, str) and path not in seen_files:
+                        seen_files.add(path)
+                        managed_files.append(path)
+            pending = self._journal(
+                OP_REMOVE_ALL,
+                containers_left=list(targets),
+                data_paths_to_delete=list(data_paths),
+                step="removing",
+            )
+            errors = []
+            containers_left = []
+            for name in targets:
+                try:
+                    result = self.host.call("destroy-container", {"name": name})
+                    success = isinstance(result, dict) and (
+                        result.get("removed") or result.get("already_absent")
+                    )
+                except HostBridgeError as error:
+                    success = False
+                    errors.append(str(error))
+                if not success:
+                    containers_left.append(name)
+                    if not errors or errors[-1] == "":
+                        errors.append("Le conteneur %s n'a pas été supprimé." % name)
+                    continue
+                self.state["containers"] = [
+                    item for item in self.state.get("containers", [])
+                    if item.get("name") != name
+                ]
+            for path in managed_files:
+                try:
+                    self.host.call("remove-managed-file", {"path": path})
+                except HostBridgeError as error:
+                    errors.append(str(error))
+            data_paths_left = []
+            for path in data_paths:
+                try:
+                    self.host.call("delete-data-path", {"path": path})
+                except HostBridgeError as error:
+                    data_paths_left.append(path)
+                    errors.append(str(error))
+            self.state["apps"] = []
+            if containers_left or data_paths_left or errors:
+                pending["step"] = "cleanup"
+                pending["containers_left"] = containers_left
+                pending["data_paths_to_delete"] = data_paths_left
+            else:
+                self.state["pending_operation"] = None
+            self._save()
+            status = "removed" if not containers_left and not data_paths_left and not errors else "partial"
+            return {
+                "status": status,
+                "containers_left": containers_left,
+                "data_paths_left": data_paths_left,
+                "errors": errors,
+            }
