@@ -237,6 +237,30 @@ class ControllerBase:
                 "L'état local a été écrit par une version plus récente de DebLauncher.",
             )
 
+    def _pending_remaining_detail(self, pending):
+        """Résume les éléments encore inscrits dans un journal d'opération."""
+        fields = (
+            "created_paths",
+            "created_containers",
+            "managed_files",
+            "data_paths_to_delete",
+            "containers_left",
+            "target_paths",
+        )
+        parts = []
+        for field in fields:
+            values = pending.get(field)
+            if isinstance(values, list) and values:
+                parts.append(
+                    "%s : %s" % (field, ", ".join(str(value) for value in values))
+                )
+        if not parts:
+            parts.append(
+                "type %s, étape %s"
+                % (pending.get("type", "inconnu"), pending.get("step", "inconnue"))
+            )
+        return " ; ".join(parts)
+
     @contextlib.contextmanager
     def _operation(self):
         self._ensure_writable()
@@ -246,6 +270,18 @@ class ControllerBase:
         except OperationBusy as error:
             raise ControllerError("operation_busy", str(error)) from error
         try:
+            pending = self.state.get("pending_operation")
+            if pending is not None:
+                self._resume_pending(pending)
+                pending = self.state.get("pending_operation")
+                if pending is not None:
+                    detail = self._pending_remaining_detail(pending)
+                    raise ControllerError(
+                        "operation_pending",
+                        "Une opération interrompue reste à terminer : %s."
+                        % detail,
+                        detail,
+                    )
             yield
         finally:
             lock.release()

@@ -16,9 +16,11 @@ if TESTS_DIR not in sys.path:
 
 from test_controller import (  # noqa: E402
     ControllerTestBase,
+    FakePrompts,
     RUN_SCRIPT,
     TIMESTAMP_PREFIX,
     base_state,
+    configure_install_responses,
     make_app,
     make_container,
 )
@@ -683,6 +685,73 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertNotIn(
             "Impossible d'armer la minuterie.", result["errors"]
         )
+
+    def test_new_install_resumes_uninstall_before_starting(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_uninstall_responses(self.host)
+        attempts = {"delete": 0}
+
+        def delete_path(payload):
+            attempts["delete"] += 1
+            if attempts["delete"] == 1:
+                raise HostBridgeError(
+                    "delete_failed", "Impossible de supprimer le dossier de données."
+                )
+            return {"deleted": True, "already_absent": False}
+
+        self.host.responses["delete-data-path"] = delete_path
+        result = self.controller.uninstall_app("gimp", [DATA_PATH])
+        self.assertEqual(result["remaining_data_paths"], [DATA_PATH])
+        pending = self.store.load().state["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_UNINSTALL)
+        self.assertEqual(pending["step"], "cleanup")
+        self.host.calls.clear()
+        configure_install_responses(self.host)
+        installed = self.controller.install_deb(
+            self.make_source(), FakePrompts()
+        )
+        self.assertEqual(installed["status"], "installed")
+        commands = self.host.commands()
+        self.assertIn("delete-data-path", commands)
+        self.assertIn("read-deb-metadata", commands)
+        self.assertLess(
+            commands.index("delete-data-path"),
+            commands.index("read-deb-metadata"),
+        )
+        self.assertEqual(attempts["delete"], 2)
+        self.assertIsNone(self.store.load().state["pending_operation"])
+
+    def test_new_install_is_refused_when_uninstall_journal_cannot_be_cleared(self):
+        self.startup_with(
+            base_state(apps=[self.gimp_app()], containers=[make_container()])
+        )
+        successful_uninstall_responses(self.host)
+        self.host.responses["delete-data-path"] = HostBridgeError(
+            "delete_failed", "Impossible de supprimer le dossier de données."
+        )
+        self.controller.uninstall_app("gimp", [DATA_PATH])
+        before = self.store.load().state["pending_operation"]
+        self.assertIsNotNone(before)
+        self.assertEqual(before["type"], OP_UNINSTALL)
+        self.assertEqual(before["data_paths_to_delete"], [DATA_PATH])
+        self.host.calls.clear()
+        configure_install_responses(self.host)
+        with self.assertRaises(ControllerError) as context:
+            self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(context.exception.code, "operation_pending")
+        self.assertIn("data_paths_to_delete", context.exception.detail)
+        self.assertIn(DATA_PATH, context.exception.detail)
+        self.assertIn("delete-data-path", self.host.commands())
+        self.assertNotIn("read-deb-metadata", self.host.commands())
+        after = self.store.load().state["pending_operation"]
+        self.assertIsNotNone(after)
+        self.assertEqual(after["type"], OP_UNINSTALL)
+        self.assertEqual(after["step"], "cleanup")
+        self.assertEqual(after["data_paths_to_delete"], [DATA_PATH])
+        self.assertEqual(after["package_name"], before["package_name"])
 
     def test_uninstall_app_releases_operation_lock_after_failure(self):
         self.startup_with(

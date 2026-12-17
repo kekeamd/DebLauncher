@@ -5,6 +5,7 @@
 %% Réparation de lanceur : on termine la réécriture. Désinstallation et suppression totale : on les termine.
 flowchart TD
     fail["Une étape échoue, l'utilisateur refuse<br/>ou l'application a été interrompue"] --> read["Lire le journal d'opération<br/>type, étape atteinte, éléments créés"]
+    nextOp["Une nouvelle opération reprend d'abord le journal restant, et refuse de démarrer s'il ne peut pas être terminé."] -.-> read
     read --> kind{"Type d'opération ?"}
 
     kind -->|Installation| i1{"Paquet installé<br/>même partiellement ?"}
@@ -50,5 +51,7 @@ flowchart TD
 
     classDef bad fill:#fdecea,stroke:#c0392b,color:#1a1a1a
     classDef good fill:#e8f5e9,stroke:#2e7d32,color:#1a1a1a
+    classDef note fill:#f5f5f5,stroke:#888888,color:#1a1a1a
     class fail,keepJ bad
     class okEnd,u3 good
+    class nextOp note
