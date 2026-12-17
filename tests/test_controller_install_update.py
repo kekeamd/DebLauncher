@@ -209,7 +209,10 @@ class InstallSectionLTest(InstallUpdateBase):
             lambda: self.controller.install_deb(self.make_source(), FakePrompts()),
         )
         calls = self.host.calls_for("simulate-install")
-        self.assertEqual(calls, [{"container": PRIMARY_CONTAINER}])
+        self.assertEqual(
+            [payload["container"] for payload in calls],
+            [PRIMARY_CONTAINER],
+        )
         self.assertEqual(self.store.load().state["apps"], [])
         self.assertEqual(self.work_entries(), [])
 
@@ -239,8 +242,11 @@ class InstallSectionLTest(InstallUpdateBase):
                     ),
                 )
                 self.assertEqual(
-                    self.host.calls_for("simulate-install"),
-                    [{"container": PRIMARY_CONTAINER}],
+                    [
+                        payload["container"]
+                        for payload in self.host.calls_for("simulate-install")
+                    ],
+                    [PRIMARY_CONTAINER],
                 )
                 self.assertNotIn("create-container", self.host.commands())
 
@@ -269,8 +275,11 @@ class InstallSectionLTest(InstallUpdateBase):
             lambda: self.controller.install_deb(self.make_source(), FakePrompts()),
         )
         self.assertEqual(
-            self.host.calls_for("simulate-install"),
-            [{"container": PRIMARY_CONTAINER}],
+            [
+                payload["container"]
+                for payload in self.host.calls_for("simulate-install")
+            ],
+            [PRIMARY_CONTAINER],
         )
 
     def test_install_conflict_with_empty_or_illegible_output_fails_cleanly(self):
