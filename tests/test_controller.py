@@ -921,7 +921,8 @@ class UninstallTest(ControllerTestBase):
             [{"path": "/home/user/.config/gimp", "size_bytes": 100, "mtime": 1}],
         )
         self.assertIn("gimp", payloads[0]["hints"])
-        self.assertIn("gimp-data", payloads[0]["hints"])
+        self.assertIn("GIMP", payloads[0]["hints"])
+        self.assertIn("obsidian", payloads[0]["reserved"])
         self.assertEqual(len(self.store.load().state["apps"]), 2)
         self.assertNotIn("uninstall-package", self.host.commands())
 
