@@ -621,6 +621,48 @@ class RemoveAllSectionPTest(ControllerTestBase):
             result["warnings"], ["Impossible d'armer la minuterie."]
         )
 
+    def test_remove_all_resumes_data_paths_and_managed_files_from_partial_uninstall(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            desktop_paths=[DESKTOP_PATH],
+            icon_paths=[ICON_PATH],
+        )
+        self.startup_with(
+            base_state(apps=[app], containers=[make_container()])
+        )
+        self.host.responses["uninstall-package"] = {
+            "remove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "clean": {"returncode": 0, "stdout": "", "stderr": ""},
+        }
+        self.host.responses["remove-managed-file"] = HostBridgeError(
+            "remove_failed", "Impossible de supprimer le lanceur."
+        )
+        self.host.responses["delete-data-path"] = HostBridgeError(
+            "delete_failed", "Impossible de supprimer le dossier de données."
+        )
+        result = self.controller.uninstall_app("gimp", [DATA_PATH])
+        self.assertEqual(result["remaining_data_paths"], [DATA_PATH])
+        pending = self.store.load().state["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["data_paths_to_delete"], [DATA_PATH])
+        self.assertEqual(pending["managed_files"], [DESKTOP_PATH, ICON_PATH])
+        self.host.calls.clear()
+        self.host.responses.pop("remove-managed-file")
+        self.host.responses.pop("delete-data-path")
+        result = self.controller.remove_all([], confirmed=True)
+        self.assertEqual(result["status"], "removed")
+        self.assertIsNone(self.store.load().state["pending_operation"])
+        self.assertEqual(
+            self.host.calls_for("delete-data-path"), [{"path": DATA_PATH}]
+        )
+        removed = [
+            payload["path"]
+            for payload in self.host.calls_for("remove-managed-file")
+        ]
+        self.assertEqual(removed, [DESKTOP_PATH, ICON_PATH])
+
     def test_remove_all_releases_operation_lock_after_success(self):
         self.startup_with(self.apps_and_containers())
         self.host.responses["destroy-container"] = successful_destroy

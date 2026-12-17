@@ -963,7 +963,7 @@ Source : [`current/activity-rollback.mmd`](current/activity-rollback.mmd)
 %% Réparation de lanceur : on termine la réécriture. Désinstallation et suppression totale : on les termine.
 flowchart TD
     fail["Une étape échoue, l'utilisateur refuse<br/>ou l'application a été interrompue"] --> read["Lire le journal d'opération<br/>type, étape atteinte, éléments créés"]
-    nextOp["Une nouvelle opération reprend d'abord le journal restant, et refuse de démarrer s'il ne peut pas être terminé."] -.-> read
+    nextOp["Une nouvelle opération reprend d'abord le journal restant, et refuse de démarrer s'il ne peut pas être terminé, sauf les réglages et la suppression totale, qui reprend les éléments restants."] -.-> read
     read --> kind{"Type d'opération ?"}
 
     kind -->|Installation| i1{"Paquet installé<br/>même partiellement ?"}

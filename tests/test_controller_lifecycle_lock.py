@@ -93,6 +93,29 @@ class SettingsLockReadonlyTest(ControllerLifecycleBase):
         self.assertFalse(settings["deb_association_prompted"])
         self.assertFalse(settings["deb_association_enabled"])
 
+    def test_set_idle_timeout_works_with_unremovable_pending_data_folder(self):
+        data_path = "/home/user/.config/gimp"
+        self.startup_with(
+            base_state(
+                apps=[make_app(desktop_paths=[DESKTOP_PATH])],
+                containers=[make_container()],
+            )
+        )
+        self.successful_uninstall_package()
+        self.host.responses["delete-data-path"] = HostBridgeError(
+            "delete_failed", "Impossible de supprimer le dossier de données."
+        )
+        result = self.controller.uninstall_app("gimp", [data_path])
+        self.assertEqual(result["remaining_data_paths"], [data_path])
+        self.host.calls.clear()
+        self.assertEqual(self.controller.set_idle_timeout(60), 60)
+        saved = self.store.load().state
+        self.assertEqual(saved["settings"]["container_idle_stop_seconds"], 60)
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["data_paths_to_delete"], [data_path])
+        self.assertNotIn("delete-data-path", self.host.commands())
+
     def test_set_deb_association_false_without_prompt(self):
         self.startup_with(base_state())
         self.assertFalse(self.controller.set_deb_association(False))

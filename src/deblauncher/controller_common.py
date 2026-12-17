@@ -262,7 +262,7 @@ class ControllerBase:
         return " ; ".join(parts)
 
     @contextlib.contextmanager
-    def _operation(self):
+    def _operation(self, resume_pending=True):
         self._ensure_writable()
         lock = OperationLock(self.data_dir)
         try:
@@ -270,18 +270,19 @@ class ControllerBase:
         except OperationBusy as error:
             raise ControllerError("operation_busy", str(error)) from error
         try:
-            pending = self.state.get("pending_operation")
-            if pending is not None:
-                self._resume_pending(pending)
+            if resume_pending:
                 pending = self.state.get("pending_operation")
                 if pending is not None:
-                    detail = self._pending_remaining_detail(pending)
-                    raise ControllerError(
-                        "operation_pending",
-                        "Une opération interrompue reste à terminer : %s."
-                        % detail,
-                        detail,
-                    )
+                    self._resume_pending(pending)
+                    pending = self.state.get("pending_operation")
+                    if pending is not None:
+                        detail = self._pending_remaining_detail(pending)
+                        raise ControllerError(
+                            "operation_pending",
+                            "Une opération interrompue reste à terminer : %s."
+                            % detail,
+                            detail,
+                        )
             yield
         finally:
             lock.release()

@@ -186,7 +186,7 @@ class AppsMixin:
 
     def set_idle_timeout(self, seconds):
         """Borne et enregistre la durée d'inactivité, puis renvoie sa valeur."""
-        with self._operation():
+        with self._operation(resume_pending=False):
             if isinstance(seconds, bool) or not isinstance(seconds, int):
                 raise ControllerError("invalid_argument", "La durée d'inactivité doit être un entier.")
             try:
@@ -199,7 +199,7 @@ class AppsMixin:
 
     def set_deb_association(self, enabled):
         """Enregistre le choix d'association des `.deb` et l'applique sur l'hôte."""
-        with self._operation():
+        with self._operation(resume_pending=False):
             if not isinstance(enabled, bool):
                 raise ControllerError("invalid_argument", "La valeur doit être un booléen.")
             self._host("set-deb-association", {"enabled": enabled})
@@ -443,7 +443,7 @@ class AppsMixin:
 
         Renvoie un `RemoveAllPlan`.
         """
-        with self._operation():
+        with self._operation(resume_pending=False):
             for app in self.state.get("apps", []):
                 self._app_wait_not_running(app)
             result = self._host("list-labeled-containers", {})
@@ -501,10 +501,15 @@ class AppsMixin:
         """
         errors = []
         warnings = []
-        with self._tracked_containers(warnings) as tracker, self._operation():
+        with self._tracked_containers(warnings) as tracker, self._operation(resume_pending=False):
             if not isinstance(confirmed, bool) or not confirmed:
                 raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
+            previous_pending = self.state.get("pending_operation")
             data_paths = list(data_paths_to_delete or [])
+            if isinstance(previous_pending, dict):
+                for path in list(previous_pending.get("data_paths_to_delete") or []):
+                    if path not in data_paths:
+                        data_paths.append(path)
             labeled_result = self._host("list-labeled-containers", {})
             labeled = labeled_result.get("containers", []) if isinstance(labeled_result, dict) else []
             if not isinstance(labeled, list):
@@ -544,6 +549,11 @@ class AppsMixin:
                 if isinstance(entry, dict):
                     path = entry.get("path")
                     if isinstance(path, str) and path not in seen_files:
+                        seen_files.add(path)
+                        managed_files.append(path)
+            if isinstance(previous_pending, dict):
+                for path in list(previous_pending.get("managed_files") or []):
+                    if path not in seen_files:
                         seen_files.add(path)
                         managed_files.append(path)
             pending = self._journal(
