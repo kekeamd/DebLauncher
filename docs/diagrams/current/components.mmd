@@ -9,7 +9,7 @@ flowchart TB
         portal["Portails XDG<br/>sélecteur de fichiers, notifications"]
     end
 
-    subgraph SCRIPTS["Scripts Python 3.9 ou plus du Flatpak exécutés par l'hôte<br/>chemins stable active/files, jamais copiés, supprimés avec le Flatpak"]
+    subgraph SCRIPTS["Scripts Python 3.9 ou plus du Flatpak exécutés par l'hôte<br/>chemin stable active/files, jamais copiés, supprimés avec le Flatpak"]
         helper["Assistant hôte<br/>deblauncher-host<br/>commandes prévues seulement<br/>arguments validés, jamais de shell"]
         launcher["Lanceur des applications<br/>deblauncher-run<br/>simple pour limiter le temps de démarrage"]
     end
@@ -22,7 +22,7 @@ flowchart TB
     end
 
     subgraph HOST["Hôte Bazzite, session utilisateur"]
-        timer["Minuterie d'inactivité<br/>systemd-run --user, unité transitoire<br/>2 minutes par défaut"]
+        timer["Minuterie d'inactivité<br/>systemd-run --user, unité transitoire<br/>2 minutes par défaut, réglable de 30 s à 1 h"]
         notify["Notifications de l'hôte<br/>erreurs de lancement"]
         desktop[("Menu des applications<br/>fichiers .desktop marqués DebLauncher<br/>TryExec et Exec vers active/files<br/>dans ~/.local/share/applications")]
         distrobox["Distrobox et Podman"]

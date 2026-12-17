@@ -1,7 +1,8 @@
 %% Fichier réalisé avec une assistance IA.
 %% Que faire quand une opération échoue, est refusée par l'utilisateur ou est interrompue (plantage, coupure, fermeture brutale).
 %% Principe : on lit le journal d'opération, qui dit exactement ce qui a été fait, et on ne défait que cela.
-%% Installation : on annule. Mise à jour : on protège l'ancienne version. Désinstallation et suppression totale : on les termine.
+%% Installation : on annule. Mise à jour : on garde l'ancienne version si elle est intacte, sinon l'application passe à réparer.
+%% Réparation de lanceur : on termine la réécriture. Désinstallation et suppression totale : on les termine.
 flowchart TD
     fail["Une étape échoue, l'utilisateur refuse<br/>ou l'application a été interrompue"] --> read["Lire le journal d'opération<br/>type, étape atteinte, éléments créés"]
     read --> kind{"Type d'opération ?"}
@@ -20,21 +21,28 @@ flowchart TD
     kind -->|"Mise à jour"| u1["Réparer dpkg<br/>dpkg --configure -a puis apt-get -f install"]
     u1 --> u2{"Version previous_version du journal<br/>toujours installée et en bon état ?"}
     u2 -->|Oui| u3["Ne rien changer à l'application<br/>signaler seulement l'échec"]
-    u2 -->|Non| u4["Marquer l'application needs_repair<br/>proposer de réinstaller avec un .deb"]
+    u2 -->|Non| u4["Marquer l'application needs_repair, raison update_incomplete<br/>proposer de réinstaller avec un .deb"]
 
     kind -->|"Désinstallation"| d1["Ne rien annuler<br/>la désinstallation se termine vers l'avant"]
     d1 --> d2["Reprendre les étapes restantes<br/>chacune est répétable sans danger<br/>paquet, menu, état, données cochées de data_paths_to_delete revérifiées une à une, conteneur vide"]
 
     kind -->|"Suppression totale"| w1["Ne rien annuler<br/>la suppression se termine vers l'avant"]
-    w1 --> w2["Reprendre les étapes restantes<br/>conteneurs de containers_left, entrées de menu, icônes, données cochées"]
+    w1 --> w2["Reprendre les étapes restantes<br/>conteneurs de containers_left, entrées de menu, icônes,<br/>données de data_paths_to_delete revérifiées une à une"]
+
+    kind -->|"Réparation de lanceur"| r1["Réécrire les .desktop de target_paths<br/>avec le chemin stable actuel, écriture atomique<br/>chaque écriture est répétable sans danger"]
+    r1 --> r2{"Tous les .desktop sont réécrits ?"}
+    r2 -->|Oui| r3["Passer l'application ok, effacer la raison<br/>écriture atomique"]
+    r2 -->|Non| r4["Garder needs_repair, raison launcher_path_changed<br/>signaler l'échec"]
 
     i7 --> clean
     u3 --> clean
     u4 --> clean
+    r3 --> clean
+    r4 --> clean
     d2 --> clean
     w2 --> clean
 
-    clean["Supprimer le .deb temporaire<br/>et libérer le verrou d'opération"] --> done{"Tout a été défait ou terminé ?"}
+    clean["Supprimer le .deb temporaire<br/>libérer le verrou d'opération<br/>demander l'armement de la minuterie si un conteneur tourne sans référence"] --> done{"Tout a été défait ou terminé ?"}
     done -->|Oui| okEnd["Effacer le journal d'opération"]
     done -->|Non| keepJ["Conserver le journal<br/>marquer l'élément à réparer<br/>reprendre au prochain démarrage"]
     okEnd --> msg["Informer l'utilisateur<br/>erreur expliquée et conseil, ou simple confirmation d'annulation après un refus"]

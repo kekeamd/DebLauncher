@@ -23,7 +23,7 @@ sequenceDiagram
         Note over RUN,NOTIF: Fin
     else Verrou obtenu
         LOCK->>LOCK: Supprime les références périmées, processus disparu ou PID réutilisé
-        alt Mise à jour ou désinstallation de cette application en cours
+        alt Mise à jour, désinstallation ou réparation de lanceur de cette application en cours
             RUN->>NOTIF: Une opération est en cours sur cette application, réessayez plus tard
             RUN->>LOCK: Libère le verrou
             Note over RUN,NOTIF: Fin
