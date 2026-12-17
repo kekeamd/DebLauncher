@@ -1267,6 +1267,80 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertIsNone(state["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 
+    def test_install_state_write_failure_after_menu_rolls_back(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["uninstall-package"] = {
+            "remove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "clean": {"returncode": 0, "stdout": "", "stderr": ""},
+        }
+        original_save = self.controller._save
+        failed = {"done": False}
+
+        def failing_save():
+            pending = self.controller.state.get("pending_operation") or {}
+            if pending.get("created_paths") and not failed["done"]:
+                failed["done"] = True
+                raise OSError("disque plein")
+            return original_save()
+
+        self.controller._save = failing_save
+        error = self.assert_controller_error(
+            "state_write_failed",
+            lambda: self.controller.install_deb(self.make_source(), FakePrompts()),
+        )
+        self.assertEqual(error.code, "state_write_failed")
+        self.assertTrue(self.host.calls_for("uninstall-package"))
+        removed = {
+            payload["path"]
+            for payload in self.host.calls_for("remove-managed-file")
+        }
+        self.assertEqual(removed, {DESKTOP_PATH, ICON_PATH})
+        state = self.store.load().state
+        self.assertEqual(state["apps"], [])
+        self.assertIsNone(state["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_final_state_write_failure_rolls_back(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["uninstall-package"] = {
+            "remove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "clean": {"returncode": 0, "stdout": "", "stderr": ""},
+        }
+        original_save = self.controller._save
+        failed = {"done": False}
+
+        def failing_save():
+            state = self.controller.state
+            if (
+                state.get("apps")
+                and state.get("pending_operation") is None
+                and not failed["done"]
+            ):
+                failed["done"] = True
+                raise OSError("disque plein")
+            return original_save()
+
+        self.controller._save = failing_save
+        error = self.assert_controller_error(
+            "state_write_failed",
+            lambda: self.controller.install_deb(self.make_source(), FakePrompts()),
+        )
+        self.assertEqual(error.code, "state_write_failed")
+        self.assertTrue(self.host.calls_for("uninstall-package"))
+        removed = {
+            payload["path"]
+            for payload in self.host.calls_for("remove-managed-file")
+        }
+        self.assertEqual(removed, {DESKTOP_PATH, ICON_PATH})
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
     def test_install_package_status_unavailable_keeps_installation(self):
         self.startup_with(base_state(containers=[make_container()]))
         configure_install_responses(self.host)

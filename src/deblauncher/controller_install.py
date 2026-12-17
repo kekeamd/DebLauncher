@@ -196,6 +196,12 @@ class InstallMixin:
 
     def _rollback_install(self, container, package, new_containers, code, message, tracker=None):
         cleanup_ok = True
+        pending = self.state.get("pending_operation")
+        created_paths = (
+            list(pending.get("created_paths") or [])
+            if isinstance(pending, dict)
+            else []
+        )
         status = None
         try:
             status = self.host.call(
@@ -225,6 +231,19 @@ class InstallMixin:
                     cleanup_ok = False
             except HostBridgeError:
                 cleanup_ok = False
+        remaining_paths = []
+        for path in created_paths:
+            try:
+                result = self.host.call("remove-managed-file", {"path": path})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
+            except HostBridgeError:
+                success = False
+            if not success:
+                remaining_paths.append(path)
+        if remaining_paths:
+            cleanup_ok = False
         if isinstance(new_containers, str):
             new_containers = [new_containers]
         new_list = list(new_containers or [])
@@ -248,16 +267,18 @@ class InstallMixin:
             else:
                 cleanup_ok = False
                 remaining_new.append(new_container)
-        pending = self.state.get("pending_operation")
-        if new_list:
-            if remaining_new:
-                if isinstance(pending, dict):
-                    pending["created_containers"] = remaining_new
-            else:
-                cleanup_ok = True
+        if new_list and not remaining_new and not remaining_paths:
+            cleanup_ok = True
         if cleanup_ok:
             self.state["pending_operation"] = None
-        self._save()
+        elif isinstance(pending, dict):
+            pending["created_paths"] = remaining_paths
+            if new_list:
+                pending["created_containers"] = remaining_new
+        try:
+            self._save()
+        except Exception:
+            pass
         raise ControllerError(code, message)
 
     def _rollback_update(self, app, container, package, new_version, code, message):
@@ -520,6 +541,39 @@ class InstallMixin:
                         str(error),
                         tracker,
                     )
+                created_paths = list(menu["desktop_paths"]) + list(
+                    menu["icon_paths"]
+                )
+                try:
+                    pending = self.state.get("pending_operation")
+                    if isinstance(pending, dict):
+                        pending["created_paths"] = created_paths
+                        self._save()
+                    else:
+                        self._journal(
+                            OP_INSTALL,
+                            container_name=selected,
+                            package_name=package,
+                            step="installing",
+                            created_paths=created_paths,
+                            created_containers=list(created_containers),
+                        )
+                except Exception as error:
+                    new_names = list(created_containers)
+                    created_containers = []
+                    try:
+                        self._rollback_install(
+                            selected,
+                            package,
+                            new_names,
+                            "state_write_failed",
+                            "Impossible d'enregistrer l'état local.",
+                            tracker,
+                        )
+                    except ControllerError as rollback_error:
+                        if rollback_error.code == "state_write_failed":
+                            raise rollback_error from error
+                        raise
                 timestamp = self._timestamp()
                 display_name = menu["display_name"]
                 hints = _clean_hints(menu["hints"]) or _dedupe([package, display_name])
@@ -539,8 +593,34 @@ class InstallMixin:
                     "updated_at": timestamp,
                 }
                 self.state["apps"].append(app)
+                pending_before = self.state.get("pending_operation")
                 self.state["pending_operation"] = None
-                self._save()
+                try:
+                    self._save()
+                except Exception as error:
+                    if app in self.state.get("apps", []):
+                        self.state["apps"].remove(app)
+                    if isinstance(pending_before, dict):
+                        pending_before["created_paths"] = created_paths
+                        pending_before["created_containers"] = list(
+                            created_containers
+                        )
+                        self.state["pending_operation"] = pending_before
+                    new_names = list(created_containers)
+                    created_containers = []
+                    try:
+                        self._rollback_install(
+                            selected,
+                            package,
+                            new_names,
+                            "state_write_failed",
+                            "Impossible d'enregistrer l'état local.",
+                            tracker,
+                        )
+                    except ControllerError as rollback_error:
+                        if rollback_error.code == "state_write_failed":
+                            raise rollback_error from error
+                        raise
                 created_containers = []
                 try:
                     self.host.call("apt-clean", {"container": selected})

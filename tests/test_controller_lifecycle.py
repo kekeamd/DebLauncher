@@ -644,6 +644,38 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(pending["type"], OP_INSTALL)
         self.assertIn(DESKTOP_PATH, pending["created_paths"])
 
+    def test_startup_resume_install_removes_stray_desktop_after_menu(self):
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_INSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            created_paths=[],
+            created_containers=[],
+        )
+        self.store.save(state)
+        self.host.responses["package-status"] = package_status(installed=True)
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(installed=True),
+        }
+        self.successful_uninstall_package()
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(path=DESKTOP_PATH),
+                scan_entry(path=OTHER_DESKTOP_PATH, package="autre"),
+            ]
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("remove-managed-file"),
+            [{"path": DESKTOP_PATH}],
+        )
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+
     def test_startup_resume_update_package_absent_marks_update_incomplete(self):
         app = make_app(app_id="gimp", package="gimp", version="1.0-1")
         state = base_state(apps=[app], containers=[make_container()])

@@ -661,15 +661,58 @@ class ControllerBase:
                         return
                     if not isinstance(response, dict) or not _result_ok(response.get("remove")):
                         return
-        for index, path in enumerate(paths):
+        remaining_paths = []
+        attempted_paths = set()
+        for path in paths:
+            attempted_paths.add(path)
             try:
-                self.host.call("remove-managed-file", {"path": path})
+                result = self.host.call("remove-managed-file", {"path": path})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
             except HostBridgeError:
-                pending["created_paths"] = paths[index:]
-                pending["created_containers"] = containers
-                self._save()
-                return
-        for index, name in enumerate(containers):
+                success = False
+            if not success:
+                remaining_paths.append(path)
+        if is_valid_container_name(container) and package:
+            referenced = set()
+            for app in self.state.get("apps", []):
+                for key in ("desktop_entry_paths", "icon_paths"):
+                    values = app.get(key)
+                    if isinstance(values, list):
+                        referenced.update(values)
+            try:
+                scan = self.host.call("scan-desktop-entries", {})
+            except HostBridgeError:
+                scan = None
+            entries = scan.get("entries", []) if isinstance(scan, dict) else []
+            if not isinstance(entries, list):
+                entries = []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                path = entry.get("path")
+                if not isinstance(path, str) or not os.path.isabs(path):
+                    continue
+                if (
+                    entry.get("container") != container
+                    or entry.get("package") != package
+                ):
+                    continue
+                if path in referenced or path in attempted_paths:
+                    continue
+                attempted_paths.add(path)
+                try:
+                    result = self.host.call("remove-managed-file", {"path": path})
+                    success = isinstance(result, dict) and (
+                        result.get("removed") or result.get("already_absent")
+                    )
+                except HostBridgeError:
+                    success = False
+                if not success:
+                    remaining_paths.append(path)
+        remaining_containers = []
+        for name in containers:
             try:
                 result = self.host.call("destroy-container", {"name": name})
                 success = isinstance(result, dict) and (
@@ -678,10 +721,8 @@ class ControllerBase:
             except HostBridgeError:
                 success = False
             if not success:
-                pending["created_paths"] = []
-                pending["created_containers"] = containers[index:]
-                self._save()
-                return
+                remaining_containers.append(name)
+                continue
             self._remove_container_record_if_new(name)
             self._orphans = [
                 item for item in self._orphans
@@ -689,6 +730,11 @@ class ControllerBase:
             ]
             if tracker is not None:
                 tracker.discard(name)
+        if remaining_paths or remaining_containers:
+            pending["created_paths"] = remaining_paths
+            pending["created_containers"] = remaining_containers
+            self._save()
+            return
         self.state["pending_operation"] = None
         self._save()
 
