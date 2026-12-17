@@ -116,3 +116,29 @@ Adapter le chemin et la version de Python au système.
 ### « Package 'gtk4' not found » ou « Run-time dependency gtk4 found: NO » avec Meson
 
 `pkg-config` ne trouve pas GTK4 sur l'hôte. La compilation locale demande les fichiers de développement de GTK4 ≥ 4.24 et de Libadwaita ≥ 1.10. Bazzite et Fedora immuable ne les fournissent pas dans le système de base, et les versions de l'hôte peuvent être plus anciennes que celles du runtime GNOME 51. Utiliser la méthode Flatpak, qui fournit les bonnes versions dans le SDK.
+
+## Outils nécessaires à la compilation
+
+### Méthode Flatpak
+
+- `flatpak` ;
+- `flatpak-builder` ;
+- le SDK `org.gnome.Sdk//51` : Meson, Ninja, Blueprint, gettext, Python 3, PyGObject, GTK4 ≥ 4.24, Libadwaita ≥ 1.10, GLib, pkg-config et les outils post-installation ;
+- le runtime `org.gnome.Platform//51` pour lancer l'application.
+
+### Méthode Meson locale
+
+- Python 3.9 ou plus récent avec PyGObject (voir `requirements.txt`) ;
+- Meson ≥ 1.0 ;
+- Ninja ;
+- `blueprint-compiler` (Blueprint) ;
+- `gettext` (`msgfmt`, `xgettext`, `msgmerge`) ;
+- `pkg-config` (ou `pkgconf`) ;
+- les outils GLib (`glib-compile-resources`) ;
+- GTK4 ≥ 4.24 avec les fichiers de développement (`gtk4.pc`) ;
+- Libadwaita ≥ 1.10 avec les fichiers de développement (`libadwaita-1.pc`) ;
+- pour `meson install` : `update-desktop-database` et `gtk4-update-icon-cache`.
+
+### Tests
+
+- Python 3 uniquement (bibliothèque standard : `unittest`, `ast`, etc.) ; aucune dépendance externe.
