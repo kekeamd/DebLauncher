@@ -135,7 +135,7 @@ class AppsMixin:
             containers.append(
                 {
                     "name": container_name,
-                    "primary": False,
+                    "primary": container_name == PRIMARY_CONTAINER,
                     "image": DEBIAN_IMAGE,
                     "order": next_order,
                 }
@@ -529,6 +529,7 @@ class AppsMixin:
             pending = self._journal(
                 OP_REMOVE_ALL,
                 containers_left=list(targets),
+                managed_files=list(managed_files),
                 data_paths_to_delete=list(data_paths),
                 step="removing",
             )
@@ -552,10 +553,16 @@ class AppsMixin:
                     item for item in self.state.get("containers", [])
                     if item.get("name") != name
                 ]
+                self._orphans = [
+                    item for item in self._orphans
+                    if item.get("name") != name
+                ]
+            managed_files_left = []
             for path in managed_files:
                 try:
                     self.host.call("remove-managed-file", {"path": path})
                 except HostBridgeError as error:
+                    managed_files_left.append(path)
                     errors.append(str(error))
             data_paths_left = []
             for path in data_paths:
@@ -565,9 +572,10 @@ class AppsMixin:
                     data_paths_left.append(path)
                     errors.append(str(error))
             self.state["apps"] = []
-            if containers_left or data_paths_left or errors:
+            if containers_left or managed_files_left or data_paths_left:
                 pending["step"] = "cleanup"
                 pending["containers_left"] = containers_left
+                pending["managed_files"] = managed_files_left
                 pending["data_paths_to_delete"] = data_paths_left
             else:
                 self.state["pending_operation"] = None

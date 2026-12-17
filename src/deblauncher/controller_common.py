@@ -343,7 +343,7 @@ class ControllerBase:
         try:
             scan = self.host.call("scan-desktop-entries", {})
         except HostBridgeError:
-            scan = {"entries": []}
+            return False
         entries = scan.get("entries", []) if isinstance(scan, dict) else []
         if not isinstance(entries, list):
             entries = []
@@ -357,7 +357,7 @@ class ControllerBase:
                 try:
                     info_cache[container] = self.host.call("container-info", {"name": container})
                 except HostBridgeError:
-                    info_cache[container] = {"exists": False}
+                    continue
             info = info_cache[container]
             reason = ""
             if not isinstance(info, dict) or not info.get("exists"):
@@ -521,6 +521,32 @@ class ControllerBase:
         self.state["pending_operation"] = None
         self._save()
 
+    def _menu_matches_version(self, app, version):
+        expected = list(app.get("desktop_entry_paths") or [])
+        if not expected:
+            return True
+        try:
+            scan = self.host.call("scan-desktop-entries", {})
+        except HostBridgeError:
+            return False
+        entries = scan.get("entries", []) if isinstance(scan, dict) else []
+        if not isinstance(entries, list):
+            return False
+        for path in expected:
+            candidates = [
+                entry for entry in entries
+                if isinstance(entry, dict)
+                and entry.get("path") == path
+                and entry.get("container") == app.get("container_name")
+                and entry.get("package") == app.get("package_name")
+                and entry.get("version") == version
+                and entry.get("try_exec")
+                and entry.get("exec")
+            ]
+            if not any(self._entry_uses_current_path(entry) for entry in candidates):
+                return False
+        return True
+
     def _resume_update(self, pending):
         container = pending.get("container_name", "")
         package = pending.get("package_name", "")
@@ -552,7 +578,22 @@ class ControllerBase:
         installed = bool(status.get("installed")) and raw_status == "install ok installed"
         if app is not None:
             if installed:
-                if not (
+                installed_version = str(status.get("version") or "")
+                if installed_version and installed_version != app.get("version"):
+                    try:
+                        validate_version(installed_version)
+                    except VersionError:
+                        app["status"] = STATUS_NEEDS_REPAIR
+                        app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+                    else:
+                        app["version"] = installed_version
+                        if self._menu_matches_version(app, installed_version):
+                            app["status"] = STATUS_OK
+                            app["repair_reason"] = ""
+                        else:
+                            app["status"] = STATUS_NEEDS_REPAIR
+                            app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+                elif not (
                     app.get("status") == STATUS_NEEDS_REPAIR
                     and app.get("repair_reason") == REPAIR_UPDATE_INCOMPLETE
                 ):
@@ -612,14 +653,39 @@ class ControllerBase:
                 and item.get("container_name") == container
             )
         ]
-        if remaining:
+        left_containers = []
+        for name in list(pending.get("containers_left") or []):
+            try:
+                result = self.host.call("destroy-container", {"name": name})
+                success = isinstance(result, dict) and (
+                    result.get("removed") or result.get("already_absent")
+                )
+            except HostBridgeError:
+                success = False
+            if success:
+                self.state["containers"] = [
+                    item for item in self.state.get("containers", [])
+                    if item.get("name") != name
+                ]
+                self._orphans = [
+                    item for item in self._orphans
+                    if item.get("name") != name
+                ]
+            else:
+                left_containers.append(name)
+        if remaining or left_containers:
             pending["data_paths_to_delete"] = remaining
+            if left_containers:
+                pending["containers_left"] = left_containers
+            else:
+                pending.pop("containers_left", None)
         else:
             self.state["pending_operation"] = None
         self._save()
 
     def _resume_remove_all(self, pending):
         containers = list(pending.get("containers_left") or [])
+        managed_files = list(pending.get("managed_files") or [])
         data_paths = list(pending.get("data_paths_to_delete") or [])
         left_containers = []
         for name in containers:
@@ -632,6 +698,16 @@ class ControllerBase:
                 item for item in self.state.get("containers", [])
                 if item.get("name") != name
             ]
+            self._orphans = [
+                item for item in self._orphans
+                if item.get("name") != name
+            ]
+        left_files = []
+        for path in managed_files:
+            try:
+                self.host.call("remove-managed-file", {"path": path})
+            except HostBridgeError:
+                left_files.append(path)
         left_paths = []
         for path in data_paths:
             try:
@@ -639,8 +715,9 @@ class ControllerBase:
             except HostBridgeError:
                 left_paths.append(path)
         self.state["apps"] = []
-        if left_containers or left_paths:
+        if left_containers or left_files or left_paths:
             pending["containers_left"] = left_containers
+            pending["managed_files"] = left_files
             pending["data_paths_to_delete"] = left_paths
         else:
             self.state["pending_operation"] = None
@@ -672,7 +749,11 @@ class ControllerBase:
                 keys = parse_desktop_keys(rewritten)
             except DesktopError:
                 return
-            if app is not None and keys.get("X-DebLauncher-Container") != app.get("container_name"):
+            if app is not None and (
+                keys.get("X-DebLauncher-Container") != app.get("container_name")
+                or keys.get("X-DebLauncher-Package") != app.get("package_name")
+                or keys.get("X-DebLauncher-Version") != app.get("version")
+            ):
                 return
             prepared.append((path, rewritten))
         for path, content in prepared:
