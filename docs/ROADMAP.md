@@ -65,16 +65,22 @@ Option pour créer un conteneur avec un dossier personnel séparé (`distrobox c
 ## Réparation guidée
 
 - Bouton « Réparer » sur une application marquée « à réparer » : démarrer le conteneur, vérifier le paquet, régénérer le lanceur et l'icône depuis les fichiers du paquet.
-- Aujourd'hui, la seule réparation est de réinstaller avec un `.deb`.
+- Aujourd'hui, la réparation se limite à régénérer un lanceur dont le chemin a changé, ou à réinstaller avec un `.deb`.
 
 ## Reprise d'un état perdu ou inconnu
 
-- Reconstruire la liste des applications depuis les lanceurs marqués DebLauncher et les conteneurs `deblauncher*` existants.
-- Lister les conteneurs ou lanceurs absents de l'état local, avec le choix de les adopter ou de les nettoyer. Jamais de suppression automatique.
+La v1 couvre le cas principal. Si l'état local est perdu, les conteneurs portant l'étiquette DebLauncher sont retrouvés par inspection. Les applications qui ont une entrée de menu sont reconstruites depuis leurs `.desktop`, avec le statut « à réparer ». L'utilisateur choisit d'adopter, de supprimer ou d'ignorer chaque conteneur.
+
+Reste hors v1 :
+
+- Retrouver les paquets sans entrée de menu dans un conteneur adopté.
+- Adopter un conteneur sans étiquette (créé à la main), avec accord explicite.
+- Relire la version réellement installée au premier démarrage d'un conteneur adopté, pour lever le statut « à réparer » sans réinstaller.
+- Lister les `.desktop` marqués DebLauncher dont le conteneur n'existe plus, avec le choix de les nettoyer.
 
 ## Nettoyage après une désinstallation directe du Flatpak
 
-- Outil ou commande qui supprime les conteneurs `deblauncher*` restés dans Podman quand le Flatpak a été désinstallé sans passer par « Supprimer DebLauncher ».
+- Outil ou commande qui supprime les conteneurs étiquetés DebLauncher restés dans Podman quand le Flatpak a été désinstallé sans passer par « Supprimer DebLauncher ».
 
 ## Paquets sans entrée de menu
 
