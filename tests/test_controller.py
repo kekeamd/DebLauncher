@@ -226,13 +226,16 @@ def configure_install_responses(
 
 class ControllerTestBase(unittest.TestCase):
     def setUp(self):
+        from test_controller_fakehost import StrictFakeHost
+
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.data_dir = os.path.join(self.temp.name, "data")
         self.work_dir = os.path.join(self.data_dir, "work")
         os.makedirs(self.work_dir)
         self.store = StateStore(self.data_dir)
-        self.host = FakeHost()
+        self.host = StrictFakeHost()
+        self.host.state_provider = lambda: self.store.load().state
         self.controller = DebLauncherController(
             store=self.store,
             host=self.host,
@@ -1103,7 +1106,7 @@ class RepairLauncherTest(ControllerTestBase):
         self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
         self.assertEqual(saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED)
         pending = saved["pending_operation"]
-        self.assertIsNotNone(pending)
+        self.assertIsNotNone(saved["pending_operation"])
         self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
         self.assertEqual(
             pending["target_paths"],
