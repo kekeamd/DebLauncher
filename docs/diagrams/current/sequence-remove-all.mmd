@@ -19,7 +19,9 @@ sequenceDiagram
         Note over UI,CORE: Fin
     end
 
-    CORE->>HOST: Vérifie qu'aucune application installée ne tourne
+    CORE->>HOST: Cherche les conteneurs portant l'étiquette DebLauncher et absents de l'état local
+    HOST-->>CORE: Liste des conteneurs non suivis, inspection seule
+    CORE->>HOST: Vérifie qu'aucune application installée ne tourne, dans les conteneurs suivis ou non
     opt Échec : des applications tournent
         CORE-->>UI: Liste les applications à fermer avant de réessayer
         Note over UI,CORE: Fin, le verrou est libéré
@@ -28,25 +30,26 @@ sequenceDiagram
     CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
     CORE->>HOST: Contrôle chaque chemin
     HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
-    CORE-->>UI: Affiche le résumé : applications, conteneurs, entrées de menu, et dossiers de données décochés par défaut
-    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent.
+    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
+    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
-    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec le choix
-    loop Pour chaque conteneur enregistré
+    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec les dossiers cochés et la liste des conteneurs à supprimer
+    loop Pour chaque conteneur, suivi ou étiqueté DebLauncher
         CORE->>HOST: Arrête et détruit le conteneur
         HOST->>DBX: distrobox stop puis distrobox rm
         opt Échec : le conteneur ne peut pas être supprimé
-            CORE->>CORE: Note le conteneur restant dans le journal et continue avec les autres
+            CORE->>CORE: Le conteneur reste dans containers_left du journal, on continue avec les autres
         end
+        CORE->>CORE: Retire de containers_left chaque conteneur supprimé
     end
 
     CORE->>HOST: Retire toutes les entrées de menu et les icônes
-    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local
+    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local, et les .desktop marqués DebLauncher restés sans enregistrement
 
     opt Suppression des données demandée
-        CORE->>CORE: Revérifie chaque chemin juste avant de supprimer
+        CORE->>CORE: Relit les dossiers cochés dans le journal et revérifie chacun juste avant de supprimer
         CORE->>HOST: Supprime uniquement les dossiers cochés
     end
 

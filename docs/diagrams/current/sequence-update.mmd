@@ -3,6 +3,7 @@
 %% Convention : un bloc « Échec » met fin à l'opération après le traitement décrit dans activity-rollback.mmd.
 %% Rien n'est installé sans que l'utilisateur ait vu et accepté le plan.
 %% Les métadonnées sont lues dans le conteneur de l'application, jamais dans un autre conteneur.
+%% Les .desktop sont réécrits avec le chemin stable actuel active/files, jamais avec un chemin de commit.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -50,7 +51,7 @@ sequenceDiagram
             CORE-->>UI: Demande de la fermer avant de réessayer
         end
 
-        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente
+        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente (previous_version)
         CORE->>HOST: Prépare APT dans le conteneur de l'application
         HOST->>DBX: distrobox enter conteneur -- apt-get update
         CORE->>HOST: Simule la mise à jour
@@ -77,9 +78,9 @@ sequenceDiagram
             CORE->>HOST: Relit les fichiers du paquet
             HOST->>DBX: dpkg -L paquet
             DBX-->>HOST: Liste des fichiers du paquet
-            CORE->>HOST: Met à jour le lanceur, le .desktop et l'icône
-            HOST->>MENU: Écrit les nouveaux fichiers puis retire ceux devenus obsolètes
-            CORE->>CORE: Met à jour la version, les chemins et le statut ok dans l'état local, écriture atomique
+            CORE->>HOST: Met à jour le lanceur, le .desktop dont X-DebLauncher-Version, et l'icône
+            HOST->>MENU: Écrit les nouveaux fichiers avec TryExec et Exec vers active/files, puis retire ceux devenus obsolètes
+            CORE->>CORE: Met à jour la version, les chemins, les indices de noms et le statut ok dans l'état local, écriture atomique
             CORE->>CORE: Efface le journal d'opération
             CORE-->>UI: Mise à jour terminée
             Note over CORE,UI: Les données de l'application sont conservées.

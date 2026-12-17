@@ -2,6 +2,7 @@
 %% Installation d'un .deb. Convention : un bloc « Échec » met fin à l'opération après une annulation propre
 %% (voir activity-rollback.mmd). Les étapes suivantes ne sont alors pas exécutées.
 %% Aucune installation et aucune création de conteneur n'ont lieu sans l'accord de l'utilisateur.
+%% Les .desktop pointent vers le chemin stable active/files du Flatpak, jamais vers le dossier d'un commit.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -30,8 +31,9 @@ sequenceDiagram
         opt Échec : l'utilisateur refuse
             CORE-->>UI: Installation annulée, rien n'a été modifié
         end
+        CORE->>CORE: Note le conteneur dans created_containers du journal, avant de le créer
         CORE->>HOST: Crée le conteneur principal
-        HOST->>DBX: distrobox create
+        HOST->>DBX: distrobox create, avec l'étiquette Podman DebLauncher
     end
     CORE->>HOST: Démarre le conteneur principal si nécessaire
     HOST->>DBX: Démarrage puis apt-get update, car une image neuve n'a pas d'index APT
@@ -89,7 +91,7 @@ sequenceDiagram
             CORE->>HOST: Intègre l'application au menu
             HOST->>DBX: dpkg -L paquet, pour trouver les .desktop et les icônes
             DBX-->>HOST: Liste des fichiers du paquet
-            HOST->>MENU: Crée le .desktop marqué DebLauncher avec TryExec et Exec vers le script du Flatpak, et copie l'icône dans le dossier de données du Flatpak
+            HOST->>MENU: Crée le .desktop marqué DebLauncher avec TryExec et Exec vers le script du Flatpak par le chemin stable active/files, et copie l'icône dans le dossier de données du Flatpak. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version.
             opt Échec : le lanceur ou l'icône ne peuvent pas être créés
                 CORE-->>UI: Erreur explicite, le paquet est retiré
             end
@@ -98,7 +100,9 @@ sequenceDiagram
             Note over CORE,UI: L'application est suivie mais ne peut pas être lancée depuis DebLauncher.
         end
 
-        CORE->>CORE: Enregistre l'application dans l'état local, écriture atomique
+        CORE->>CORE: Relève les indices de noms de l'application
+        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, écriture atomique
         opt Échec : l'état local ne peut pas être écrit
             CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
         end

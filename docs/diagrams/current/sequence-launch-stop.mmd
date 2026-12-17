@@ -11,7 +11,7 @@ sequenceDiagram
     participant APP as Application dans le conteneur
     participant NOTIF as Notifications
 
-    Note over RUN,NOTIF: Le conteneur et la commande sont écrits dans le .desktop, donc le lancement ne dépend pas de l'état local. Le lanceur appartient au Flatpak : s'il est désinstallé, TryExec échoue et l'entrée disparaît du menu.
+    Note over RUN,NOTIF: Le conteneur et la commande sont écrits dans le .desktop, donc le lancement ne dépend pas de l'état local. Le lanceur appartient au Flatpak et Exec utilise le chemin stable active/files : l'entrée reste valide après flatpak update, et disparaît si le Flatpak est désinstallé.
     Note over RUN,NOTIF: Un bloc d'échec se termine toujours par une notification, car il n'y a pas de fenêtre DebLauncher à ce moment.
 
     U->>MENU: Clique sur une application installée
