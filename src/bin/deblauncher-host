@@ -1132,6 +1132,17 @@ def op_install_menu_entry(payload):
     if icon_data is not None:
         try:
             _atomic_write_bytes(icon_path, icon_data, mode=0o644)
+        except OSError as error:
+            try:
+                os.unlink(desktop_path)
+            except OSError:
+                pass
+            raise HostError(
+                "menu_failed",
+                "Impossible d'écrire l'icône de l'application.",
+                str(error),
+            ) from error
+        try:
             icons_dir = _icons_dir()
             for extension in (".png", ".svg", ".xpm"):
                 old_icon = os.path.join(icons_dir, app_id + extension)
