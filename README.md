@@ -80,6 +80,7 @@ Ces garde-fous protègent contre les erreurs et les entrées malveillantes venan
 
 ## Documentation
 
+- [Compiler, tester et lancer DebLauncher](HOWTOCOMPILE.md) : commandes de compilation, de test et de lancement.
 - [Aperçu des diagrammes](docs/diagrams/preview.md) : diagrammes Mermaid affichés par GitHub.
 - [Documentation des diagrammes](docs/diagrams/README.md) : rôle de `current/` et `initial/`, liste des diagrammes.
 - [Pistes futures](docs/ROADMAP.md) : évolutions hors v1.
