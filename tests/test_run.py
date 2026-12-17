@@ -10,6 +10,8 @@ import io
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -445,6 +447,25 @@ class LockAndNotifyTest(RunnerTestBase):
         finally:
             os.close(fd)
 
+    def test_acquire_lock_notifies_once_after_wait_notice(self):
+        path = os.path.join(self.data, "locks", "container-deblauncher.lock")
+        busy = OSError(errno.EAGAIN, "occupé")
+        on_wait = mock.Mock()
+        with mock.patch.object(
+            self.module.fcntl, "flock", side_effect=[busy, busy, None]
+        ), mock.patch.object(self.module.time, "sleep"), \
+             mock.patch.object(
+                 self.module.time, "monotonic", side_effect=[0.0, 0.0, 3.0]
+             ):
+            fd = self.module._acquire_lock(
+                path, 10.0, on_wait=on_wait, wait_notice=2.0
+            )
+        self.assertIsNotNone(fd)
+        try:
+            on_wait.assert_called_once_with()
+        finally:
+            os.close(fd)
+
     def test_acquire_lock_times_out_when_held(self):
         path = os.path.join(self.data, "locks", "container-deblauncher.lock")
         first = self.module._acquire_lock(path, 0.1)
@@ -587,7 +608,7 @@ class MainTest(RunnerTestBase):
             with mock.patch.object(
                 self.module, "_parse_args",
                 return_value=("deblauncher", "gimp", ["gimp"]),
-            ), mock.patch.object(self.module, "REF_LOCK_TIMEOUT", 0.0), \
+            ), mock.patch.object(self.module, "LAUNCH_LOCK_TIMEOUT", 0.0), \
                  mock.patch.object(self.module, "_notify") as notify, \
                  mock.patch.object(self.module.subprocess, "run") as run:
                 code = self.module.main(["deblauncher-run"])
@@ -600,6 +621,53 @@ class MainTest(RunnerTestBase):
         finally:
             fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
+
+    def test_launch_waits_past_ref_timeout_for_container_lock(self):
+        self.assertGreater(self.module.LAUNCH_LOCK_TIMEOUT, 120)
+        lock_path = os.path.join(
+            self.module._locks_dir(), "container-deblauncher.lock"
+        )
+        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def release_later():
+            time.sleep(0.15)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+        releaser = threading.Thread(target=release_later)
+        releaser.start()
+        try:
+            with mock.patch.object(
+                self.module, "_parse_args",
+                return_value=("deblauncher", "gimp", ["gimp"]),
+            ), mock.patch.object(self.module, "REF_LOCK_TIMEOUT", 0.05), \
+                 mock.patch.object(self.module, "_remove_stale_refs"), \
+                 mock.patch.object(
+                     self.module, "_abort_if_operation", return_value=False
+                 ), \
+                 mock.patch.object(
+                     self.module, "_container_running", return_value=True
+                 ), \
+                 mock.patch.object(self.module, "_cancel_timer"), \
+                 mock.patch.object(self.module, "_arm_timer"), \
+                 mock.patch.object(self.module, "_notify") as notify, \
+                 mock.patch.object(
+                     self.module.subprocess, "run", return_value=proc(0, "", "")
+                 ):
+                code = self.module.main(["deblauncher-run"])
+            self.assertEqual(code, 0)
+            self.assertFalse(
+                any(
+                    call.args
+                    and call.args[0] == "Le conteneur est occupé, réessayez dans un instant."
+                    for call in notify.call_args_list
+                )
+            )
+        finally:
+            releaser.join()
+            self.assertEqual(self.refs_entries(), [])
 
     def test_operation_in_progress_returns_1_without_ref_or_launch(self):
         self.write_state(
