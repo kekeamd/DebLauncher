@@ -121,9 +121,11 @@ PYTHONPATH="$HOME/.local/lib/python3/dist-packages" ~/.local/bin/io.github.kekea
 
 Adapter le chemin et la version de Python au système.
 
+**Installation dans une Distrobox** : le dossier personnel est partagé avec l'hôte. L'entrée du menu créée par `meson install` apparaît donc aussi sur l'hôte, mais l'application installée localement ne peut pas s'y lancer : elle a besoin de l'environnement de la Distrobox (PyGObject, GTK4, Libadwaita et chemins du conteneur). C'est normal. L'application se lance dans la Distrobox et l'entrée du menu se retire avec la procédure ci-dessous.
+
 ### 4. Désinstaller
 
-Pour retirer les fichiers installés par `meson install`, sans toucher à l'état ni aux données des applications :
+Pour retirer les fichiers installés par `meson install`, sans toucher à l'état ni aux données des applications, lancer la commande dans la même Distrobox et avec le même dossier `_build` que l'installation :
 
 ```bash
 meson install -C _build --dry-run
@@ -134,30 +136,38 @@ La première commande affiche ce qui a été installé. La seconde supprime les 
 
 Si l'installation a utilisé un autre préfixe que `$HOME/.local`, remettre ce préfixe dans `meson setup` ou `meson configure _build --prefix=...` avant `ninja -C _build uninstall`, pour que Meson retrouve les fichiers installés. Si l'installation a été faite depuis un autre dossier de compilation, lancer `ninja -C <dossier> uninstall` depuis ce dossier.
 
-Si l'application reste dans le menu des applications :
+#### Retirer l'entrée du menu à la main
 
-1. Vérifier si l'entrée du menu existe encore :
+Si `_build` a été supprimé, si la Distrobox a été recréée ou si l'application reste dans le menu de l'hôte après `ninja uninstall`, supprimer l'entrée et les fichiers associés à la main. Cette commande peut être lancée depuis l'hôte ou depuis la Distrobox : le dossier `$HOME/.local` est le même.
 
-   ```bash
-   ls -l "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
-   ```
+```bash
+rm -f "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
+rm -f "$HOME/.local/share/metainfo/io.github.kekeamd.DebLauncher.metainfo.xml"
+rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.kekeamd.DebLauncher.svg"
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+gtk4-update-icon-cache "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+```
 
-   Si ce fichier est présent, le supprimer et mettre à jour la base des applications :
+Pour retirer aussi les fichiers du programme et le module Python, compléter si nécessaire (adapter le chemin Python affiché par `meson install --dry-run` avant de supprimer `_build`) :
 
-   ```bash
-   rm -f "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
-   update-desktop-database "$HOME/.local/share/applications"
-   ```
+```bash
+rm -f "$HOME/.local/bin/io.github.kekeamd.DebLauncher"
+rm -f "$HOME/.local/bin/deblauncher-host"
+rm -f "$HOME/.local/bin/deblauncher-run"
+rm -rf "$HOME/.local/share/deblauncher"
+for dir in "$HOME"/.local/lib/python*/site-packages/deblauncher "$HOME"/.local/lib/python*/dist-packages/deblauncher; do
+  [ -e "$dir" ] && rm -rf "$dir"
+done
+```
 
-2. Vérifier qu'une version Flatpak n'est pas aussi installée :
+Vérifier ensuite :
 
-   ```bash
-   flatpak list --app | grep io.github.kekeamd.DebLauncher
-   ```
+```bash
+ls -l "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
+flatpak list --app | grep io.github.kekeamd.DebLauncher
+```
 
-   Si elle apparaît, la désinstaller avec `flatpak uninstall --user io.github.kekeamd.DebLauncher` (ou `--system` si elle a été installée pour tout le système). Le menu peut garder une entrée venant du Flatpak même après `ninja uninstall`.
-
-3. Se déconnecter puis se reconnecter à la session : le menu des applications recharge parfois ses entrées seulement au démarrage de la session.
+Si le fichier n'existe plus, l'entrée du menu peut encore rester en cache : se déconnecter puis se reconnecter à la session. Si le Flatpak apparaît, il est indépendant de l'installation Meson : le désinstaller avec `flatpak uninstall --user io.github.kekeamd.DebLauncher` (ou `--system` s'il a été installé pour tout le système).
 
 Pour supprimer ensuite le dossier de compilation :
 
