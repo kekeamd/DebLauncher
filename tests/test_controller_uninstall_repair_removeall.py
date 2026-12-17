@@ -508,7 +508,11 @@ class UninstallSectionNTest(ControllerTestBase):
         )
 
     def test_uninstall_app_primary_does_not_destroy_and_keeps_other_app(self):
-        apps = [self.gimp_app(), self.obsidian_app()]
+        gimp = self.gimp_app()
+        obsidian = self.obsidian_app()
+        obsidian["installed_at"] = "2026-12-16T08:00:00+00:00"
+        obsidian["updated_at"] = "2026-12-16T08:00:00+00:00"
+        apps = [gimp, obsidian]
         self.startup_with(base_state(apps=apps, containers=[make_container()]))
         successful_uninstall_responses(self.host)
         result = self.controller.uninstall_app("gimp", [])
@@ -518,7 +522,10 @@ class UninstallSectionNTest(ControllerTestBase):
         saved = self.store.load().state
         self.assertEqual([app["id"] for app in saved["apps"]], ["obsidian"])
         self.assertEqual(
-            saved["apps"][0]["updated_at"], apps[1]["updated_at"]
+            saved["apps"][0]["installed_at"], "2026-12-16T08:00:00+00:00"
+        )
+        self.assertEqual(
+            saved["apps"][0]["updated_at"], "2026-12-16T08:00:00+00:00"
         )
 
     def test_uninstall_app_primary_arms_timer_when_no_app_remains(self):
@@ -1046,6 +1053,15 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertIsNotNone(pending)
         self.assertEqual(pending["type"], OP_REMOVE_ALL)
         self.assertIn("deblauncher-3", pending["containers_left"])
+        destroyed = {
+            payload["name"]
+            for payload in self.host.calls_for("destroy-container")
+        }
+        self.assertIn("deblauncher-3", destroyed)
+        self.assertIn(PRIMARY_CONTAINER, destroyed)
+        self.assertIn("deblauncher-2", destroyed)
+        self.assertNotIn(PRIMARY_CONTAINER, result["containers_left"])
+        self.assertNotIn("deblauncher-2", result["containers_left"])
 
     def test_remove_all_keeps_primary_container_on_destroy_failure(self):
         self.startup_with(self.apps_and_containers())
@@ -1089,6 +1105,13 @@ class RemoveAllSectionPTest(ControllerTestBase):
             for payload in self.host.calls_for("remove-managed-file")
         }
         self.assertIn(DESKTOP_PATH, removed)
+        self.assertIn(ICON_PATH, removed)
+        self.assertEqual(result["containers_left"], [])
+        destroyed = {
+            payload["name"]
+            for payload in self.host.calls_for("destroy-container")
+        }
+        self.assertEqual(destroyed, {PRIMARY_CONTAINER, "deblauncher-2"})
 
     def test_remove_all_continues_after_icon_removal_failure(self):
         self.startup_with(self.apps_and_containers())
@@ -1103,6 +1126,18 @@ class RemoveAllSectionPTest(ControllerTestBase):
         result = self.controller.remove_all([], confirmed=True)
         self.assertEqual(result["status"], "partial")
         self.assertTrue(result["errors"])
+        removed = {
+            payload["path"]
+            for payload in self.host.calls_for("remove-managed-file")
+        }
+        self.assertIn(ICON_PATH, removed)
+        self.assertIn(DESKTOP_PATH, removed)
+        self.assertEqual(result["containers_left"], [])
+        destroyed = {
+            payload["name"]
+            for payload in self.host.calls_for("destroy-container")
+        }
+        self.assertEqual(destroyed, {PRIMARY_CONTAINER, "deblauncher-2"})
 
     def test_remove_all_lists_all_remaining_data_paths_on_cleanup_failure(self):
         self.startup_with(self.apps_and_containers())
