@@ -16,6 +16,14 @@ L'interface garde une vue digeste et masque par défaut les éléments peu utile
 
 Une option permettra de tout afficher de force, par exemple les détails techniques et les chemins masqués.
 
+## Dépendances restantes après désinstallation
+
+Une dépendance peut rester installée après la désinstallation d'une application : elle sert encore à une autre application, elle a été marquée manuelle, ou l'opération a été interrompue avant `autoremove`.
+
+En v1, DebLauncher ne supprime que les dépendances devenues inutiles et ne touche pas au reste.
+
+Piste future : afficher les paquets orphelins ou marqués manuellement dans un conteneur, expliquer pourquoi ils restent, et proposer un nettoyage contrôlé avec accord de l'utilisateur.
+
 ## Mise à jour automatique des applications
 
 En v1, l'utilisateur fournit un nouveau fichier `.deb`. DebLauncher compare le nom du paquet et la version, puis propose la mise à jour s'il est plus récent.
