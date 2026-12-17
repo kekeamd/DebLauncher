@@ -4,6 +4,8 @@
 
 Ce guide donne les commandes pour tester, compiler et lancer DebLauncher dans son état actuel. L'interface est une démonstration statique : les boutons et les menus ouvrent des écrans d'exemple, sans fonctionnalités réelles.
 
+Si vous utilisez Bazzite ou Fedora immuable, utilisez la méthode Flatpak : elle fournit GTK4 et Libadwaita dans les versions attendues, sans paquet de développement sur l'hôte.
+
 ## Lancer les tests
 
 Les tests unitaires vérifient la cohérence des fichiers (Blueprints, Python, ressources, traductions et empaquetage). Ils n'ont besoin ni de GTK, ni de Flatpak, ni de compilation.
@@ -73,7 +75,7 @@ flatpak-builder --run builddir io.github.kekeamd.DebLauncher.yml io.github.kekea
 
 ## Compiler et lancer avec Meson (build local)
 
-Cette méthode sert au développement sur un système qui fournit les bonnes versions des bibliothèques. Elle demande Meson ≥ 1.0, Ninja, Blueprint, gettext, les outils GLib (`glib-compile-resources`), Python 3 avec PyGObject (voir `requirements.txt`), GTK4 ≥ 4.24 et Libadwaita ≥ 1.10. Le SDK Flatpak `org.gnome.Sdk//51` contient ces outils. Sur un hôte immuable, préférer la méthode Flatpak.
+Cette méthode sert au développement sur un système qui fournit les bonnes versions des bibliothèques. Elle ne fonctionne pas sur Bazzite ni sur Fedora immuable sans paquets de développement compatibles : elle demande Meson ≥ 1.0, Ninja, Blueprint, gettext, les outils GLib (`glib-compile-resources`), Python 3 avec PyGObject (voir `requirements.txt`), GTK4 ≥ 4.24 et Libadwaita ≥ 1.10 avec leurs fichiers de développement (`gtk4.pc`, `libadwaita-1.pc`). Le SDK Flatpak `org.gnome.Sdk//51` contient ces outils. Sur un hôte immuable, préférer la méthode Flatpak.
 
 Sur un système classique, PyGObject s'installe plutôt avec le paquet système (`python3-gi` sur Debian/Ubuntu, `python3-gobject` sur Fedora) qu'avec `pip`, car il dépend de GTK4 et de Libadwaita.
 
@@ -108,3 +110,9 @@ PYTHONPATH=/usr/local/lib/python3.12/site-packages /usr/local/bin/io.github.keke
 ```
 
 Adapter le chemin et la version de Python au système.
+
+## Dépannage
+
+### « Package 'gtk4' not found » ou « Run-time dependency gtk4 found: NO » avec Meson
+
+`pkg-config` ne trouve pas GTK4 sur l'hôte. La compilation locale demande les fichiers de développement de GTK4 ≥ 4.24 et de Libadwaita ≥ 1.10. Bazzite et Fedora immuable ne les fournissent pas dans le système de base, et les versions de l'hôte peuvent être plus anciennes que celles du runtime GNOME 51. Utiliser la méthode Flatpak, qui fournit les bonnes versions dans le SDK.
