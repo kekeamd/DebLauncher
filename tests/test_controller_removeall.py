@@ -271,6 +271,32 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertNotIn(PRIMARY_CONTAINER, result["containers_left"])
         self.assertNotIn("deblauncher-2", result["containers_left"])
 
+    def test_remove_all_reports_message_when_destroy_returns_not_removed_after_error(self):
+        self.startup_with(self.apps_and_containers())
+
+        def destroy_container(payload):
+            if payload["name"] == PRIMARY_CONTAINER:
+                raise HostBridgeError("destroy_failed", "Erreur sur le premier.")
+            return {
+                "name": payload["name"],
+                "removed": False,
+                "already_absent": False,
+            }
+
+        self.host.responses["destroy-container"] = destroy_container
+        result = self.controller.remove_all([], confirmed=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(
+            result["containers_left"], [PRIMARY_CONTAINER, "deblauncher-2"]
+        )
+        self.assertEqual(
+            result["errors"],
+            [
+                "Erreur sur le premier.",
+                "Le conteneur deblauncher-2 n'a pas été supprimé.",
+            ],
+        )
+
     def test_remove_all_keeps_primary_container_on_destroy_failure(self):
         self.startup_with(self.apps_and_containers())
 
