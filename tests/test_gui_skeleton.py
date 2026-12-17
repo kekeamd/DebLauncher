@@ -188,7 +188,7 @@ class GuiSkeletonTest(unittest.TestCase):
             set(classes),
         )
         for info in declarations.values():
-            self.assertIn(os.path.basename(info["file"]), declarations)
+            self.assertTrue(os.path.isfile(info["file"]))
             gtype = info["gtype"]
             cls = classes[gtype]
             expected_ui = os.path.basename(info["file"]).replace(".blp", ".ui")
@@ -259,9 +259,27 @@ class GuiSkeletonTest(unittest.TestCase):
     def test_settings_defaults_match_specification(self):
         """Le réglage d'inactivité reste borné entre 30 secondes et 1 heure, 120 par défaut."""
         text = read(os.path.join(SRC_UI, "settings-dialog.blp"))
-        self.assertIn("lower: 30;", text)
-        self.assertIn("upper: 3600;", text)
-        self.assertIn("value: 120;", text)
+        marker = "id: container_idle_stop_seconds;"
+        marker_index = text.index(marker)
+        start = text.rfind("Adw.SpinRow", 0, marker_index)
+        self.assertNotEqual(start, -1)
+        opening = text.index("{", start)
+        depth = 0
+        end = None
+        for index in range(opening, len(text)):
+            if text[index] == "{":
+                depth += 1
+            elif text[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = index + 1
+                    break
+        self.assertIsNotNone(end)
+        widget = text[start:end]
+        self.assertIn("adjustment: Gtk.Adjustment", widget)
+        self.assertIn("lower: 30;", widget)
+        self.assertIn("upper: 3600;", widget)
+        self.assertIn("value: 120;", widget)
 
     def test_packaging_files_are_consistent(self):
         """Le manifeste, le fichier .desktop et le metainfo utilisent le même identifiant."""

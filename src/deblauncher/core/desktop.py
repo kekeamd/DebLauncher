@@ -5,7 +5,7 @@ import os
 import re
 
 from .constants import DESKTOP_KEYS, is_valid_container_name
-from .versions import VersionError, validate_architecture, validate_package_name, validate_version
+from .versions import VersionError, validate_package_name, validate_version
 
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _SAFE_ARG_RE = re.compile(r"^[A-Za-z0-9_./:@+,=-]+$")

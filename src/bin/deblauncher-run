@@ -284,10 +284,10 @@ def _parse_args(argv):
             continue
         print("Argument inconnu : %s" % value, file=sys.stderr)
         return None
-    if container is None or CONTAINER_NAME_RE.match(container) is None:
+    if container is None or CONTAINER_NAME_RE.fullmatch(container) is None:
         _notify("Lanceur invalide : nom de conteneur manquant.")
         return None
-    if app_id is None or APP_ID_RE.match(app_id) is None:
+    if app_id is None or APP_ID_RE.fullmatch(app_id) is None:
         _notify("Lanceur invalide : identifiant d'application manquant.")
         return None
     if not command or any("\x00" in item for item in command):

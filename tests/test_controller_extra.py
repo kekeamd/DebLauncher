@@ -161,7 +161,7 @@ class ControllerExtraTest(ControllerTestBase):
         self.assertFalse(lock.is_locked_by_other())
         self.assertEqual(self.work_entries(), [])
 
-    def test_restart_startup_does_not_repeat_association_or_actions(self):
+    def test_restart_startup_does_not_repeat_association_actions(self):
         state = base_state()
         state["settings"]["deb_association_prompted"] = True
         self.startup_with(state)
@@ -187,8 +187,9 @@ class ControllerExtraTest(ControllerTestBase):
             def confirm_install_plan(self, plan):
                 raise RuntimeError("annulation de test")
 
-        with self.assertRaises((ControllerError, RuntimeError)):
+        with self.assertRaises((ControllerError, RuntimeError)) as context:
             self.controller.install_deb(self.make_source(), FailingPrompts())
+        self.assertNotIsInstance(context.exception, NotImplementedError)
         self.assertEqual(self.work_entries(), [])
         self.assertEqual(self.store.load().state["apps"], [])
         self.assertIsNone(self.store.load().state["pending_operation"])
