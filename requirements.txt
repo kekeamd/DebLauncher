@@ -1,0 +1,5 @@
+# Fichier réalisé avec une assistance IA.
+# Dépendances Python de DebLauncher.
+# Dans le Flatpak, PyGObject est fourni par le runtime org.gnome.Platform//51.
+# GTK4 et Libadwaita sont des bibliothèques système, pas des paquets Python.
+PyGObject>=3.48
