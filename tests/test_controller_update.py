@@ -38,6 +38,7 @@ from deblauncher.controller import ControllerError  # noqa: E402
 from deblauncher.core.constants import (  # noqa: E402
     OP_UPDATE,
     PRIMARY_CONTAINER,
+    REPAIR_MENU_MISSING,
     REPAIR_UPDATE_INCOMPLETE,
     STATUS_NEEDS_REPAIR,
     STATUS_OK,
@@ -318,6 +319,40 @@ class UpdateSectionMTest(InstallUpdateBase):
         self.assertEqual(saved["repair_reason"], REPAIR_UPDATE_INCOMPLETE)
         self.assertIsNone(self.store.load().state["pending_operation"])
         self.assertNotIn("uninstall-package", self.host.commands())
+        self.assertEqual(self.work_entries(), [])
+
+    def test_update_failure_keeps_menu_missing_when_old_version_intact(self):
+        app = self.gimp_app(
+            status=STATUS_NEEDS_REPAIR,
+            reason=REPAIR_MENU_MISSING,
+            version="1.0-1",
+        )
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.0-1")
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": {
+                "returncode": 0,
+                "installed": True,
+                "status": "install ok installed",
+                "version": "1.0-1",
+                "architecture": "amd64",
+                "stderr": "",
+            },
+        }
+        self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.update_app(
+                "gimp", self.make_source(), FakePrompts()
+            ),
+        )
+        saved = self.store.load().state["apps"][0]
+        self.assertEqual(saved["version"], "1.0-1")
+        self.assertEqual(saved["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(saved["repair_reason"], REPAIR_MENU_MISSING)
+        self.assertIsNone(self.store.load().state["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 
     def test_update_success_updates_timestamps_and_cleans_up(self):

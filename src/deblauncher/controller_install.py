@@ -281,14 +281,31 @@ class InstallMixin:
             pass
         raise ControllerError(code, message)
 
-    def _rollback_update(self, app, container, package, new_version, code, message):
-        status_before = None
+    def _rollback_update(
+        self,
+        app,
+        container,
+        package,
+        new_version,
+        code,
+        message,
+        previous_status=None,
+        previous_reason="",
+    ):
+        pending = self.state.get("pending_operation")
+        previous_version = (
+            pending.get("previous_version")
+            if isinstance(pending, dict)
+            else None
+        )
+        if not isinstance(previous_version, str) or not previous_version:
+            previous_version = app.get("version")
         try:
-            status_before = self.host.call(
+            self.host.call(
                 "package-status", {"container": container, "package": package}
             )
         except HostBridgeError:
-            status_before = None
+            pass
         status_after = None
         try:
             repair = self.host.call(
@@ -303,17 +320,15 @@ class InstallMixin:
             return (
                 isinstance(status, dict)
                 and status.get("returncode") == 0
-                and bool(status.get("installed"))
                 and str(status.get("status") or "") == "install ok installed"
-                and str(status.get("version") or "") == app.get("version")
+                and str(status.get("version") or "") == str(previous_version)
             )
 
-        if intact(status_after) and intact(status_before):
-            app["status"] = STATUS_OK
-            app["repair_reason"] = ""
-        elif intact(status_after):
-            app["status"] = STATUS_OK
-            app["repair_reason"] = ""
+        if intact(status_after):
+            if previous_status is None:
+                previous_status = app.get("status", STATUS_OK)
+            app["status"] = previous_status
+            app["repair_reason"] = previous_reason
         else:
             app["status"] = STATUS_NEEDS_REPAIR
             app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
@@ -642,6 +657,8 @@ class InstallMixin:
 
     def _perform_update(self, app_id, temporary, prompts, tracker=None):
         app = self._find_app(app_id)
+        previous_status = app.get("status")
+        previous_reason = app.get("repair_reason", "")
         container = app["container_name"]
         info = self._host("container-info", {"name": container})
         if not isinstance(info, dict) or not info.get("exists"):
@@ -732,6 +749,8 @@ class InstallMixin:
                 version,
                 "install_failed",
                 "La mise à jour du paquet a échoué.",
+                previous_status=previous_status,
+                previous_reason=previous_reason,
             )
         try:
             menu = self._install_menu_entry(container, package, version, app_id)
