@@ -48,13 +48,14 @@ def _notify(message):
     program = shutil.which("notify-send")
     if program:
         try:
-            subprocess.run(
+            completed = subprocess.run(
                 [program, "--app-name", "DebLauncher", "DebLauncher", message],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=10,
             )
-            return
+            if completed.returncode == 0:
+                return
         except (OSError, subprocess.SubprocessError):
             pass
     print("DebLauncher: %s" % message, file=sys.stderr)
@@ -110,7 +111,7 @@ def _remove_stale_refs():
                 pass
 
 
-def _active_refs():
+def _active_refs(container=None):
     _remove_stale_refs()
     refs = []
     directory = _refs_dir()
@@ -124,8 +125,10 @@ def _active_refs():
         try:
             with open(os.path.join(directory, name), encoding="utf-8") as handle:
                 record = json.load(handle)
+            if container is not None and record.get("container") != container:
+                continue
             refs.append(record)
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             continue
     return refs
 
@@ -311,7 +314,10 @@ def main(argv):
         _remove_stale_refs()
         if _abort_if_operation(container):
             return 1
-        ref_path = _add_ref(container, app_id)
+        try:
+            ref_path = _add_ref(container, app_id)
+        except OSError:
+            ref_path = None
         if ref_path is None:
             _notify("Impossible d'enregistrer le lancement de l'application.")
             return 1
@@ -341,17 +347,19 @@ def main(argv):
         _release_lock(lock_fd)
 
     started_at = time.monotonic()
+    launch_failed = False
     try:
         completed = subprocess.run(
             ["distrobox", "enter", container, "--"] + command
         )
         returncode = completed.returncode
     except (OSError, KeyboardInterrupt) as error:
+        launch_failed = True
         returncode = 1
         if isinstance(error, OSError):
             _notify("Impossible de lancer l'application : %s" % error)
     elapsed = time.monotonic() - started_at
-    if returncode != 0 and elapsed < 5.0:
+    if not launch_failed and returncode != 0 and elapsed < 5.0:
         _notify("L'application s'est fermée de façon inattendue (code %d)." % returncode)
 
     lock_fd = _acquire_lock(lock_path, REF_LOCK_TIMEOUT)
@@ -360,7 +368,7 @@ def main(argv):
             _remove_ref(ref_path)
         if lock_fd is not None:
             _remove_stale_refs()
-            remaining = _active_refs()
+            remaining = _active_refs(container)
             if not remaining and not _operation_in_progress(container):
                 _arm_timer(container)
     finally:

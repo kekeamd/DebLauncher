@@ -96,6 +96,42 @@ class HostFixesTest(HostTestCase):
             os.path.exists(os.path.join(self.data, "icons", "gimp_app.png"))
         )
 
+    def test_install_menu_entry_icon_write_failure_removes_desktop(self):
+        files = [
+            "/usr/share/applications/gimp-file.desktop",
+            "/usr/share/icons/hicolor/48x48/apps/gimp.png",
+        ]
+        written = []
+        original_write = self.module._atomic_write_bytes
+
+        def write_or_fail(path, data, mode=0o644):
+            if path.endswith(".desktop"):
+                written.append(path)
+                return original_write(path, data, mode=mode)
+            raise OSError("refus icône")
+
+        with mock.patch.object(
+            self.module, "_atomic_write_bytes", side_effect=write_or_fail
+        ):
+            with self.assertRaises(self.module.HostError) as context:
+                self.icon_result(files)
+        self.assertEqual(context.exception.code, "menu_failed")
+        self.assertTrue(written)
+        plugins_dir = os.path.join(
+            self.home, ".local", "share", "applications"
+        )
+        self.assertFalse(
+            os.path.exists(
+                os.path.join(
+                    plugins_dir,
+                    "io.github.kekeamd.DebLauncher.gimp_app.desktop",
+                )
+            )
+        )
+        self.assertFalse(
+            os.path.exists(os.path.join(self.data, "icons", "gimp_app.png"))
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,10 @@
 # Fichier réalisé avec une assistance IA.
-"""Renforce le FakeHost des tests contrôleur et vérifie le second startup().
+"""Définit le FakeHost strict des tests contrôleur et vérifie le second startup().
 
-Le module remplace le `FakeHost` de `test_controller` au moment de son import,
-avant l'exécution de la suite. Les tests existants profitent ainsi de la
-validation des payloads, des délais enregistrés et des réponses
-`container-info` calculées depuis l'état local.
+Le module fournit `StrictFakeHost`, utilisé directement par
+`ControllerTestBase.setUp`. Il valide les payloads, enregistre les délais et
+calcule les réponses `container-info` depuis l'état local, sans remplacer
+`FakeHost` à l'import.
 """
 
 import copy
@@ -302,19 +302,6 @@ class StrictFakeHost(tc.FakeHost):
         ]
 
 
-# Remplace FakeHost avant l'exécution des classes de test déjà découvertes.
-tc.FakeHost = StrictFakeHost
-_ORIGINAL_SETUP = tc.ControllerTestBase.setUp
-
-
-def _patched_setup(self):
-    _ORIGINAL_SETUP(self)
-    self.host.state_provider = lambda: self.store.load().state
-
-
-tc.ControllerTestBase.setUp = _patched_setup
-
-
 class FakeHostContractTest(unittest.TestCase):
     """Vérifie le contrat simulé de l'hôte et le suivi des délais."""
 
@@ -539,6 +526,16 @@ class FakeHostContractTest(unittest.TestCase):
             self.host.call("container-info", {"name": "invalid"})
         self.assertEqual(self.host.calls, [])
         self.assertEqual(self.host.call_records, [])
+
+    def test_set_deb_association_default_follows_payload(self):
+        self.assertEqual(
+            self.host.call("set-deb-association", {"enabled": True}),
+            {"enabled": True},
+        )
+        self.assertEqual(
+            self.host.call("set-deb-association", {"enabled": False}),
+            {"enabled": False},
+        )
 
 
 class SecondStartupCallTest(tc.ControllerTestBase):
