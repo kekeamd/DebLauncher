@@ -113,11 +113,29 @@ def _validate_package(name):
 
 
 def _validate_version(version):
-    if (
-        not isinstance(version, str)
-        or VERSION_RE.fullmatch(version) is None
-        or version.endswith("-")
-    ):
+    valid = (
+        isinstance(version, str)
+        and bool(version)
+        and not any(
+            character.isspace() or ord(character) < 32
+            for character in version
+        )
+    )
+    if valid:
+        rest = version
+        if ":" in rest:
+            epoch_text, rest = rest.split(":", 1)
+            if not epoch_text.isdigit():
+                valid = False
+        if valid and "-" in rest:
+            upstream, revision = rest.rsplit("-", 1)
+            if not revision:
+                valid = False
+        else:
+            upstream = rest
+        if not upstream:
+            valid = False
+    if not valid:
         raise HostError("invalid_version", "Version invalide.")
     return version
 
@@ -305,11 +323,14 @@ def op_check_prerequisites(_payload):
     systemd_run = shutil.which("systemd-run") is not None
     session_ok = False
     if systemd_run:
-        completed = _run(
-            ["systemd-run", "--user", "--wait", "--collect", "--quiet", "/bin/true"],
-            timeout=10,
-        )
-        session_ok = completed.returncode == 0
+        try:
+            completed = _run(
+                ["systemd-run", "--user", "--wait", "--collect", "--quiet", "/bin/true"],
+                timeout=10,
+            )
+            session_ok = completed.returncode == 0
+        except HostError:
+            session_ok = False
     checks["systemd_run_user"] = systemd_run and session_ok
     checks["systemd_user_session"] = session_ok
     python_version = None
@@ -636,7 +657,10 @@ def op_apt_clean(payload):
 
 
 def op_remove_temp_deb(payload):
-    path = _validate_work_path(_payload_string(payload, "path"))
+    raw = _payload_string(payload, "path")
+    if os.path.islink(os.path.normpath(raw)):
+        raise HostError("invalid_path", "Le fichier temporaire ne doit pas être un lien symbolique.")
+    path = _validate_work_path(raw)
     if not os.path.exists(path):
         return {"removed": False, "already_absent": True}
     if not os.path.isfile(path) or os.path.islink(path):
@@ -1248,6 +1272,53 @@ COMMANDS = {
     "idle-stop": op_idle_stop,
 }
 
+COMMAND_KEYS = {
+    "check-prerequisites": frozenset(),
+    "container-info": frozenset(("name",)),
+    "list-labeled-containers": frozenset(),
+    "create-container": frozenset(("name", "image")),
+    "start-container": frozenset(("name",)),
+    "stop-container": frozenset(("name",)),
+    "destroy-container": frozenset(("name",)),
+    "container-architecture": frozenset(("name",)),
+    "read-deb-metadata": frozenset(("container", "path")),
+    "simulate-install": frozenset(("container", "path", "reinstall")),
+    "install-deb": frozenset(("container", "path", "package", "reinstall")),
+    "simulate-uninstall": frozenset(("container", "package")),
+    "uninstall-package": frozenset(("container", "package")),
+    "package-status": frozenset(("container", "package")),
+    "repair-dpkg": frozenset(("container", "package")),
+    "package-files": frozenset(("container", "package")),
+    "apt-clean": frozenset(("container",)),
+    "remove-temp-deb": frozenset(("path",)),
+    "check-app-running": frozenset(("container", "app_id")),
+    "find-data-folders": frozenset(("hints", "reserved")),
+    "delete-data-path": frozenset(("path",)),
+    "scan-desktop-entries": frozenset(),
+    "read-desktop-entry": frozenset(("path",)),
+    "set-deb-association": frozenset(("enabled",)),
+    "write-desktop-entry": frozenset(("path", "content")),
+    "remove-managed-file": frozenset(("path",)),
+    "install-menu-entry": frozenset(
+        ("container", "package", "version", "app_id", "stable_run_path")
+    ),
+    "arm-idle-timer": frozenset(("container", "seconds")),
+    "cancel-idle-timer": frozenset(("container",)),
+    "idle-stop": frozenset(("container",)),
+}
+
+
+def _validate_command_payload(command, payload):
+    allowed = COMMAND_KEYS.get(command)
+    if allowed is None:
+        return
+    extra = sorted(set(payload) - allowed)
+    if extra:
+        raise HostError(
+            "invalid_argument",
+            "Clé(s) de payload inconnue(s) : %s" % ", ".join(extra),
+        )
+
 
 def main(argv):
     if len(argv) == 3 and argv[1] == "idle-stop":
@@ -1290,6 +1361,7 @@ def main(argv):
             )
             return 2
     try:
+        _validate_command_payload(command, payload)
         result = COMMANDS[command](payload)
     except HostError as error:
         print(
