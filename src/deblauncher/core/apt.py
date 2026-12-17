@@ -54,7 +54,10 @@ def parse_size_bytes(text):
     match = SIZE_RE.match(text.strip())
     if match is None:
         return None
-    number = float(match.group(1).replace(",", ""))
+    try:
+        number = float(match.group(1).replace(",", ""))
+    except ValueError:
+        return None
     unit = match.group(2).upper()
     factors = {
         "B": 1,

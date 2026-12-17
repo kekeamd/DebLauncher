@@ -103,7 +103,7 @@ def process_start_time(pid):
     try:
         with open("/proc/%d/stat" % int(pid), encoding="utf-8") as handle:
             data = handle.read()
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return None
     closing = data.rfind(")")
     if closing < 0:

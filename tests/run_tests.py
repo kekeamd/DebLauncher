@@ -18,6 +18,7 @@ CONTROLLER_MODULES = {
     "test_controller",
     "test_controller_critical",
     "test_controller_extra",
+    "test_controller_fakehost",
 }
 
 

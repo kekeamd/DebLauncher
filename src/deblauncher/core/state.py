@@ -226,7 +226,7 @@ def validate_pending_operation(pending):
 def validate_state(state):
     """Vérifie l'état local complet."""
     _validate_keys(state, ("schema_version", "settings", "containers", "apps", "pending_operation"), "state")
-    for key in ("schema_version", "settings", "containers", "apps"):
+    for key in ("schema_version", "settings", "containers", "apps", "pending_operation"):
         if key not in state:
             raise StateError("Champ d'état manquant : %s" % key)
     version = state["schema_version"]
@@ -350,6 +350,7 @@ class StateStore:
                         return StateLoadOutcome(state=migrated, status="migrated")
                     self._restore_backup(raw)
                     return StateLoadOutcome(state=raw, status="restored_backup")
+                return StateLoadOutcome(state=default_state(), status="empty_lost")
             return StateLoadOutcome(state=default_state(), status="empty_new")
 
         try:
