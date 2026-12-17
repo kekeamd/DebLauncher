@@ -5,7 +5,7 @@ import os
 import re
 
 from .constants import DESKTOP_KEYS, is_valid_container_name
-from .versions import VersionError, validate_package_name, validate_version
+from .versions import VersionError, validate_architecture, validate_package_name, validate_version
 
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _SAFE_ARG_RE = re.compile(r"^[A-Za-z0-9_./:@+,=-]+$")
@@ -19,7 +19,7 @@ def quote_exec_arg(argument):
     """Cite un argument pour la clé Exec d'un fichier .desktop."""
     if not isinstance(argument, str) or "\n" in argument or "\x00" in argument:
         raise DesktopError("Argument Exec invalide.")
-    if argument and _SAFE_ARG_RE.match(argument):
+    if argument and _SAFE_ARG_RE.fullmatch(argument):
         return argument
     escaped = (
         argument.replace("\\", "\\\\")
@@ -44,7 +44,7 @@ def validate_stable_run_path(path):
 
 def desktop_filename(app_id):
     """Nom de fichier .desktop créé dans le dossier du menu."""
-    if not isinstance(app_id, str) or APP_ID_RE.match(app_id) is None:
+    if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
         raise DesktopError("Identifiant d'application invalide : %r" % (app_id,))
     return "io.github.kekeamd.DebLauncher.%s.desktop" % app_id
 
@@ -131,7 +131,7 @@ def build_launcher_desktop(
         validate_version(version)
     except VersionError as error:
         raise DesktopError(str(error)) from error
-    if APP_ID_RE.match(app_id or "") is None:
+    if APP_ID_RE.fullmatch(app_id or "") is None:
         raise DesktopError("Identifiant d'application invalide.")
     validate_stable_run_path(stable_run_path)
     keys = parse_desktop_keys(original_text)
@@ -173,8 +173,8 @@ def rewrite_launcher_desktop(existing_text, stable_run_path):
     if " -- " not in old_exec:
         raise DesktopError("La commande Exec du lanceur n'a pas le format attendu.")
     prefix, original_exec = old_exec.split(" -- ", 1)
-    match = re.match(
-        r"^.+?\s+--container\s+(\S+)\s+--app-id\s+(\S+)$", prefix
+    match = re.fullmatch(
+        r".+?\s+--container\s+(\S+)\s+--app-id\s+(\S+)", prefix
     )
     if match is None:
         raise DesktopError("La commande Exec du lanceur est incomplète.")

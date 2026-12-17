@@ -16,6 +16,7 @@ template $SettingsDialog : Adw.PreferencesDialog {
       description: _("A container starts only when an application or an operation needs it. No container starts when the session opens.");
 
       Adw.SpinRow {
+        id: container_idle_stop_seconds;
         title: _("Inactivity timeout");
         subtitle: _("Stop an inactive container after this delay, in seconds (30 s to 1 h).");
         adjustment: Gtk.Adjustment {

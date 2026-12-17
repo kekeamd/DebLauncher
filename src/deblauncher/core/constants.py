@@ -72,7 +72,7 @@ DESKTOP_KEYS = (
 
 def is_valid_container_name(name):
     """Retourne vrai si le nom est deblauncher ou deblauncher-N (N >= 2)."""
-    return isinstance(name, str) and CONTAINER_NAME_RE.match(name) is not None
+    return isinstance(name, str) and CONTAINER_NAME_RE.fullmatch(name) is not None
 
 
 def is_primary_container(name):

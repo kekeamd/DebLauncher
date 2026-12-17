@@ -368,6 +368,8 @@ class StateStore:
                     backup_raw, backup_mode = self._candidate(self.backup_path)
                 except (OSError, ValueError, StateError):
                     backup_raw = None
+                if backup_raw is not None and backup_mode == "readonly":
+                    return StateLoadOutcome(state=backup_raw, status="readonly_newer", readonly=True)
                 if backup_raw is not None and backup_mode == "ok":
                     self._restore_backup(backup_raw)
                     return StateLoadOutcome(state=backup_raw, status="restored_backup")
