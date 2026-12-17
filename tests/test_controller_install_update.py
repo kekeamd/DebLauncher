@@ -29,6 +29,7 @@ from test_controller import (  # noqa: E402
 from deblauncher.controller import ControllerError  # noqa: E402
 from deblauncher.core.constants import (  # noqa: E402
     DEBIAN_IMAGE,
+    MIN_FREE_DISK_BYTES,
     OP_INSTALL,
     OP_UPDATE,
     PRIMARY_CONTAINER,
@@ -337,6 +338,65 @@ class InstallSectionLTest(InstallUpdateBase):
             [make_container(PRIMARY_CONTAINER, True, 0)],
         )
         self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_primary_creation_refused_when_disk_full(self):
+        state = base_state(containers=[])
+        self.startup_with(state)
+        configure_install_responses(self.host)
+        self.host.responses["check-disk-space"] = {
+            "path": "/var/lib/containers/storage",
+            "free_bytes": MIN_FREE_DISK_BYTES - 1,
+            "total_bytes": 10 * 1024 ** 3,
+        }
+        prompts = FakePrompts()
+        error = self.assert_controller_error(
+            "disk_full",
+            lambda: self.controller.install_deb(self.make_source(), prompts),
+        )
+        self.assertEqual(error.code, "disk_full")
+        self.assertNotIn(
+            "create_container", [event[0] for event in prompts.events]
+        )
+        self.assertNotIn("create-container", self.host.commands())
+        self.assertNotIn("install-deb", self.host.commands())
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_fallback_creation_refused_when_disk_full(self):
+        state = base_state(containers=[make_container()])
+        self.startup_with(state)
+        configure_install_responses(self.host)
+        self.host.responses["simulate-install"] = {
+            "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+            "simulate": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: Unmet dependencies.\n",
+            },
+        }
+        self.host.responses["check-disk-space"] = {
+            "path": "/var/lib/containers/storage",
+            "free_bytes": MIN_FREE_DISK_BYTES - 1,
+            "total_bytes": 10 * 1024 ** 3,
+        }
+        prompts = FakePrompts()
+        self.assert_controller_error(
+            "disk_full",
+            lambda: self.controller.install_deb(self.make_source(), prompts),
+        )
+        self.assertNotIn(
+            "create_container", [event[0] for event in prompts.events]
+        )
+        self.assertNotIn("create-container", self.host.commands())
+        self.assertNotIn("install-deb", self.host.commands())
+        self.assertEqual(
+            [item["name"] for item in self.store.load().state["containers"]],
+            [PRIMARY_CONTAINER],
+        )
         self.assertEqual(self.work_entries(), [])
 
     def test_install_simulation_update_failure_fails_without_fallback(self):

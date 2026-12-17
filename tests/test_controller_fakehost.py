@@ -73,6 +73,7 @@ class StrictFakeHost(tc.FakeHost):
             {},
         ),
         "apt-clean": ({"container": "container"}, {}),
+        "check-disk-space": ({}, {}),
         "remove-temp-deb": ({"path": "path"}, {}),
         "check-app-running": (
             {},

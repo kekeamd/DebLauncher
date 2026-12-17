@@ -69,6 +69,11 @@ class FakeHost:
             "container-architecture": {"architecture": "amd64"},
             "check-app-running": {"running": False, "references": []},
             "find-data-folders": {"folders": []},
+            "check-disk-space": {
+                "path": "/var/lib/containers/storage",
+                "free_bytes": 10 * 1024 * 1024 * 1024,
+                "total_bytes": 20 * 1024 * 1024 * 1024,
+            },
             "arm-idle-timer": {"armed": True, "unit": "deblauncher-idle-deblauncher--123456-1", "seconds": 120},
             "cancel-idle-timer": {"cancelled": True, "returncode": 0},
             "remove-temp-deb": {"removed": True, "already_absent": False},

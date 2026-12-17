@@ -115,6 +115,65 @@ class DataAndReferenceTest(HostTestCase):
         result = self.module.op_find_data_folders({"hints": ["reserve"], "reserved": ["reserve"]})
         self.assertEqual(result["folders"], [])
 
+    def test_check_disk_space_reads_podman_graph_root(self):
+        completed = proc(
+            0,
+            '{"store": {"graphRoot": "/var/lib/containers/storage"}}',
+            "",
+        )
+        usage = SimpleNamespace(
+            total=20 * 1024 ** 3,
+            used=18 * 1024 ** 3,
+            free=2 * 1024 ** 3,
+        )
+        with mock.patch.object(
+            self.module, "_run", return_value=completed
+        ) as run, mock.patch.object(
+            self.module.shutil, "disk_usage", return_value=usage
+        ) as disk_usage:
+            result = self.module.op_check_disk_space({})
+        self.assertEqual(
+            result,
+            {
+                "path": "/var/lib/containers/storage",
+                "free_bytes": 2 * 1024 ** 3,
+                "total_bytes": 20 * 1024 ** 3,
+            },
+        )
+        run.assert_called_once_with(
+            ["podman", "info", "--format", "json"], timeout=30
+        )
+        disk_usage.assert_called_once_with("/var/lib/containers/storage")
+
+    def test_check_disk_space_reports_podman_and_disk_errors(self):
+        cases = (
+            (proc(1, "", "podman en panne"), "podman_failed"),
+            (proc(0, "pas du json", ""), "podman_invalid"),
+            (proc(0, "{\"store\": {}}", ""), "podman_invalid"),
+            (proc(0, "[]", ""), "podman_invalid"),
+        )
+        for completed, code in cases:
+            with self.subTest(code=code, stdout=completed.stdout):
+                with mock.patch.object(
+                    self.module, "_run", return_value=completed
+                ):
+                    self.assert_host_error(
+                        code, self.module.op_check_disk_space, {}
+                    )
+        completed = proc(
+            0,
+            '{"store": {"graphRoot": "/var/lib/containers/storage"}}',
+            "",
+        )
+        with mock.patch.object(
+            self.module, "_run", return_value=completed
+        ), mock.patch.object(
+            self.module.shutil, "disk_usage", side_effect=OSError("refus")
+        ):
+            self.assert_host_error(
+                "disk_check_failed", self.module.op_check_disk_space, {}
+            )
+
     def test_find_data_folders_validation(self):
         self.assert_host_error("invalid_argument", self.module.op_find_data_folders, {"hints": "gimp"})
         self.assert_host_error("invalid_argument", self.module.op_find_data_folders, {"reserved": {}})

@@ -671,6 +671,44 @@ def op_package_files(payload):
     return {"files": files}
 
 
+def op_check_disk_space(_payload):
+    completed = _run(["podman", "info", "--format", "json"], timeout=30)
+    if completed.returncode != 0:
+        raise HostError(
+            "podman_failed",
+            "Impossible de lire le dossier de stockage de Podman.",
+            completed.stderr[-500:],
+        )
+    try:
+        info = json.loads(completed.stdout or "{}")
+    except ValueError as error:
+        raise HostError("podman_invalid", "Réponse de Podman illisible.") from error
+    store = info.get("store") if isinstance(info, dict) else None
+    graph_root = store.get("graphRoot") if isinstance(store, dict) else None
+    if (
+        not isinstance(graph_root, str)
+        or not graph_root
+        or not os.path.isabs(graph_root)
+        or "\x00" in graph_root
+    ):
+        raise HostError(
+            "podman_invalid", "Dossier de stockage Podman introuvable."
+        )
+    try:
+        usage = shutil.disk_usage(graph_root)
+    except OSError as error:
+        raise HostError(
+            "disk_check_failed",
+            "Impossible de lire l'espace disque du stockage Podman.",
+            str(error),
+        ) from error
+    return {
+        "path": graph_root,
+        "free_bytes": usage.free,
+        "total_bytes": usage.total,
+    }
+
+
 def op_apt_clean(payload):
     container = _validate_container(_payload_string(payload, "container"))
     _require_owned(container)
@@ -1380,6 +1418,7 @@ COMMANDS = {
     "repair-dpkg": op_repair_dpkg,
     "package-files": op_package_files,
     "apt-clean": op_apt_clean,
+    "check-disk-space": op_check_disk_space,
     "remove-temp-deb": op_remove_temp_deb,
     "check-app-running": op_check_app_running,
     "find-data-folders": op_find_data_folders,
@@ -1413,6 +1452,7 @@ COMMAND_KEYS = {
     "repair-dpkg": frozenset(("container", "package")),
     "package-files": frozenset(("container", "package")),
     "apt-clean": frozenset(("container",)),
+    "check-disk-space": frozenset(),
     "remove-temp-deb": frozenset(("path",)),
     "check-app-running": frozenset(("container", "app_id")),
     "find-data-folders": frozenset(("hints", "reserved")),

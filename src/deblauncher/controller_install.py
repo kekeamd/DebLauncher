@@ -14,6 +14,7 @@ from deblauncher.controller_common import (
 from deblauncher.core.apt import classify_apt_error, parse_plan
 from deblauncher.core.constants import (
     DEBIAN_IMAGE,
+    MIN_FREE_DISK_BYTES,
     OP_INSTALL,
     OP_UPDATE,
     PRIMARY_CONTAINER,
@@ -44,6 +45,27 @@ class InstallMixin:
                 return info
             self._host("start-container", {"name": name})
         return info
+
+    def _check_disk_space(self):
+        """Refuse la création d'un conteneur si l'espace libre est trop faible."""
+        result = self._host("check-disk-space", {})
+        free_bytes = result.get("free_bytes") if isinstance(result, dict) else None
+        if (
+            isinstance(free_bytes, bool)
+            or not isinstance(free_bytes, (int, float))
+            or free_bytes < 0
+        ):
+            raise ControllerError(
+                "host_error",
+                "Impossible de vérifier l'espace disque du stockage Podman.",
+            )
+        if free_bytes < MIN_FREE_DISK_BYTES:
+            raise ControllerError(
+                "disk_full",
+                "Espace disque insuffisant pour créer un conteneur.",
+                "Espace libre : %d octets, minimum : %d octets."
+                % (int(free_bytes), MIN_FREE_DISK_BYTES),
+            )
 
     def _discard_new_container(self, names, tracker=None):
         if isinstance(names, str):
@@ -375,6 +397,7 @@ class InstallMixin:
                     if not info.get("running"):
                         self._host("start-container", {"name": target})
                 else:
+                    self._check_disk_space()
                     if not prompts.confirm_create_container(target, DEBIAN_IMAGE):
                         return _with_warnings({"status": "cancelled"}, warnings)
                     created_containers.append(
@@ -446,6 +469,7 @@ class InstallMixin:
                 if selected is None and checked_any and not compatible_any:
                     raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond à aucun conteneur.")
                 if selected is None:
+                    self._check_disk_space()
                     free_name = self._find_free_container_name()
                     if not prompts.confirm_create_container(free_name, DEBIAN_IMAGE):
                         if created_containers:

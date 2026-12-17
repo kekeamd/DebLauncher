@@ -26,6 +26,9 @@ MIN_IDLE_SECONDS = 30
 MAX_IDLE_SECONDS = 3600
 DEFAULT_IDLE_SECONDS = 120
 
+# Espace libre minimal avant de créer un conteneur : 2 Gio.
+MIN_FREE_DISK_BYTES = 2 * 1024 * 1024 * 1024
+
 STATUS_OK = "ok"
 STATUS_NEEDS_REPAIR = "needs_repair"
 STATUSES = (STATUS_OK, STATUS_NEEDS_REPAIR)

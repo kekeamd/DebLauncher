@@ -46,6 +46,7 @@ TEST_NON_COMMAND_TOKENS = {
 }
 NO_ARGUMENT_COMMANDS = {
     "check-prerequisites",
+    "check-disk-space",
     "list-labeled-containers",
     "check-app-running",
     "find-data-folders",
@@ -69,6 +70,7 @@ EXPECTED_COMMANDS = {
     "repair-dpkg",
     "package-files",
     "apt-clean",
+    "check-disk-space",
     "remove-temp-deb",
     "check-app-running",
     "find-data-folders",
@@ -282,7 +284,7 @@ class ParityExtraTest(unittest.TestCase):
         self.assertEqual(set(self.host.COMMANDS), EXPECTED_COMMANDS)
         self.assertTrue(NO_ARGUMENT_COMMANDS.issubset(EXPECTED_COMMANDS))
         required = EXPECTED_COMMANDS - NO_ARGUMENT_COMMANDS
-        self.assertEqual(len(EXPECTED_COMMANDS), 30)
+        self.assertEqual(len(EXPECTED_COMMANDS), 31)
         self.assertEqual(len(required), 25)
 
         with open(CONTROLLER_PATH, encoding="utf-8") as handle:
@@ -403,6 +405,12 @@ class HostContractExtraTest(unittest.TestCase):
         def fake_run(argv, timeout=300, binary=False, env=None):
             calls.append(list(argv))
             if argv and argv[0] == "podman":
+                if "info" in argv:
+                    return proc(
+                        0,
+                        '{"store": {"graphRoot": "%s"}}' % self.temp.name,
+                        "",
+                    )
                 return proc(0, "[]", "")
             if argv[:3] == [
                 "python3",
