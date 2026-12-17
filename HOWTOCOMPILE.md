@@ -73,6 +73,16 @@ Pour lancer sans installer le Flatpak localement (avec un dossier `builddir/` d�
 flatpak-builder --run builddir io.github.kekeamd.DebLauncher.yml io.github.kekeamd.DebLauncher
 ```
 
+### 4. Désinstaller
+
+Pour retirer l'application installée pour l'utilisateur courant :
+
+```bash
+flatpak uninstall --user io.github.kekeamd.DebLauncher
+```
+
+Ajouter `--delete-data` pour supprimer aussi les données du Flatpak (état local, dossier de travail, icônes et verrous). Si l'application a été installée pour tout le système, remplacer `--user` par `--system`.
+
 ## Compiler et lancer avec Meson (build local)
 
 Cette méthode sert au développement local avec les outils listés en bas du guide. Aucun fichier de développement GTK4 ou Libadwaita et aucun `pkg-config` ne sont nécessaires : l'application est en Python, et la compilation ne fait que compiler les Blueprints, générer les ressources et les traductions. GTK4 et Libadwaita restent nécessaires à l'exécution, avec leurs typelibs GObject utilisés par PyGObject et Blueprint.
@@ -120,7 +130,34 @@ meson install -C _build --dry-run
 ninja -C _build uninstall
 ```
 
-La première commande affiche ce qui a été installé. La seconde supprime les fichiers et dossiers créés par `meson install` (programme, ressources, traductions, module Python, données et entrées de menu), puis met à jour les caches quand les outils correspondants sont présents. Elle ne supprime pas les fichiers générés par le système dans les dossiers partagés ni les données de l'utilisateur.
+La première commande affiche ce qui a été installé. La seconde supprime les fichiers et dossiers créés par `meson install` (programme, ressources, traductions, module Python, données et entrées de menu), à partir du journal d'installation de `_build`. Elle ne supprime pas les fichiers générés par le système dans les dossiers partagés ni les données de l'utilisateur.
+
+Si l'installation a utilisé un autre préfixe que `$HOME/.local`, remettre ce préfixe dans `meson setup` ou `meson configure _build --prefix=...` avant `ninja -C _build uninstall`, pour que Meson retrouve les fichiers installés. Si l'installation a été faite depuis un autre dossier de compilation, lancer `ninja -C <dossier> uninstall` depuis ce dossier.
+
+Si l'application reste dans le menu des applications :
+
+1. Vérifier si l'entrée du menu existe encore :
+
+   ```bash
+   ls -l "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
+   ```
+
+   Si ce fichier est présent, le supprimer et mettre à jour la base des applications :
+
+   ```bash
+   rm -f "$HOME/.local/share/applications/io.github.kekeamd.DebLauncher.desktop"
+   update-desktop-database "$HOME/.local/share/applications"
+   ```
+
+2. Vérifier qu'une version Flatpak n'est pas aussi installée :
+
+   ```bash
+   flatpak list --app | grep io.github.kekeamd.DebLauncher
+   ```
+
+   Si elle apparaît, la désinstaller avec `flatpak uninstall --user io.github.kekeamd.DebLauncher` (ou `--system` si elle a été installée pour tout le système). Le menu peut garder une entrée venant du Flatpak même après `ninja uninstall`.
+
+3. Se déconnecter puis se reconnecter à la session : le menu des applications recharge parfois ses entrées seulement au démarrage de la session.
 
 Pour supprimer ensuite le dossier de compilation :
 
@@ -135,8 +172,6 @@ rm -rf "$HOME/.var/app/io.github.kekeamd.DebLauncher"
 ```
 
 Attention : cette dernière commande supprime l'état de DebLauncher. Elle ne supprime pas les conteneurs Distrobox déjà créés. Pour les supprimer, suivre la section « Désinstaller DebLauncher » du README.
-
-Si l'installation a utilisé un autre préfixe que `$HOME/.local`, remettre ce préfixe dans `meson setup` ou `meson configure _build --prefix=...` avant `ninja -C _build uninstall`, pour que Meson retrouve les fichiers installés.
 
 ## Outils nécessaires à la compilation
 
