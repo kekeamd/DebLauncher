@@ -187,9 +187,9 @@ class ControllerExtraTest(ControllerTestBase):
             def confirm_install_plan(self, plan):
                 raise RuntimeError("annulation de test")
 
-        with self.assertRaises((ControllerError, RuntimeError)) as context:
+        with self.assertRaises(RuntimeError) as context:
             self.controller.install_deb(self.make_source(), FailingPrompts())
-        self.assertNotIsInstance(context.exception, NotImplementedError)
+        self.assertEqual(str(context.exception), "annulation de test")
         self.assertEqual(self.work_entries(), [])
         self.assertEqual(self.store.load().state["apps"], [])
         self.assertIsNone(self.store.load().state["pending_operation"])

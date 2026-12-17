@@ -305,6 +305,12 @@ class GuiSkeletonTest(unittest.TestCase):
         )
         self.assertTrue(os.path.exists(icon))
 
+        meson = read(os.path.join(ROOT, "src", "meson.build"))
+        src_root = os.path.join(ROOT, "src")
+        for path in python_source_files():
+            relative = os.path.relpath(path, src_root).replace(os.sep, "/")
+            self.assertIn("'%s'" % relative, meson)
+
 
 if __name__ == "__main__":
     unittest.main()

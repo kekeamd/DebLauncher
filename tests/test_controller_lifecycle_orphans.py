@@ -156,6 +156,30 @@ class OrphanLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(context.exception.code, "invalid_desktop_entry")
         self.assertEqual(self.store.load().state, before)
 
+    def test_adopt_primary_container_sets_primary_flag(self):
+        self.list_labeled(PRIMARY_CONTAINER)
+        self.set_container_info(PRIMARY_CONTAINER)
+        entries = [
+            scan_entry(
+                path=DESKTOP_PATH,
+                container=PRIMARY_CONTAINER,
+                package="gimp",
+                version="2.10.36-2",
+                name="GIMP",
+                app_id="gimp",
+            )
+        ]
+        self.host.responses["scan-desktop-entries"] = {"entries": entries}
+        self.startup_with(base_state())
+        result = self.controller.adopt_container(PRIMARY_CONTAINER)
+        self.assertEqual(result["container"], PRIMARY_CONTAINER)
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]], [PRIMARY_CONTAINER]
+        )
+        self.assertTrue(saved["containers"][0]["primary"])
+        self.assertEqual(saved["apps"][0]["package_name"], "gimp")
+
     def test_adopt_container_rebuilds_multiple_apps_as_recovered(self):
         state = base_state(containers=[make_container()])
         self.list_labeled("deblauncher-2")
@@ -360,9 +384,8 @@ class OrphanLifecycleTest(ControllerLifecycleBase):
         result = self.controller.delete_orphan_container(
             "deblauncher-2", confirmed=True
         )
-        self.assertTrue(
-            result.get("removed") or result.get("already_absent")
-        )
+        self.assertFalse(result["removed"])
+        self.assertTrue(result["already_absent"])
         self.assertEqual(
             self.host.calls_for("destroy-container"),
             [{"name": "deblauncher-2"}],
