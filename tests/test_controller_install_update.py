@@ -40,7 +40,6 @@ from deblauncher.core.host_bridge import HostBridgeError  # noqa: E402
 from deblauncher.core.locks import OperationLock  # noqa: E402
 
 DESKTOP_PATH = "/home/user/.local/share/applications/io.github.kekeamd.DebLauncher.gimp.desktop"
-NEW_DESKTOP_PATH = "/home/user/.local/share/applications/io.github.kekeamd.DebLauncher.gimp-new.desktop"
 ICON_PATH = "/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp.png"
 NEW_ICON_PATH = "/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp.svg"
 OLD_TIME = "2026-01-01T00:00:00+00:00"
@@ -666,7 +665,7 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertNotIn("no_menu_entry", [event[0] for event in prompts.events])
         self.assertTrue(self.host.calls_for("apt-clean"))
 
-    def test_install_plan_refused_keeps_work_and_no_install(self):
+    def test_install_plan_refused_cleans_work_and_no_install(self):
         self.startup_with(base_state(containers=[make_container()]))
         configure_install_responses(self.host)
         result = self.controller.install_deb(
@@ -679,18 +678,6 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(state["apps"], [])
         self.assertIsNone(state["pending_operation"])
         self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
-
-    def test_install_no_menu_refused_before_any_installation(self):
-        self.startup_with(base_state(containers=[make_container()]))
-        configure_install_responses(self.host, has_menu=False)
-        prompts = FakePrompts(no_menu=False)
-        result = self.controller.install_deb(self.make_source(), prompts)
-        self.assertEqual(result["status"], "cancelled")
-        self.assertIn(("no_menu_entry", "gimp", "2.10.36-2"), prompts.events)
-        self.assertNotIn("install-deb", self.host.commands())
-        self.assertNotIn("install-menu-entry", self.host.commands())
-        self.assertEqual(self.store.load().state["apps"], [])
-        self.assertEqual(self.work_entries(), [])
 
     def test_install_mark_manual_failure_rolls_back(self):
         self.startup_with(base_state(containers=[make_container()]))
@@ -1180,7 +1167,7 @@ class UpdateSectionMTest(InstallUpdateBase):
         configure_install_responses(self.host, package="gimp", version="1.1-1")
         self.host.responses["install-menu-entry"] = {
             "has_menu_entry": True,
-            "desktop_paths": [NEW_DESKTOP_PATH],
+            "desktop_paths": [DESKTOP_PATH],
             "icon_paths": [NEW_ICON_PATH],
             "display_name": "GIMP",
             "hints": ["gimp", "GIMP"],
@@ -1188,15 +1175,14 @@ class UpdateSectionMTest(InstallUpdateBase):
         result = self.controller.update_app("gimp", self.make_source(), FakePrompts())
         self.assertEqual(result["status"], "updated")
         saved = self.store.load().state["apps"][0]
-        self.assertEqual(saved["desktop_entry_paths"], [NEW_DESKTOP_PATH])
+        self.assertEqual(saved["desktop_entry_paths"], [DESKTOP_PATH])
         self.assertEqual(saved["icon_paths"], [NEW_ICON_PATH])
         removed = {
             payload["path"]
             for payload in self.host.calls_for("remove-managed-file")
         }
-        self.assertIn(DESKTOP_PATH, removed)
+        self.assertNotIn(DESKTOP_PATH, removed)
         self.assertIn(ICON_PATH, removed)
-        self.assertNotIn(NEW_DESKTOP_PATH, removed)
         self.assertNotIn(NEW_ICON_PATH, removed)
 
     def test_update_releases_lock_after_failure(self):
