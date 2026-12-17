@@ -347,6 +347,7 @@ class StateExtraTest(unittest.TestCase):
             },
             OP_REMOVE_ALL: {
                 "type": OP_REMOVE_ALL, "containers_left": ["deblauncher-2"],
+                "managed_files": ["/home/u/.local/share/applications/a.desktop"],
                 "data_paths_to_delete": ["/home/u/.config/gimp"],
             },
         }
