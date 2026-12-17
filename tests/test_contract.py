@@ -58,6 +58,12 @@ class ParityTest(unittest.TestCase):
             self.assertEqual(module.MAX_IDLE_SECONDS, constants.MAX_IDLE_SECONDS)
             self.assertEqual(module.DEFAULT_IDLE_SECONDS, constants.DEFAULT_IDLE_SECONDS)
 
+    def test_container_lock_name_parity(self):
+        self.assertEqual(
+            self.host.CONTAINER_LOCK_NAME, self.runner.CONTAINER_LOCK_NAME
+        )
+        self.assertEqual(self.host.CONTAINER_LOCK_NAME, "container-%s.lock")
+
     def test_host_commands_include_controller_commands(self):
         commands = set(self.host.COMMANDS)
         expected = {

@@ -589,6 +589,51 @@ class TimerAndHelperTest(HostTestCase):
              mock.patch.object(self.module, "op_stop_container", side_effect=self.module.HostError("container_missing", "absent")):
             self.assert_host_error("container_missing", self.module.op_idle_stop, {"container": "deblauncher"})
 
+    def test_idle_stop_waits_for_container_lock_held_by_launch(self):
+        lock_path = os.path.join(
+            self.module._locks_dir(),
+            self.module.CONTAINER_LOCK_NAME % "deblauncher",
+        )
+        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            with mock.patch.object(self.module, "CONTAINER_LOCK_TIMEOUT", 0.0), \
+                 mock.patch.object(self.module, "_operation_locked") as operation, \
+                 mock.patch.object(self.module, "_active_references") as refs, \
+                 mock.patch.object(self.module, "_container_has_processes") as processes, \
+                 mock.patch.object(self.module, "op_stop_container") as stop, \
+                 mock.patch.object(self.module, "op_arm_idle_timer") as arm, \
+                 mock.patch.object(self.module, "_idle_seconds", return_value=90):
+                result = self.module.op_idle_stop({"container": "deblauncher"})
+            self.assertEqual(result, {"stopped": False, "reason": "locked"})
+            self.assertFalse(operation.called)
+            self.assertFalse(refs.called)
+            self.assertFalse(processes.called)
+            self.assertFalse(stop.called)
+            arm.assert_called_once_with({"container": "deblauncher", "seconds": 90})
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+        check = self.module._acquire_lock(lock_path, 0.0)
+        self.assertIsNotNone(check)
+        self.module._release_lock(check)
+
+    def test_idle_stop_releases_container_lock_after_stop(self):
+        with mock.patch.object(self.module, "_operation_locked", return_value=False), \
+             mock.patch.object(self.module, "_active_references", return_value=[]), \
+             mock.patch.object(self.module, "_container_has_processes", return_value=False), \
+             mock.patch.object(self.module, "op_stop_container", return_value={"name": "deblauncher", "running": False, "already_stopped": False}):
+            result = self.module.op_idle_stop({"container": "deblauncher"})
+        self.assertEqual(result, {"stopped": True, "reason": "stopped"})
+        lock_path = os.path.join(
+            self.module._locks_dir(),
+            self.module.CONTAINER_LOCK_NAME % "deblauncher",
+        )
+        check = self.module._acquire_lock(lock_path, 0.0)
+        self.assertIsNotNone(check)
+        self.module._release_lock(check)
+
     def test_container_has_processes(self):
         running = {"exists": True, "running": True, "has_label": True, "created": "", "size": None}
         output = "PID COMMAND\n1 init\n10 sleep\n20 gimp\n"

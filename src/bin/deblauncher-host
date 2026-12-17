@@ -18,8 +18,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 CONTAINER_LABEL = "io.github.kekeamd.DebLauncher"
+CONTAINER_LOCK_NAME = "container-%s.lock"
+CONTAINER_LOCK_TIMEOUT = 10.0
 CONTAINER_NAME_RE = re.compile(r"^deblauncher(?:-(?:[2-9]|[1-9][0-9]+))?$")
 PACKAGE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
 ARCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -1177,6 +1180,39 @@ def op_install_menu_entry(payload):
     }
 
 
+def _container_lock_path(container):
+    return os.path.join(_locks_dir(), CONTAINER_LOCK_NAME % container)
+
+
+def _acquire_lock(path, timeout):
+    """Prend un verrou de conteneur avec une attente limitée, ou renvoie None."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                os.close(fd)
+                raise
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                return None
+            time.sleep(0.1)
+
+
+def _release_lock(fd):
+    """Libère un verrou de conteneur s'il est tenu."""
+    if fd is None:
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def _operation_locked():
     lock_path = os.path.join(_locks_dir(), "operation.lock")
     try:
@@ -1277,15 +1313,24 @@ def _container_has_processes(container):
 
 def op_idle_stop(payload):
     container = _validate_container(_payload_string(payload, "container"))
-    if _operation_locked():
-        return {"stopped": False, "reason": "operation"}
-    if _active_references(container=container):
-        return {"stopped": False, "reason": "references"}
-    if _container_has_processes(container):
+    lock_fd = _acquire_lock(
+        _container_lock_path(container), CONTAINER_LOCK_TIMEOUT
+    )
+    if lock_fd is None:
         op_arm_idle_timer({"container": container, "seconds": _idle_seconds()})
-        return {"stopped": False, "reason": "processes"}
-    result = op_stop_container({"name": container})
-    return {"stopped": not result["running"], "reason": "stopped"}
+        return {"stopped": False, "reason": "locked"}
+    try:
+        if _operation_locked():
+            return {"stopped": False, "reason": "operation"}
+        if _active_references(container=container):
+            return {"stopped": False, "reason": "references"}
+        if _container_has_processes(container):
+            op_arm_idle_timer({"container": container, "seconds": _idle_seconds()})
+            return {"stopped": False, "reason": "processes"}
+        result = op_stop_container({"name": container})
+        return {"stopped": not result["running"], "reason": "stopped"}
+    finally:
+        _release_lock(lock_fd)
 
 
 COMMANDS = {

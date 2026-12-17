@@ -19,6 +19,7 @@ import sys
 import time
 
 CONTAINER_LABEL = "io.github.kekeamd.DebLauncher"
+CONTAINER_LOCK_NAME = "container-%s.lock"
 CONTAINER_NAME_RE = re.compile(r"^deblauncher(?:-(?:[2-9]|[1-9][0-9]+))?$")
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 REF_LOCK_TIMEOUT = 10.0
@@ -310,7 +311,7 @@ def main(argv):
     if parsed is None:
         return 2
     container, app_id, command = parsed
-    lock_path = os.path.join(_locks_dir(), "container-%s.lock" % container)
+    lock_path = os.path.join(_locks_dir(), CONTAINER_LOCK_NAME % container)
     lock_fd = _acquire_lock(lock_path, REF_LOCK_TIMEOUT)
     if lock_fd is None:
         _notify("Le conteneur est occupé, réessayez dans un instant.")
