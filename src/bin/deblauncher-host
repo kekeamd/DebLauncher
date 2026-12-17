@@ -103,13 +103,21 @@ def _validate_container(name):
 
 
 def _validate_package(name):
-    if not isinstance(name, str) or PACKAGE_NAME_RE.match(name) is None:
+    if (
+        not isinstance(name, str)
+        or PACKAGE_NAME_RE.fullmatch(name) is None
+        or name.endswith(".")
+    ):
         raise HostError("invalid_package", "Nom de paquet invalide.")
     return name
 
 
 def _validate_version(version):
-    if not isinstance(version, str) or VERSION_RE.match(version) is None:
+    if (
+        not isinstance(version, str)
+        or VERSION_RE.fullmatch(version) is None
+        or version.endswith("-")
+    ):
         raise HostError("invalid_version", "Version invalide.")
     return version
 
@@ -217,8 +225,10 @@ def _enter(container, args, timeout=300, binary=False):
 
 
 def _parse_desktop_keys(text):
+    if not isinstance(text, str):
+        raise HostError("invalid_argument", "Contenu .desktop invalide.")
     keys = {}
-    in_entry = False
+    in_entry = True
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -235,6 +245,8 @@ def _parse_desktop_keys(text):
 
 
 def _quote_exec_arg(argument):
+    if not isinstance(argument, str) or "\n" in argument or "\x00" in argument:
+        raise HostError("invalid_argument", "Argument Exec invalide.")
     if argument and SAFE_ARG_RE.match(argument):
         return argument
     escaped = (
@@ -467,8 +479,10 @@ def op_read_deb_metadata(payload):
     version = control["Version"]
     architecture = control["Architecture"]
     if (
-        PACKAGE_NAME_RE.match(package) is None
-        or VERSION_RE.match(version) is None
+        PACKAGE_NAME_RE.fullmatch(package) is None
+        or package.endswith(".")
+        or VERSION_RE.fullmatch(version) is None
+        or version.endswith("-")
         or ARCH_RE.match(architecture) is None
     ):
         raise HostError("invalid_deb", "Métadonnées du paquet .deb invalides.")
@@ -563,7 +577,7 @@ def op_uninstall_package(payload):
 
 
 def _package_status(container, package):
-    fmt = "${Status}\\t${Version}\\t${Architecture}\\n"
+    fmt = "${Status}\t${Version}\t${Architecture}\n"
     completed = _enter(container, ["dpkg-query", "-W", "-f", fmt, package], timeout=60)
     result = {
         "returncode": completed.returncode,
@@ -859,6 +873,67 @@ def op_scan_desktop_entries(_payload):
             }
         )
     return {"entries": entries}
+
+
+def op_read_desktop_entry(payload):
+    path = _applications_path(_payload_string(payload, "path"))
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise HostError("invalid_path", "Le fichier .desktop est introuvable ou invalide.")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            content = handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise HostError("invalid_path", "Le fichier .desktop est illisible.", str(error)) from error
+    return {"path": path, "content": content}
+
+
+def op_set_deb_association(payload):
+    if "enabled" not in payload or not isinstance(payload["enabled"], bool):
+        raise HostError("invalid_argument", "Argument enabled invalide.")
+    enabled = payload["enabled"]
+    mime = "application/vnd.debian.binary-package"
+    desktop_id = "io.github.kekeamd.DebLauncher.desktop"
+    path = os.path.join(os.path.expanduser("~"), ".config", "mimeapps.list")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+    except OSError as error:
+        raise HostError("association_failed", "Impossible de lire mimeapps.list.", str(error)) from error
+    output = []
+    section = ""
+    written = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if section == "[Default Applications]" and enabled and not written:
+                output.append("%s=%s" % (mime, desktop_id))
+                written = True
+            section = stripped
+            output.append(line)
+            continue
+        if stripped.startswith(mime + "="):
+            if section == "[Default Applications]" and enabled and not written:
+                output.append("%s=%s" % (mime, desktop_id))
+                written = True
+            continue
+        output.append(line)
+    if enabled and not written:
+        if section == "[Default Applications]":
+            output.append("%s=%s" % (mime, desktop_id))
+        else:
+            if output and output[-1].strip():
+                output.append("")
+            output.append("[Default Applications]")
+            output.append("%s=%s" % (mime, desktop_id))
+    content = "\n".join(output).rstrip("\n") + "\n" if output else ""
+    try:
+        if content or os.path.exists(path):
+            _atomic_write_bytes(path, content.encode("utf-8"), mode=0o644)
+    except OSError as error:
+        raise HostError("association_failed", "Impossible d'écrire mimeapps.list.", str(error)) from error
+    return {"enabled": enabled}
 
 
 def op_write_desktop_entry(payload):
@@ -1163,6 +1238,8 @@ COMMANDS = {
     "find-data-folders": op_find_data_folders,
     "delete-data-path": op_delete_data_path,
     "scan-desktop-entries": op_scan_desktop_entries,
+    "read-desktop-entry": op_read_desktop_entry,
+    "set-deb-association": op_set_deb_association,
     "write-desktop-entry": op_write_desktop_entry,
     "remove-managed-file": op_remove_managed_file,
     "install-menu-entry": op_install_menu_entry,
