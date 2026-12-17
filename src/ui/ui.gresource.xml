@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fichier réalisé avec une assistance IA. -->
+<gresources>
+  <gresource prefix="/io/github/kekeamd/DebLauncher/ui">
+    <file preprocess="xml-stripblanks">association-dialog.ui</file>
+    <file preprocess="xml-stripblanks">create-container-dialog.ui</file>
+    <file preprocess="xml-stripblanks">install-plan-dialog.ui</file>
+    <file preprocess="xml-stripblanks">message-dialog.ui</file>
+    <file preprocess="xml-stripblanks">no-menu-entry-dialog.ui</file>
+    <file preprocess="xml-stripblanks">orphan-containers-dialog.ui</file>
+    <file preprocess="xml-stripblanks">prerequisites-window.ui</file>
+    <file preprocess="xml-stripblanks">remove-all-dialog.ui</file>
+    <file preprocess="xml-stripblanks">settings-dialog.ui</file>
+    <file preprocess="xml-stripblanks">uninstall-dialog.ui</file>
+    <file preprocess="xml-stripblanks">update-plan-dialog.ui</file>
+    <file preprocess="xml-stripblanks">window.ui</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,11 @@
+# Fichier réalisé avec une assistance IA.
+"""Constantes renseignées à la compilation par Meson."""
+
+APP_ID = "@APP_ID@"
+VERSION = "@VERSION@"
+PKGDATADIR = "@PKGDATADIR@"
+LOCALEDIR = "@LOCALEDIR@"
+
+# Préfixe des ressources compilées : interfaces Blueprint.
+RESOURCE_BASE_PATH = "/io/github/kekeamd/DebLauncher"
+RESOURCE_UI_PATH = RESOURCE_BASE_PATH + "/ui"
