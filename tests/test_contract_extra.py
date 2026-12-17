@@ -33,10 +33,13 @@ CONTROLLER_TEST_PATHS = (
     os.path.join(ROOT, "tests", "test_controller_uninstall_repair_removeall.py"),
     os.path.join(ROOT, "tests", "test_controller_update.py"),
     os.path.join(ROOT, "tests", "test_controller_removeall.py"),
+    os.path.join(ROOT, "tests", "test_final_verification.py"),
 )
 # Jetons à trait d'union présents dans les tests mais qui ne sont pas des
 # commandes hôte. Toute nouvelle valeur ici doit rester volontairement listée.
 TEST_NON_COMMAND_TOKENS = {
+    "deblauncher-host",
+    "deblauncher-run",
     "deblauncher-idle-deblauncher",
     "gimp-data",
     "old-plugin",
