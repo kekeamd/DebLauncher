@@ -14,6 +14,8 @@ Le développement a commencé par l'interface. L'interface GTK4 et Libadwaita es
 
 Le socle fonctionnel indépendant de l'interface est en place : comparaison des versions Debian, état local atomique, verrous et références d'activité, analyse des simulations APT, fichiers de lanceur, pont vers l'hôte, assistant hôte et lanceur. L'interface n'est pas encore reliée à ce socle.
 
+Le contrôleur qui reliera l'interface au socle est en préparation : ses signatures et ses tests sont en place, mais les corps des méthodes restent à écrire. Les tests du contrôleur échouent volontairement tant que ces méthodes ne sont pas implémentées.
+
 Il n'existe pas encore de version installable de DebLauncher.
 
 ## Fonctionnalités prévues pour la v1

@@ -19,6 +19,7 @@ configure_file(
 py.install_sources(
   'deblauncher/__init__.py',
   'deblauncher/application.py',
+  'deblauncher/controller.py',
   'deblauncher/dialogs.py',
   'deblauncher/main.py',
   'deblauncher/prerequisites_window.py',
