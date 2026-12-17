@@ -314,6 +314,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         }
         self.assertIn(DESKTOP_PATH, removed)
         self.assertIn(ICON_PATH, removed)
+        self.assertEqual(result["managed_files_left"], [DESKTOP_PATH])
         self.assertEqual(result["containers_left"], [])
         destroyed = {
             payload["name"]
@@ -357,6 +358,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         }
         self.assertIn(ICON_PATH, removed)
         self.assertIn(DESKTOP_PATH, removed)
+        self.assertEqual(result["managed_files_left"], [ICON_PATH])
         self.assertEqual(result["containers_left"], [])
         destroyed = {
             payload["name"]
@@ -470,6 +472,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         result = self.controller.remove_all([DATA_PATH], confirmed=True)
         self.assertEqual(result["status"], "removed")
         self.assertEqual(result["containers_left"], [])
+        self.assertEqual(result["managed_files_left"], [])
         self.assertEqual(result["data_paths_left"], [])
         self.assertEqual(result["errors"], [])
         saved = self.store.load().state
