@@ -80,13 +80,13 @@ flowchart TB
         ui["Interface GTK4 et Libadwaita<br/>fichiers Blueprint<br/>boutons désactivés pendant une opération"]
         controller["Contrôleur de l'application<br/>Python"]
         logic["Cœur métier<br/>versions, état, conteneurs, journal d'opération"]
-        bridge["Pont vers l'hôte<br/>flatpak-spawn --host"]
+        bridge["Pont vers l'hôte<br/>flatpak-spawn --host<br/>permission org.freedesktop.Flatpak"]
         portal["Portails XDG<br/>sélecteur de fichiers, notifications"]
     end
 
-    subgraph SCRIPTS["Scripts du Flatpak exécutés par l'hôte<br/>jamais copiés, supprimés avec le Flatpak"]
+    subgraph SCRIPTS["Scripts Python 3.9 ou plus du Flatpak exécutés par l'hôte<br/>chemins stable active/files, jamais copiés, supprimés avec le Flatpak"]
         helper["Assistant hôte<br/>deblauncher-host<br/>commandes prévues seulement<br/>arguments validés, jamais de shell"]
-        launcher["Lanceur des applications<br/>deblauncher-run"]
+        launcher["Lanceur des applications<br/>deblauncher-run<br/>simple pour limiter le temps de démarrage"]
     end
 
     subgraph DATA["Dossier de données du Flatpak<br/>~/.var/app/io.github.kekeamd.DebLauncher/<br/>supprimé avec les données du Flatpak"]
@@ -97,9 +97,9 @@ flowchart TB
     end
 
     subgraph HOST["Hôte Bazzite, session utilisateur"]
-        timer["Minuterie d'inactivité<br/>unité systemd utilisateur transitoire<br/>2 minutes par défaut"]
+        timer["Minuterie d'inactivité<br/>systemd-run --user, unité transitoire<br/>2 minutes par défaut"]
         notify["Notifications de l'hôte<br/>erreurs de lancement"]
-        desktop[("Menu des applications<br/>fichiers .desktop marqués DebLauncher<br/>dans ~/.local/share/applications")]
+        desktop[("Menu des applications<br/>fichiers .desktop marqués DebLauncher<br/>TryExec et Exec vers active/files<br/>dans ~/.local/share/applications")]
         distrobox["Distrobox et Podman"]
     end
 
@@ -163,7 +163,6 @@ classDiagram
     }
 
     class Settings {
-        +string language
         +bool deb_association_prompted
         +bool deb_association_enabled
         +int container_idle_stop_seconds
@@ -186,7 +185,7 @@ classDiagram
         +string status
         +string[] desktop_entry_paths
         +string[] icon_paths
-        +string[] data_candidate_paths
+        +string[] data_name_hints
         +string installed_at
         +string updated_at
     }
@@ -197,7 +196,10 @@ classDiagram
         +string package_name
         +string step
         +string[] created_paths
-        +bool container_created
+        +string[] created_containers
+        +string previous_version
+        +string[] data_paths_to_delete
+        +string[] containers_left
         +string started_at
     }
 
@@ -208,12 +210,12 @@ classDiagram
     ContainerRecord "1" o-- "0..*" AppRecord : contient
 
     note for State "Règles à toujours respecter : un seul conteneur principal, des noms de conteneurs et des identifiants d'applications uniques, et chaque container_name d'une application désigne un conteneur enregistré."
-    note for Settings "container_idle_stop_seconds vaut 120 par défaut et reste borné (valeurs minimale et maximale) pour éviter une valeur absurde."
-    note for ContainerRecord "Seuls les conteneurs enregistrés ici (nom en deblauncher ou deblauncher-N) peuvent être arrêtés ou supprimés par DebLauncher."
+    note for Settings "La langue n'est pas stockée : l'interface suit la langue du système. container_idle_stop_seconds vaut 120 par défaut et reste borné (valeurs minimale et maximale) pour éviter une valeur absurde."
+    note for ContainerRecord "Seuls les conteneurs enregistrés ici (nom en deblauncher ou deblauncher-N) peuvent être arrêtés ou supprimés par DebLauncher. Une seule exception : un conteneur qui porte l'étiquette Podman io.github.kekeamd.DebLauncher=1 et un nom en deblauncher ou deblauncher-N est reconnu comme créé par DebLauncher même s'il n'est plus enregistré (voir activity-startup-reconcile.mmd). Un conteneur sans cette étiquette n'est jamais touché."
     note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian. status vaut ok ou needs_repair."
-    note for AppRecord "desktop_entry_paths et icon_paths sont exactement les fichiers créés à l'installation, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur."
-    note for AppRecord "data_candidate_paths sert à proposer la suppression des données. Rien n'est supprimé sans accord de l'utilisateur."
-    note for PendingOperation "type vaut install, update, uninstall, create_container ou remove_all. Écrit avant la première modification, effacé après la dernière. S'il est présent au démarrage, l'opération a été interrompue : voir activity-rollback.mmd."
+    note for AppRecord "desktop_entry_paths et icon_paths sont exactement les fichiers créés à l'installation, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version : elles permettent de reconstruire l'application si l'état local est perdu."
+    note for AppRecord "data_name_hints contient des noms relevés à l'installation : nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore à ce moment : ils sont cherchés à la désinstallation, par nom exact, dans les dossiers XDG autorisés, puis proposés avec leur taille et leur date de dernière modification. Rien n'est supprimé sans accord de l'utilisateur."
+    note for PendingOperation "type vaut install, update, uninstall ou remove_all. Écrit avant la première modification, effacé après la dernière. created_containers : conteneurs créés par cette opération, notés avant leur création. previous_version : version à protéger pendant une mise à jour. data_paths_to_delete : dossiers de données cochés par l'utilisateur, revérifiés avant chaque suppression, y compris à la reprise. containers_left : conteneurs restant à supprimer pendant une suppression totale. S'il est présent au démarrage, l'opération a été interrompue : voir activity-rollback.mmd."
 ```
 
 ## Vérifications au démarrage
@@ -224,19 +226,21 @@ Source : [`current/activity-startup-reconcile.mmd`](current/activity-startup-rec
 %% Fichier réalisé avec une assistance IA.
 %% Ouverture de DebLauncher : vérifier les prérequis, reprendre une opération interrompue, puis comparer l'état enregistré à la réalité.
 %% Règle : seules des vérifications peu coûteuses sont faites ici. Aucun conteneur n'est démarré et rien n'est supprimé sans accord.
+%% Un état local perdu est compensé : les conteneurs portant l'étiquette DebLauncher sont retrouvés par inspection, puis adoptés, supprimés ou ignorés au choix de l'utilisateur.
+%% Le chemin des scripts est stable : app-path est lu dans /.flatpak-info, puis <commit>/files est remplacé par active/files. Le lien active doit pointer vers le commit courant, sinon l'ouverture est bloquée.
 flowchart TD
-    start["Ouverture de DebLauncher"] --> prereq["Vérifier les prérequis<br/>flatpak-spawn --host, distrobox, podman"]
+    start["Ouverture de DebLauncher"] --> prereq["Vérifier les prérequis<br/>flatpak-spawn --host, distrobox, podman<br/>systemd-run --user et session systemd utilisateur accessible<br/>python3 3.9 ou plus"]
     prereq --> okPrereq{"Tout est disponible ?"}
     okPrereq -->|Non| blocked["Écran explicatif<br/>ce qui manque et comment le corriger<br/>aucune action n'est proposée"]
-    okPrereq -->|Oui| scripts["Vérifier que l'hôte peut exécuter<br/>les scripts du Flatpak<br/>chemin lu dans /.flatpak-info"]
-    scripts --> okScripts{"Scripts accessibles et exécutables ?"}
+    okPrereq -->|Oui| scripts["Lire app-path dans /.flatpak-info<br/>en déduire le chemin stable active/files<br/>vérifier que active est un lien vers le commit courant<br/>et que les scripts sont exécutables"]
+    scripts --> okScripts{"Chemin stable valide<br/>et scripts exécutables ?"}
     okScripts -->|Non| blocked
     okScripts -->|Oui| loadState["Lire state.json"]
 
     loadState --> valid{"Fichier lisible et valide ?"}
     valid -->|Non| bak{"Copie .bak valide ?"}
     bak -->|Oui| restore["Restaurer la copie<br/>prévenir l'utilisateur"]
-    bak -->|Non| emptyState["Démarrer avec un état vide<br/>prévenir que les conteneurs existants ne sont plus suivis<br/>proposer Supprimer DebLauncher pour repartir proprement"]
+    bak -->|Non| emptyState["Démarrer avec un état vide<br/>prévenir que l'état local est perdu<br/>les conteneurs existants sont recherchés plus bas"]
     restore --> schema
     emptyState --> schema
     valid -->|Oui| schema{"Version du schéma ?"}
@@ -251,14 +255,20 @@ flowchart TD
     pending -->|Non| purge
     resume --> purge["Purger les références périmées<br/>processus disparus, et les verrous orphelins"]
 
-    purge --> inspect["Lire l'état réel des conteneurs<br/>sans en démarrer aucun"]
+    purge --> inspect["Lire l'état réel des conteneurs, étiquettes comprises<br/>sans en démarrer aucun"]
     inspect --> contOk{"Chaque conteneur enregistré existe ?"}
     contOk -->|Non| markMissing["Marquer needs_repair les applications de ce conteneur<br/>le message explique qu'il faut les réinstaller depuis un .deb"]
-    contOk -->|Oui| menuOk
-    markMissing --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application qui en a un ?"}
+    contOk -->|Oui| orphans
+    markMissing --> orphans{"Conteneur portant l'étiquette DebLauncher<br/>et absent de l'état local ?"}
+    orphans -->|Non| menuOk
+    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, statut needs_repair<br/>Supprimer : après confirmation explicite, jamais automatique"]
+    orphanChoice --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application qui en a un ?"}
     menuOk -->|Non| markMenu["Marquer l'application needs_repair<br/>réinstaller avec un .deb régénère le lanceur"]
-    menuOk -->|Oui| list
-    markMenu --> list["Afficher la liste des applications<br/>avec leur état, ok ou à réparer"]
+    menuOk -->|Oui| pathOk{"Chemin enregistré dans les .desktop<br/>identique au chemin stable actuel ?"}
+    pathOk -->|Non| markPath["Marquer l'application needs_repair<br/>proposer de régénérer les .desktop marqués<br/>avec le chemin stable actuel"]
+    pathOk -->|Oui| list
+    markMenu --> list
+    markPath --> list["Afficher la liste des applications<br/>avec leur état, ok ou à réparer"]
     list --> assoc{"Association des .deb<br/>déjà proposée ?"}
     assoc -->|Non| propose["Proposer l'association des fichiers .deb"]
     assoc -->|Oui| ready["Prêt"]
@@ -279,6 +289,7 @@ Source : [`current/sequence-install.mmd`](current/sequence-install.mmd)
 %% Installation d'un .deb. Convention : un bloc « Échec » met fin à l'opération après une annulation propre
 %% (voir activity-rollback.mmd). Les étapes suivantes ne sont alors pas exécutées.
 %% Aucune installation et aucune création de conteneur n'ont lieu sans l'accord de l'utilisateur.
+%% Les .desktop pointent vers le chemin stable active/files du Flatpak, jamais vers le dossier d'un commit.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -307,8 +318,9 @@ sequenceDiagram
         opt Échec : l'utilisateur refuse
             CORE-->>UI: Installation annulée, rien n'a été modifié
         end
+        CORE->>CORE: Note le conteneur dans created_containers du journal, avant de le créer
         CORE->>HOST: Crée le conteneur principal
-        HOST->>DBX: distrobox create
+        HOST->>DBX: distrobox create, avec l'étiquette Podman DebLauncher
     end
     CORE->>HOST: Démarre le conteneur principal si nécessaire
     HOST->>DBX: Démarrage puis apt-get update, car une image neuve n'a pas d'index APT
@@ -366,7 +378,7 @@ sequenceDiagram
             CORE->>HOST: Intègre l'application au menu
             HOST->>DBX: dpkg -L paquet, pour trouver les .desktop et les icônes
             DBX-->>HOST: Liste des fichiers du paquet
-            HOST->>MENU: Crée le .desktop marqué DebLauncher avec TryExec et Exec vers le script du Flatpak, et copie l'icône dans le dossier de données du Flatpak
+            HOST->>MENU: Crée le .desktop marqué DebLauncher avec TryExec et Exec vers le script du Flatpak par le chemin stable active/files, et copie l'icône dans le dossier de données du Flatpak. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version.
             opt Échec : le lanceur ou l'icône ne peuvent pas être créés
                 CORE-->>UI: Erreur explicite, le paquet est retiré
             end
@@ -375,7 +387,9 @@ sequenceDiagram
             Note over CORE,UI: L'application est suivie mais ne peut pas être lancée depuis DebLauncher.
         end
 
-        CORE->>CORE: Enregistre l'application dans l'état local, écriture atomique
+        CORE->>CORE: Relève les indices de noms de l'application
+        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, écriture atomique
         opt Échec : l'état local ne peut pas être écrit
             CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
         end
@@ -400,6 +414,7 @@ Source : [`current/sequence-update.mmd`](current/sequence-update.mmd)
 %% Convention : un bloc « Échec » met fin à l'opération après le traitement décrit dans activity-rollback.mmd.
 %% Rien n'est installé sans que l'utilisateur ait vu et accepté le plan.
 %% Les métadonnées sont lues dans le conteneur de l'application, jamais dans un autre conteneur.
+%% Les .desktop sont réécrits avec le chemin stable actuel active/files, jamais avec un chemin de commit.
 sequenceDiagram
     actor U as Utilisateur
     participant UI as Interface
@@ -447,7 +462,7 @@ sequenceDiagram
             CORE-->>UI: Demande de la fermer avant de réessayer
         end
 
-        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente
+        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente (previous_version)
         CORE->>HOST: Prépare APT dans le conteneur de l'application
         HOST->>DBX: distrobox enter conteneur -- apt-get update
         CORE->>HOST: Simule la mise à jour
@@ -474,9 +489,9 @@ sequenceDiagram
             CORE->>HOST: Relit les fichiers du paquet
             HOST->>DBX: dpkg -L paquet
             DBX-->>HOST: Liste des fichiers du paquet
-            CORE->>HOST: Met à jour le lanceur, le .desktop et l'icône
-            HOST->>MENU: Écrit les nouveaux fichiers puis retire ceux devenus obsolètes
-            CORE->>CORE: Met à jour la version, les chemins et le statut ok dans l'état local, écriture atomique
+            CORE->>HOST: Met à jour le lanceur, le .desktop dont X-DebLauncher-Version, et l'icône
+            HOST->>MENU: Écrit les nouveaux fichiers avec TryExec et Exec vers active/files, puis retire ceux devenus obsolètes
+            CORE->>CORE: Met à jour la version, les chemins, les indices de noms et le statut ok dans l'état local, écriture atomique
             CORE->>CORE: Efface le journal d'opération
             CORE-->>UI: Mise à jour terminée
             Note over CORE,UI: Les données de l'application sont conservées.
@@ -532,16 +547,32 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>CORE: Prépare la liste des dossiers de données possibles
+    CORE->>HOST: Démarre le conteneur de l'application si besoin
+    HOST->>DBX: distrobox enter conteneur -- vérification d'APT
+    opt Échec : le conteneur ne démarre pas
+        CORE-->>UI: Erreur explicite, rien n'a été modifié
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Simule la désinstallation, autoremove compris
+    HOST->>DBX: apt-get --simulate remove --purge --auto-remove paquet
+    DBX-->>HOST: Paquets qui seraient retirés
+    HOST-->>CORE: Plan de désinstallation, ou erreur
+    Note over CORE,HOST: Cette simulation donne le même résultat que remove --purge suivi de autoremove --purge. Elle ne modifie rien.
+    opt Échec : la simulation échoue
+        CORE-->>UI: Erreur explicite, l'application reste installée
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>CORE: Cherche les dossiers de données possibles
+    Note over CORE,HOST: Dossiers dont le nom est exactement l'un des indices de noms de l'application, dans les dossiers XDG autorisés. Ceux qui correspondent aussi à une autre application suivie sont écartés.
     CORE->>HOST: Contrôle chaque chemin
-    HOST-->>CORE: Chemins sûrs avec leur taille, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
-    CORE-->>UI: Affiche la confirmation et la liste exacte des dossiers, décochés par défaut
+    HOST-->>CORE: Chemins sûrs avec leur taille et leur date de dernière modification, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE-->>UI: Affiche la confirmation : les paquets qui seront retirés, dépendances comprises, et la liste exacte des dossiers, décochés par défaut
     U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
-    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec le choix
-    CORE->>HOST: Démarre le conteneur de l'application si besoin
-    HOST->>DBX: distrobox enter conteneur -- vérification d'APT
+    CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec les dossiers cochés
     CORE->>HOST: Désinstalle le paquet
     HOST->>DBX: apt-get remove --purge paquet
     opt Échec de la désinstallation du paquet
@@ -558,7 +589,7 @@ sequenceDiagram
     CORE->>CORE: Retire l'application de l'état local, écriture atomique
 
     alt Suppression des données demandée
-        CORE->>CORE: Revérifie chaque chemin juste avant de supprimer
+        CORE->>CORE: Relit les dossiers cochés dans le journal et revérifie chacun juste avant de supprimer
         Note over CORE,HOST: Le chemin doit être dans un dossier XDG autorisé, jamais le dossier XDG lui-même ni le dossier personnel, et jamais via un lien symbolique.
         CORE->>HOST: Supprime uniquement les dossiers cochés
         opt Un dossier n'a pas pu être supprimé
@@ -607,7 +638,9 @@ sequenceDiagram
         Note over UI,CORE: Fin
     end
 
-    CORE->>HOST: Vérifie qu'aucune application installée ne tourne
+    CORE->>HOST: Cherche les conteneurs portant l'étiquette DebLauncher et absents de l'état local
+    HOST-->>CORE: Liste des conteneurs non suivis, inspection seule
+    CORE->>HOST: Vérifie qu'aucune application installée ne tourne, dans les conteneurs suivis ou non
     opt Échec : des applications tournent
         CORE-->>UI: Liste les applications à fermer avant de réessayer
         Note over UI,CORE: Fin, le verrou est libéré
@@ -616,25 +649,26 @@ sequenceDiagram
     CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
     CORE->>HOST: Contrôle chaque chemin
     HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
-    CORE-->>UI: Affiche le résumé : applications, conteneurs, entrées de menu, et dossiers de données décochés par défaut
-    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent.
+    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
+    Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
-    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec le choix
-    loop Pour chaque conteneur enregistré
+    CORE->>CORE: Écrit le journal d'opération, type remove_all, avec les dossiers cochés et la liste des conteneurs à supprimer
+    loop Pour chaque conteneur, suivi ou étiqueté DebLauncher
         CORE->>HOST: Arrête et détruit le conteneur
         HOST->>DBX: distrobox stop puis distrobox rm
         opt Échec : le conteneur ne peut pas être supprimé
-            CORE->>CORE: Note le conteneur restant dans le journal et continue avec les autres
+            CORE->>CORE: Le conteneur reste dans containers_left du journal, on continue avec les autres
         end
+        CORE->>CORE: Retire de containers_left chaque conteneur supprimé
     end
 
     CORE->>HOST: Retire toutes les entrées de menu et les icônes
-    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local
+    HOST->>MENU: Supprime exactement les fichiers listés dans l'état local, et les .desktop marqués DebLauncher restés sans enregistrement
 
     opt Suppression des données demandée
-        CORE->>CORE: Revérifie chaque chemin juste avant de supprimer
+        CORE->>CORE: Relit les dossiers cochés dans le journal et revérifie chacun juste avant de supprimer
         CORE->>HOST: Supprime uniquement les dossiers cochés
     end
 
@@ -667,7 +701,7 @@ sequenceDiagram
     participant APP as Application dans le conteneur
     participant NOTIF as Notifications
 
-    Note over RUN,NOTIF: Le conteneur et la commande sont écrits dans le .desktop, donc le lancement ne dépend pas de l'état local. Le lanceur appartient au Flatpak : s'il est désinstallé, TryExec échoue et l'entrée disparaît du menu.
+    Note over RUN,NOTIF: Le conteneur et la commande sont écrits dans le .desktop, donc le lancement ne dépend pas de l'état local. Le lanceur appartient au Flatpak et Exec utilise le chemin stable active/files : l'entrée reste valide après flatpak update, et disparaît si le Flatpak est désinstallé.
     Note over RUN,NOTIF: Un bloc d'échec se termine toujours par une notification, car il n'y a pas de fenêtre DebLauncher à ce moment.
 
     U->>MENU: Clique sur une application installée
@@ -764,8 +798,8 @@ flowchart TD
     space -->|Non| errOther
     space -->|Oui| ask{"L'utilisateur accepte-t-il de créer<br/>un nouveau conteneur et de télécharger l'image ?"}
     ask -->|Non| cancelUser["Installation annulée à la demande de l'utilisateur<br/>rien n'a été modifié"]
-    ask -->|Oui| journal["Noter la création dans le journal d'opération"]
-    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2"]
+    ask -->|Oui| journal["Noter le nom du conteneur dans created_containers du journal<br/>avant de le créer"]
+    journal --> create["Créer un nouveau conteneur deblauncher-N<br/>N = plus petit numéro libre à partir de 2<br/>avec l'étiquette Podman DebLauncher"]
     create --> createOk{"Création réussie ?"}
     createOk -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
     createOk -->|Oui| testNew["Dans le nouveau conteneur<br/>apt-get update puis apt-get --simulate install"]
@@ -821,31 +855,26 @@ flowchart TD
     i3 --> i4{"Fichiers de menu ou icône déjà créés ?"}
     i4 -->|Oui| i5["Supprimer exactement les fichiers notés dans le journal"]
     i4 -->|Non| i6
-    i5 --> i6{"Conteneur créé par cette opération<br/>et sans aucune application ?"}
-    i6 -->|Oui| i7["Arrêter puis détruire ce conteneur"]
+    i5 --> i6{"Conteneur de created_containers<br/>et sans aucune application ?"}
+    i6 -->|Oui| i7["Arrêter puis détruire ce conteneur<br/>s'il existe et porte l'étiquette DebLauncher<br/>la création a pu être interrompue"]
     i6 -->|Non| clean
 
     kind -->|"Mise à jour"| u1["Réparer dpkg<br/>dpkg --configure -a puis apt-get -f install"]
-    u1 --> u2{"Ancienne version toujours installée<br/>et en bon état ?"}
+    u1 --> u2{"Version previous_version du journal<br/>toujours installée et en bon état ?"}
     u2 -->|Oui| u3["Ne rien changer à l'application<br/>signaler seulement l'échec"]
     u2 -->|Non| u4["Marquer l'application needs_repair<br/>proposer de réinstaller avec un .deb"]
 
     kind -->|"Désinstallation"| d1["Ne rien annuler<br/>la désinstallation se termine vers l'avant"]
-    d1 --> d2["Reprendre les étapes restantes<br/>chacune est répétable sans danger<br/>paquet, menu, état, données cochées, conteneur vide"]
+    d1 --> d2["Reprendre les étapes restantes<br/>chacune est répétable sans danger<br/>paquet, menu, état, données cochées de data_paths_to_delete revérifiées une à une, conteneur vide"]
 
     kind -->|"Suppression totale"| w1["Ne rien annuler<br/>la suppression se termine vers l'avant"]
-    w1 --> w2["Reprendre les étapes restantes<br/>conteneurs, entrées de menu, icônes, données cochées"]
-
-    kind -->|"Création de conteneur"| c1{"Conteneur présent<br/>et sans application ?"}
-    c1 -->|Oui| c2["Arrêter puis détruire le résidu"]
-    c1 -->|Non| clean
+    w1 --> w2["Reprendre les étapes restantes<br/>conteneurs de containers_left, entrées de menu, icônes, données cochées"]
 
     i7 --> clean
     u3 --> clean
     u4 --> clean
     d2 --> clean
     w2 --> clean
-    c2 --> clean
 
     clean["Supprimer le .deb temporaire<br/>et libérer le verrou d'opération"] --> done{"Tout a été défait ou terminé ?"}
     done -->|Oui| okEnd["Effacer le journal d'opération"]
