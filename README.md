@@ -8,7 +8,9 @@ Il installe chaque paquet `.deb` dans un conteneur Distrobox Debian. Il ajoute l
 
 ## État du projet
 
-Le projet est en phase de conception. Les diagrammes sont proposés à la validation. Le code n'a pas encore commencé.
+Les diagrammes sont validés : `initial/` est la copie gelée de référence et `current/` évolue.
+
+Le développement a commencé par l'interface. L'interface GTK4 et Libadwaita est en place avec des exemples statiques et des boutons sans fonctionnalités. Les fonctionnalités ne sont pas encore reliées.
 
 Il n'existe pas encore de version installable de DebLauncher.
 
