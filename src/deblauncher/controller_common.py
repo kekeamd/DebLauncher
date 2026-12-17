@@ -1,0 +1,688 @@
+# Fichier réalisé avec une assistance IA.
+"""Contrôleur de l'application DebLauncher, sans dépendance à GTK.
+
+Le contrôleur orchestre le cœur métier, l'état local et l'assistant hôte.
+L'interface appelle ses méthodes après `startup()`.
+
+Pour les actions qui demandent l'accord de l'utilisateur, `install_deb` et
+`update_app` reçoivent un objet `prompts` qui doit fournir :
+
+- `confirm_create_container(container_name, image)` -> bool ;
+- `confirm_install_plan(plan)` -> bool ;
+- `confirm_no_menu_entry(package, version)` -> bool ;
+- `confirm_update_plan(plan)` -> bool.
+
+Le contrôleur orchestre le cœur métier, l'état local et l'assistant hôte.
+Les erreurs connues sont présentées à l'interface avec `ControllerError`.
+"""
+
+import contextlib
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import os
+import re
+import shutil
+import stat
+import tempfile
+
+from deblauncher.core.apt import (
+    AptError,
+    AptPlan,
+    classify_apt_error,
+    parse_plan,
+    parse_uninstall_plan,
+)
+from deblauncher.core.constants import (
+    DEBIAN_IMAGE,
+    OP_INSTALL,
+    OP_REMOVE_ALL,
+    OP_REPAIR_LAUNCHER,
+    OP_UNINSTALL,
+    OP_UPDATE,
+    PRIMARY_CONTAINER,
+    REPAIR_CONTAINER_MISSING,
+    REPAIR_LAUNCHER_PATH_CHANGED,
+    REPAIR_MENU_MISSING,
+    REPAIR_RECOVERED,
+    REPAIR_UPDATE_INCOMPLETE,
+    STATUS_NEEDS_REPAIR,
+    STATUS_OK,
+    is_valid_container_name,
+)
+from deblauncher.core.desktop import (
+    DesktopError,
+    parse_desktop_keys,
+    rewrite_launcher_desktop,
+    validate_stable_run_path,
+)
+from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.core.locks import (
+    OperationBusy,
+    OperationLock,
+    active_references,
+)
+from deblauncher.core.state import StateError, clamp_idle_seconds
+from deblauncher.core.versions import (
+    VersionError,
+    architecture_compatible,
+    decide_update,
+    validate_architecture,
+    validate_package_name,
+    validate_version,
+)
+
+APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def _dedupe(items):
+    result = []
+    seen = set()
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
+
+
+def _clean_hints(values):
+    hints = []
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        cleaned = value.strip()
+        if (
+            not cleaned
+            or len(cleaned) > 255
+            or cleaned in (".", "..")
+            or "/" in cleaned
+            or "\x00" in cleaned
+        ):
+            continue
+        hints.append(cleaned)
+    return _dedupe(hints)
+
+
+def _result_ok(result):
+    return isinstance(result, dict) and result.get("returncode") == 0
+
+
+def _result_text(result):
+    if not isinstance(result, dict):
+        return ""
+    return (str(result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")).strip()
+
+
+class ControllerError(RuntimeError):
+    """Erreur connue du contrôleur, présentable à l'utilisateur."""
+
+    def __init__(self, code, message, detail=""):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.detail = detail
+
+
+@dataclass
+class StartupReport:
+    """Résultat des vérifications faites à l'ouverture de l'application."""
+
+    state_status: str
+    readonly: bool
+    apps: list
+    orphan_containers: list
+    resumed_operation: bool
+    show_association_prompt: bool
+
+
+@dataclass
+class InstallPlan:
+    """Plan d'installation affiché avant l'accord de l'utilisateur."""
+
+    app_id: str
+    package: str
+    version: str
+    architecture: str
+    container: str
+    apt_plan: AptPlan
+    has_install_scripts: bool
+    has_menu_entry: bool
+
+
+@dataclass
+class UpdatePlan:
+    """Plan de mise à jour ou de réinstallation affiché avant accord."""
+
+    app_id: str
+    display_name: str
+    package: str
+    current_version: str
+    new_version: str
+    architecture: str
+    container: str
+    apt_plan: AptPlan
+    has_install_scripts: bool
+    reinstall: bool
+
+
+@dataclass
+class UninstallPlan:
+    """Simulation et dossiers de données proposés avant désinstallation."""
+
+    app_id: str
+    display_name: str
+    package: str
+    container: str
+    apt_plan: AptPlan
+    data_folders: list
+
+
+@dataclass
+class RemoveAllPlan:
+    """Résumé affiché avant de supprimer DebLauncher et tout ce qu'il a créé."""
+
+    apps: list
+    containers: list
+    untracked_containers: list
+    data_folders: list
+
+
+class ControllerBase:
+    """Point d'entrée unique de l'interface vers le socle fonctionnel."""
+
+    def __init__(self, store, host, data_dir=None, clock=None):
+        self.store = store
+        self.host = host
+        self.data_dir = data_dir or store.data_dir
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.state = None
+        self.readonly = False
+        self._started = False
+        self._ignored_orphans = set()
+        self._orphans = []
+
+    def _timestamp(self):
+        return self.clock().isoformat()
+
+    def _ensure_writable(self):
+        if self.state is None:
+            raise ControllerError("not_started", "Le contrôleur n'est pas démarré.")
+        if self.readonly:
+            raise ControllerError(
+                "readonly_state",
+                "L'état local a été écrit par une version plus récente de DebLauncher.",
+            )
+
+    @contextlib.contextmanager
+    def _operation(self):
+        self._ensure_writable()
+        lock = OperationLock(self.data_dir)
+        try:
+            lock.acquire()
+        except OperationBusy as error:
+            raise ControllerError("operation_busy", str(error)) from error
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def _host(self, command, payload=None):
+        try:
+            return self.host.call(command, payload or {})
+        except HostBridgeError as error:
+            raise ControllerError(error.code, str(error), error.detail) from error
+
+    def _save(self):
+        self.store.save(self.state)
+
+    def _find_app(self, app_id):
+        for app in self.state.get("apps", []):
+            if app.get("id") == app_id:
+                return app
+        raise ControllerError("app_not_found", "Application inconnue : %s" % app_id)
+
+    @staticmethod
+    def _validate_app_id(app_id):
+        if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
+            raise ControllerError("invalid_argument", "Identifiant d'application invalide.")
+
+    def _work_dir(self):
+        path = os.path.join(self.data_dir, "work")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def _validate_source(self, source_path):
+        if not isinstance(source_path, str) or not source_path:
+            raise ControllerError("invalid_deb", "Fichier .deb invalide.")
+        try:
+            info = os.lstat(source_path)
+        except OSError as error:
+            raise ControllerError("invalid_deb", "Fichier .deb introuvable.", str(error)) from error
+        if not stat.S_ISREG(info.st_mode):
+            raise ControllerError("invalid_deb", "Le fichier .deb doit être un fichier régulier.")
+        if info.st_mode & 0o444 == 0 or not os.access(source_path, os.R_OK):
+            raise ControllerError("invalid_deb", "Le fichier .deb n'est pas lisible.")
+
+    def _copy_to_work(self, source_path):
+        work_dir = self._work_dir()
+        fd, temporary = tempfile.mkstemp(dir=work_dir, prefix="install-", suffix=".deb")
+        os.close(fd)
+        try:
+            shutil.copyfile(source_path, temporary)
+        except OSError as error:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise ControllerError("invalid_deb", "Impossible de copier le fichier .deb.", str(error)) from error
+        return temporary
+
+    def _cleanup_work(self, temporary=None):
+        if temporary:
+            try:
+                self.host.call("remove-temp-deb", {"path": temporary})
+            except Exception:
+                pass
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+        work_dir = os.path.join(self.data_dir, "work")
+        try:
+            names = os.listdir(work_dir)
+        except OSError:
+            return
+        for name in names:
+            try:
+                os.unlink(os.path.join(work_dir, name))
+            except OSError:
+                pass
+
+    def _journal(self, operation_type, **fields):
+        pending = {"type": operation_type, "step": "running", "started_at": self._timestamp()}
+        pending.update(fields)
+        self.state["pending_operation"] = pending
+        self._save()
+        return pending
+
+    def check_prerequisites(self):
+        """Interroge l'hôte et renvoie le résultat de `check-prerequisites`."""
+        return self.host.call("check-prerequisites", {})
+
+    def _refresh_orphans(self):
+        try:
+            result = self.host.call("list-labeled-containers", {})
+        except HostBridgeError:
+            result = {"containers": []}
+        entries = result.get("containers", []) if isinstance(result, dict) else []
+        tracked = {item.get("name") for item in self.state.get("containers", [])}
+        orphans = []
+        seen = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("name")
+            if not is_valid_container_name(name) or name in tracked or name in seen:
+                continue
+            seen.add(name)
+            orphans.append(entry)
+        orphans.sort(key=lambda item: item.get("name", ""))
+        self._orphans = orphans
+
+    def _entry_uses_current_path(self, entry):
+        run_script = self.host.run_script
+        try_exec = entry.get("try_exec") or ""
+        exec_value = entry.get("exec") or ""
+        return try_exec == run_script and (
+            exec_value == run_script or exec_value.startswith(run_script + " ")
+        )
+
+    def _reconcile_apps(self):
+        apps = self.state.get("apps", [])
+        if not apps:
+            return False
+        try:
+            scan = self.host.call("scan-desktop-entries", {})
+        except HostBridgeError:
+            scan = {"entries": []}
+        entries = scan.get("entries", []) if isinstance(scan, dict) else []
+        if not isinstance(entries, list):
+            entries = []
+        info_cache = {}
+        changed = False
+        for app in apps:
+            if app.get("status") != STATUS_OK:
+                continue
+            container = app.get("container_name", "")
+            if container not in info_cache:
+                try:
+                    info_cache[container] = self.host.call("container-info", {"name": container})
+                except HostBridgeError:
+                    info_cache[container] = {"exists": False}
+            info = info_cache[container]
+            reason = ""
+            if not isinstance(info, dict) or not info.get("exists"):
+                reason = REPAIR_CONTAINER_MISSING
+            else:
+                expected = list(app.get("desktop_entry_paths") or [])
+                if expected:
+                    missing = False
+                    old_path = False
+                    for path in expected:
+                        candidates = [
+                            entry for entry in entries
+                            if isinstance(entry, dict)
+                            and entry.get("path") == path
+                            and entry.get("container") == container
+                            and entry.get("package") == app.get("package_name")
+                            and entry.get("version") == app.get("version")
+                        ]
+                        usable = [
+                            entry for entry in candidates
+                            if entry.get("try_exec") and entry.get("exec")
+                        ]
+                        if not usable:
+                            missing = True
+                            continue
+                        if not any(self._entry_uses_current_path(entry) for entry in usable):
+                            old_path = True
+                    if missing:
+                        reason = REPAIR_MENU_MISSING
+                    elif old_path:
+                        reason = REPAIR_LAUNCHER_PATH_CHANGED
+            if reason:
+                app["status"] = STATUS_NEEDS_REPAIR
+                app["repair_reason"] = reason
+                changed = True
+        return changed
+
+    def startup(self):
+        """Charge l'état, reprend une opération interrompue et réconcilie l'état.
+
+        Renvoie un `StartupReport`. Aucun conteneur n'est démarré.
+        """
+        outcome = self.store.load()
+        self.state = outcome.state
+        self.readonly = bool(outcome.readonly)
+        self._started = True
+        self._ignored_orphans = set()
+        self._orphans = []
+        if self.readonly:
+            return StartupReport(
+                state_status=outcome.status,
+                readonly=True,
+                apps=[],
+                orphan_containers=[],
+                resumed_operation=False,
+                show_association_prompt=False,
+            )
+        active_references(self.data_dir)
+        self._refresh_orphans()
+        changed = self._reconcile_apps()
+        resumed = False
+        pending = self.state.get("pending_operation")
+        if pending is not None:
+            resumed = True
+            self._resume_pending(pending)
+        if changed:
+            self._save()
+        prompt = not bool(self.state["settings"].get("deb_association_prompted"))
+        return StartupReport(
+            state_status=outcome.status,
+            readonly=False,
+            apps=list(self.state.get("apps", [])),
+            orphan_containers=self.list_orphan_containers(),
+            resumed_operation=resumed,
+            show_association_prompt=prompt,
+        )
+
+    def list_apps(self):
+        """Renvoie les applications suivies, après `startup()`."""
+        if not self._started or self.state is None:
+            return []
+        return list(self.state.get("apps", []))
+
+    def list_orphan_containers(self):
+        """Renvoie les conteneurs DebLauncher non suivis et non ignorés."""
+        if not self._started or self.readonly:
+            return []
+        return [
+            item for item in self._orphans
+            if item.get("name") not in self._ignored_orphans
+        ]
+
+    def _resume_pending(self, pending):
+        operation_type = pending.get("type")
+        if operation_type == OP_INSTALL:
+            self._resume_install(pending)
+        elif operation_type == OP_UPDATE:
+            self._resume_update(pending)
+        elif operation_type == OP_UNINSTALL:
+            self._resume_uninstall(pending)
+        elif operation_type == OP_REMOVE_ALL:
+            self._resume_remove_all(pending)
+        elif operation_type == OP_REPAIR_LAUNCHER:
+            self._resume_repair_launcher(pending)
+
+    def _resume_install(self, pending):
+        container = pending.get("container_name", "")
+        package = pending.get("package_name", "")
+        paths = list(pending.get("created_paths") or [])
+        containers = list(pending.get("created_containers") or [])
+        if not is_valid_container_name(container) or not package:
+            return
+        try:
+            status = self.host.call(
+                "package-status", {"container": container, "package": package}
+            )
+        except HostBridgeError:
+            return
+        if not isinstance(status, dict) or status.get("returncode") != 0:
+            return
+        raw_status = str(status.get("status") or "")
+        present = bool(status.get("installed")) or "half-installed" in raw_status or "unpacked" in raw_status
+        if present:
+            try:
+                repair = self.host.call(
+                    "repair-dpkg", {"container": container, "package": package}
+                )
+            except HostBridgeError:
+                return
+            repaired = repair.get("status") if isinstance(repair, dict) else None
+            if not isinstance(repaired, dict) or repaired.get("returncode") != 0:
+                return
+            try:
+                response = self.host.call(
+                    "uninstall-package", {"container": container, "package": package}
+                )
+            except HostBridgeError:
+                return
+            if not isinstance(response, dict) or not _result_ok(response.get("remove")):
+                return
+        for index, path in enumerate(paths):
+            try:
+                self.host.call("remove-managed-file", {"path": path})
+            except HostBridgeError:
+                pending["created_paths"] = paths[index:]
+                pending["created_containers"] = containers
+                self._save()
+                return
+        for index, name in enumerate(containers):
+            try:
+                self.host.call("destroy-container", {"name": name})
+            except HostBridgeError:
+                pending["created_paths"] = []
+                pending["created_containers"] = containers[index:]
+                self._save()
+                return
+            self.state["containers"] = [
+                item for item in self.state.get("containers", [])
+                if item.get("name") != name
+            ]
+        self.state["pending_operation"] = None
+        self._save()
+
+    def _resume_update(self, pending):
+        container = pending.get("container_name", "")
+        package = pending.get("package_name", "")
+        if not is_valid_container_name(container) or not package:
+            return
+        try:
+            repair = self.host.call(
+                "repair-dpkg", {"container": container, "package": package}
+            )
+        except HostBridgeError:
+            return
+        status = repair.get("status") if isinstance(repair, dict) else None
+        if not isinstance(status, dict) or status.get("returncode") != 0:
+            return
+        app = None
+        for item in self.state.get("apps", []):
+            if (
+                item.get("package_name") == package
+                and item.get("container_name") == container
+            ):
+                app = item
+                break
+        if app is None:
+            for item in self.state.get("apps", []):
+                if item.get("package_name") == package:
+                    app = item
+                    break
+        raw_status = str(status.get("status") or "")
+        installed = bool(status.get("installed")) and raw_status == "install ok installed"
+        if app is not None:
+            if installed:
+                if not (
+                    app.get("status") == STATUS_NEEDS_REPAIR
+                    and app.get("repair_reason") == REPAIR_UPDATE_INCOMPLETE
+                ):
+                    app["status"] = STATUS_OK
+                    app["repair_reason"] = ""
+            else:
+                app["status"] = STATUS_NEEDS_REPAIR
+                app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+                version = str(status.get("version") or "")
+                if version:
+                    try:
+                        validate_version(version)
+                        app["version"] = version
+                    except VersionError:
+                        pass
+        self.state["pending_operation"] = None
+        self._save()
+
+    def _resume_uninstall(self, pending):
+        container = pending.get("container_name", "")
+        package = pending.get("package_name", "")
+        if not is_valid_container_name(container) or not package:
+            return
+        try:
+            response = self.host.call(
+                "uninstall-package", {"container": container, "package": package}
+            )
+        except HostBridgeError:
+            return
+        if not isinstance(response, dict) or not _result_ok(response.get("remove")):
+            return
+        app = None
+        for item in self.state.get("apps", []):
+            if (
+                item.get("package_name") == package
+                and item.get("container_name") == container
+            ):
+                app = item
+                break
+        if app is not None:
+            for path in list(app.get("desktop_entry_paths") or []) + list(app.get("icon_paths") or []):
+                try:
+                    self.host.call("remove-managed-file", {"path": path})
+                except HostBridgeError:
+                    pass
+        data_paths = list(pending.get("data_paths_to_delete") or [])
+        remaining = []
+        for path in data_paths:
+            try:
+                self.host.call("delete-data-path", {"path": path})
+            except HostBridgeError:
+                remaining.append(path)
+        self.state["apps"] = [
+            item for item in self.state.get("apps", [])
+            if not (
+                item.get("package_name") == package
+                and item.get("container_name") == container
+            )
+        ]
+        if remaining:
+            pending["data_paths_to_delete"] = remaining
+        else:
+            self.state["pending_operation"] = None
+        self._save()
+
+    def _resume_remove_all(self, pending):
+        containers = list(pending.get("containers_left") or [])
+        data_paths = list(pending.get("data_paths_to_delete") or [])
+        left_containers = []
+        for name in containers:
+            try:
+                self.host.call("destroy-container", {"name": name})
+            except HostBridgeError:
+                left_containers.append(name)
+                continue
+            self.state["containers"] = [
+                item for item in self.state.get("containers", [])
+                if item.get("name") != name
+            ]
+        left_paths = []
+        for path in data_paths:
+            try:
+                self.host.call("delete-data-path", {"path": path})
+            except HostBridgeError:
+                left_paths.append(path)
+        self.state["apps"] = []
+        if left_containers or left_paths:
+            pending["containers_left"] = left_containers
+            pending["data_paths_to_delete"] = left_paths
+        else:
+            self.state["pending_operation"] = None
+        self._save()
+
+    def _resume_repair_launcher(self, pending):
+        paths = list(pending.get("target_paths") or [])
+        app = None
+        for item in self.state.get("apps", []):
+            if set(paths) & set(item.get("desktop_entry_paths") or []):
+                app = item
+                break
+        run_script = self.host.run_script
+        try:
+            validate_stable_run_path(run_script)
+        except DesktopError:
+            return
+        prepared = []
+        for path in paths:
+            try:
+                result = self.host.call("read-desktop-entry", {"path": path})
+            except HostBridgeError:
+                return
+            content = result.get("content") if isinstance(result, dict) else None
+            if not isinstance(content, str):
+                return
+            try:
+                rewritten = rewrite_launcher_desktop(content, run_script)
+                keys = parse_desktop_keys(rewritten)
+            except DesktopError:
+                return
+            if app is not None and keys.get("X-DebLauncher-Container") != app.get("container_name"):
+                return
+            prepared.append((path, rewritten))
+        for path, content in prepared:
+            try:
+                self.host.call("write-desktop-entry", {"path": path, "content": content})
+            except HostBridgeError:
+                return
+        if app is not None and app.get("repair_reason") == REPAIR_LAUNCHER_PATH_CHANGED:
+            app["status"] = STATUS_OK
+            app["repair_reason"] = ""
+            app["updated_at"] = self._timestamp()
+        self.state["pending_operation"] = None
+        self._save()
