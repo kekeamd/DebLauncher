@@ -6,7 +6,7 @@ import re
 
 INST_RE = re.compile(
     r"^Inst ([^\s]+)(?: \[([^\]]+)\])? "
-    r"\(\(([^ ]+) ([^ )]+)(?: \[([^\]]+)\])?\)"
+    r"\(([^ ]+) ([^ )]+)(?: \[([^\]]+)\])?\)"
 )
 REMOVE_RE = re.compile(r"^(?:Remv|Purg) ([^\s]+)(?: \[([^\]]+)\])?")
 NEED_TO_GET_RE = re.compile(r"^Need to get ([^ ]+(?: [^ ]+)?)")

@@ -56,10 +56,18 @@ def blueprint_files():
     return sorted(glob.glob(os.path.join(SRC_UI, "*.blp")))
 
 
+def python_source_files():
+    """Liste tous les fichiers Python de l'application, cœur compris."""
+    return sorted(
+        glob.glob(os.path.join(SRC_PY, "*.py"))
+        + glob.glob(os.path.join(SRC_PY, "core", "*.py"))
+    )
+
+
 def python_classes():
     """Retourne les classes Python : gtype, fichiers et méthodes."""
     classes = {}
-    for path in sorted(glob.glob(os.path.join(SRC_PY, "*.py"))):
+    for path in python_source_files():
         tree = ast.parse(read(path), filename=path)
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
@@ -144,7 +152,11 @@ class GuiSkeletonTest(unittest.TestCase):
                 continue
             if relative.startswith("docs/diagrams/initial/"):
                 continue
-            beginning = read(os.path.join(ROOT, relative))[:400]
+            try:
+                beginning = read(os.path.join(ROOT, relative))[:400]
+            except UnicodeDecodeError:
+                # Un fichier binaire (image, archive) n'a pas d'en-tête texte.
+                continue
             if AI_HEADER not in beginning:
                 missing.append(relative)
         self.assertEqual(missing, [], "en-tête manquant : %s" % ", ".join(missing))
@@ -236,7 +248,7 @@ class GuiSkeletonTest(unittest.TestCase):
 
     def test_python_sources_compile(self):
         """Les sources Python sont syntaxiquement valides."""
-        for path in sorted(glob.glob(os.path.join(SRC_PY, "*.py"))):
+        for path in python_source_files():
             compile(read(path), path, "exec")
         entry = read(os.path.join(ROOT, "src", "io.github.kekeamd.DebLauncher.in"))
         compile(entry, "io.github.kekeamd.DebLauncher", "exec")

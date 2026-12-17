@@ -5,7 +5,7 @@ import os
 import re
 
 from .constants import DESKTOP_KEYS, is_valid_container_name
-from .versions import validate_package_name, validate_version
+from .versions import VersionError, validate_package_name, validate_version
 
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _SAFE_ARG_RE = re.compile(r"^[A-Za-z0-9_./:@+,=-]+$")
@@ -54,7 +54,7 @@ def parse_desktop_keys(text):
     if not isinstance(text, str):
         raise DesktopError("Contenu .desktop invalide.")
     keys = {}
-    in_entry = False
+    in_entry = True
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -126,8 +126,11 @@ def build_launcher_desktop(
     """Construit un .desktop marqué DebLauncher à partir de celui du paquet."""
     if not is_valid_container_name(container):
         raise DesktopError("Nom de conteneur invalide.")
-    validate_package_name(package)
-    validate_version(version)
+    try:
+        validate_package_name(package)
+        validate_version(version)
+    except VersionError as error:
+        raise DesktopError(str(error)) from error
     if APP_ID_RE.match(app_id or "") is None:
         raise DesktopError("Identifiant d'application invalide.")
     validate_stable_run_path(stable_run_path)
