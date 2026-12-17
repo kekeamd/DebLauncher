@@ -1192,7 +1192,8 @@ def main(argv):
             )
             return 2
         command = argv[1]
-        raw = sys.stdin.read()
+        # En terminal interactif, ne pas attendre une entrée JSON qui n'arrive pas.
+        raw = "" if sys.stdin.isatty() else sys.stdin.read()
         try:
             payload = json.loads(raw) if raw.strip() else {}
         except ValueError:
