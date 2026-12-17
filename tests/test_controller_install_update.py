@@ -1259,6 +1259,10 @@ class InstallSectionLTest(InstallUpdateBase):
         )
         self.assertEqual(result["status"], "cancelled")
         self.assertNotIn("install-deb", self.host.commands())
+        self.assertEqual(
+            self.host.calls_for("apt-clean"),
+            [{"container": PRIMARY_CONTAINER}],
+        )
         self.assertEqual(self.work_entries(), [])
         state = self.store.load().state
         self.assertEqual(state["apps"], [])

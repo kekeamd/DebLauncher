@@ -67,6 +67,18 @@ class InstallMixin:
                 % (int(free_bytes), MIN_FREE_DISK_BYTES),
             )
 
+    def _clean_container(self, container):
+        """Lance apt-get clean si le conteneur existe encore, sans bloquer."""
+        if not isinstance(container, str) or not container:
+            return
+        try:
+            info = self.host.call("container-info", {"name": container})
+            if not isinstance(info, dict) or not info.get("exists"):
+                return
+            self.host.call("apt-clean", {"container": container})
+        except Exception:
+            pass
+
     def _discard_new_container(self, names, tracker=None):
         if isinstance(names, str):
             names = [names]
@@ -384,6 +396,7 @@ class InstallMixin:
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
             created_containers = []
+            cleanup_container = None
             try:
                 target = PRIMARY_CONTAINER
                 info = self._host("container-info", {"name": target})
@@ -425,6 +438,7 @@ class InstallMixin:
                         existing = app
                         break
                 if existing is not None:
+                    cleanup_container = existing.get("container_name")
                     result = self._perform_update(
                         existing["id"], temporary, prompts, tracker
                     )
@@ -501,6 +515,7 @@ class InstallMixin:
                         raise ControllerError("simulation_failed", "La simulation APT a échoué.")
                     selected = new_name
                     apt_plan = plan
+                cleanup_container = selected
                 install_plan = InstallPlan(
                     app_id=package,
                     package=package,
@@ -661,10 +676,6 @@ class InstallMixin:
                             raise rollback_error from error
                         raise
                 created_containers = []
-                try:
-                    self.host.call("apt-clean", {"container": selected})
-                except Exception:
-                    pass
                 return _with_warnings(
                     {"status": "installed", "app": app}, warnings
                 )
@@ -678,6 +689,7 @@ class InstallMixin:
                 raise
             finally:
                 self._cleanup_work(temporary)
+                self._clean_container(cleanup_container)
 
     def _perform_update(self, app_id, temporary, prompts, tracker=None):
         app = self._find_app(app_id)
@@ -808,10 +820,6 @@ class InstallMixin:
                 pass
         self.state["pending_operation"] = None
         self._save()
-        try:
-            self.host.call("apt-clean", {"container": container})
-        except Exception:
-            pass
         return {"status": "updated", "app": app}
 
     def update_app(self, app_id, source_path, prompts):
@@ -825,9 +833,10 @@ class InstallMixin:
         warnings = []
         with self._tracked_containers(warnings) as tracker, self._operation():
             self._validate_app_id(app_id)
-            self._find_app(app_id)
+            app = self._find_app(app_id)
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
+            cleanup_container = app.get("container_name")
             try:
                 result = self._perform_update(
                     app_id, temporary, prompts, tracker
@@ -835,3 +844,4 @@ class InstallMixin:
                 return _with_warnings(result, warnings)
             finally:
                 self._cleanup_work(temporary)
+                self._clean_container(cleanup_container)

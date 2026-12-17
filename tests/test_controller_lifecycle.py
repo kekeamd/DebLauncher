@@ -644,6 +644,17 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(pending["type"], OP_INSTALL)
         self.assertIn(DESKTOP_PATH, pending["created_paths"])
 
+    def test_startup_cleans_leftover_work_files(self):
+        state = base_state(containers=[make_container()])
+        self.store.save(state)
+        leftover = os.path.join(self.work_dir, "install-interrompu.deb")
+        with open(leftover, "wb") as handle:
+            handle.write(b"paquet")
+        self.assertTrue(os.path.exists(leftover))
+        self.controller.startup()
+        self.assertEqual(self.work_entries(), [])
+        self.assertFalse(os.path.exists(leftover))
+
     def test_startup_resume_install_removes_stray_desktop_after_menu(self):
         state = base_state(containers=[make_container()])
         state["pending_operation"] = pending_operation(

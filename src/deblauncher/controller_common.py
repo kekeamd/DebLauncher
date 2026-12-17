@@ -552,6 +552,7 @@ class ControllerBase:
             self._resume_pending(pending)
         if changed:
             self._save()
+        self._cleanup_work()
         prompt = not bool(self.state["settings"].get("deb_association_prompted"))
         return StartupReport(
             state_status=outcome.status,
