@@ -667,7 +667,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual(result["status"], "uninstalled")
         self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
 
-    def test_uninstall_app_timer_error_is_noted_without_failing(self):
+    def test_uninstall_app_timer_error_goes_to_warnings_without_failing(self):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])
         )
@@ -677,7 +677,12 @@ class UninstallSectionNTest(ControllerTestBase):
         )
         result = self.controller.uninstall_app("gimp", [])
         self.assertEqual(result["status"], "uninstalled")
-        self.assertIn("Impossible d'armer la minuterie.", result["errors"])
+        self.assertIn(
+            "Impossible d'armer la minuterie.", result["warnings"]
+        )
+        self.assertNotIn(
+            "Impossible d'armer la minuterie.", result["errors"]
+        )
 
     def test_uninstall_app_releases_operation_lock_after_failure(self):
         self.startup_with(

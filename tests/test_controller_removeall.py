@@ -591,7 +591,35 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.host.responses["destroy-container"] = successful_destroy
         result = self.controller.remove_all([], confirmed=True)
         self.assertEqual(result["status"], "removed")
+        self.assertEqual(result["warnings"], [])
         self.assertEqual(self.host.calls_for("arm-idle-timer"), [])
+
+    def test_remove_all_timer_error_goes_to_warnings_without_changing_errors(self):
+        self.startup_with(self.apps_and_containers())
+
+        def destroy_container(payload):
+            if payload["name"] == "deblauncher-2":
+                raise HostBridgeError(
+                    "destroy_failed", "Impossible de supprimer le conteneur."
+                )
+            return {
+                "name": payload["name"],
+                "removed": True,
+                "already_absent": False,
+            }
+
+        self.host.responses["destroy-container"] = destroy_container
+        self.host.responses["arm-idle-timer"] = HostBridgeError(
+            "timer_failed", "Impossible d'armer la minuterie."
+        )
+        result = self.controller.remove_all([], confirmed=True)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(
+            result["errors"], ["Impossible de supprimer le conteneur."]
+        )
+        self.assertEqual(
+            result["warnings"], ["Impossible d'armer la minuterie."]
+        )
 
     def test_remove_all_releases_operation_lock_after_success(self):
         self.startup_with(self.apps_and_containers())

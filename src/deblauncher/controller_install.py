@@ -9,6 +9,7 @@ from deblauncher.controller_common import (
     _dedupe,
     _result_ok,
     _result_text,
+    _with_warnings,
 )
 from deblauncher.core.apt import classify_apt_error, parse_plan
 from deblauncher.core.constants import (
@@ -314,11 +315,14 @@ class InstallMixin:
     def install_deb(self, source_path, prompts):
         """Installe un `.deb`, ou route vers la mise à jour s'il est suivi.
 
-        Renvoie `{"status": "installed", "app": ...}`,
-        `{"status": "updated", "app": ...}` ou `{"status": "cancelled"}`.
+        Renvoie `{"status": "installed", "app": ..., "warnings": [...]}`,
+        `{"status": "updated", "app": ..., "warnings": [...]}` ou
+        `{"status": "cancelled", "warnings": [...]}`. Les erreurs d'armement
+        de la minuterie sont dans `warnings` et ne changent pas le statut.
         En cas d'échec, lève `ControllerError` après l'annulation propre.
         """
-        with self._tracked_containers() as tracker, self._operation():
+        warnings = []
+        with self._tracked_containers(warnings) as tracker, self._operation():
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
             created_containers = []
@@ -347,7 +351,7 @@ class InstallMixin:
                 else:
                     target = PRIMARY_CONTAINER
                     if not prompts.confirm_create_container(target, DEBIAN_IMAGE):
-                        return {"status": "cancelled"}
+                        return _with_warnings({"status": "cancelled"}, warnings)
                     created_containers.append(
                         self._create_new_container(
                             target, package="", prior_created=created_containers
@@ -373,7 +377,10 @@ class InstallMixin:
                         existing = app
                         break
                 if existing is not None:
-                    return self._perform_update(existing["id"], temporary, prompts, tracker)
+                    result = self._perform_update(
+                        existing["id"], temporary, prompts, tracker
+                    )
+                    return _with_warnings(result, warnings)
                 if created_containers:
                     candidates = [created_containers[-1]]
                 else:
@@ -421,7 +428,7 @@ class InstallMixin:
                                     "cleanup_failed",
                                     "Le conteneur temporaire n'a pas été supprimé.",
                                 )
-                        return {"status": "cancelled"}
+                        return _with_warnings({"status": "cancelled"}, warnings)
                     new_name = self._create_new_container(
                         free_name,
                         package=package,
@@ -461,7 +468,7 @@ class InstallMixin:
                                 "cleanup_failed",
                                 "Le conteneur temporaire n'a pas été supprimé.",
                             )
-                    return {"status": "cancelled"}
+                    return _with_warnings({"status": "cancelled"}, warnings)
                 if not has_menu_entry:
                     if not prompts.confirm_no_menu_entry(package, version):
                         if created_containers:
@@ -472,7 +479,7 @@ class InstallMixin:
                                     "cleanup_failed",
                                     "Le conteneur temporaire n'a pas été supprimé.",
                                 )
-                        return {"status": "cancelled"}
+                        return _with_warnings({"status": "cancelled"}, warnings)
                 self._journal(
                     OP_INSTALL,
                     container_name=selected,
@@ -547,7 +554,9 @@ class InstallMixin:
                     self.host.call("apt-clean", {"container": selected})
                 except Exception:
                     pass
-                return {"status": "installed", "app": app}
+                return _with_warnings(
+                    {"status": "installed", "app": app}, warnings
+                )
             except BaseException:
                 if created_containers:
                     try:
@@ -693,15 +702,21 @@ class InstallMixin:
     def update_app(self, app_id, source_path, prompts):
         """Met à jour ou réinstalle une application avec un `.deb`.
 
-        Renvoie `{"status": "updated", "app": ...}` ou
-        `{"status": "cancelled"}`. En cas d'échec, lève `ControllerError`.
+        Renvoie `{"status": "updated", "app": ..., "warnings": [...]}` ou
+        `{"status": "cancelled", "warnings": [...]}`. Les erreurs d'armement
+        de la minuterie sont dans `warnings` et ne changent pas le statut.
+        En cas d'échec, lève `ControllerError`.
         """
-        with self._tracked_containers() as tracker, self._operation():
+        warnings = []
+        with self._tracked_containers(warnings) as tracker, self._operation():
             self._validate_app_id(app_id)
             self._find_app(app_id)
             self._validate_source(source_path)
             temporary = self._copy_to_work(source_path)
             try:
-                return self._perform_update(app_id, temporary, prompts, tracker)
+                result = self._perform_update(
+                    app_id, temporary, prompts, tracker
+                )
+                return _with_warnings(result, warnings)
             finally:
                 self._cleanup_work(temporary)

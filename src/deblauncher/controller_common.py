@@ -120,6 +120,13 @@ class _ContainerTracker:
             self.names.remove(name)
 
 
+def _with_warnings(result, warnings):
+    """Ajoute la liste vivante des avertissements à un résultat d'opération."""
+    updated = dict(result)
+    updated["warnings"] = warnings
+    return updated
+
+
 def _result_ok(result):
     return isinstance(result, dict) and result.get("returncode") == 0
 
@@ -267,16 +274,19 @@ class ControllerBase:
         return None
 
     @contextlib.contextmanager
-    def _tracked_containers(self, errors=None):
-        """Suit les conteneurs utilisés et arme leur minuterie en fin d'opération."""
+    def _tracked_containers(self, warnings=None):
+        """Suit les conteneurs utilisés et arme leur minuterie en fin d'opération.
+
+        Les erreurs d'armement sont ajoutées à `warnings` si une liste est fournie.
+        """
         tracker = _ContainerTracker()
         try:
             yield tracker
         finally:
             for container in list(tracker.names):
                 error = self._arm_idle_if_unused(container)
-                if error and errors is not None:
-                    errors.append(error)
+                if error and warnings is not None:
+                    warnings.append(error)
 
     def _save(self):
         self.store.save(self.state)

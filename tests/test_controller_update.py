@@ -417,6 +417,21 @@ class UpdateSectionMTest(InstallUpdateBase):
         self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
         self.assertEqual(self.work_entries(), [])
 
+    def test_update_timer_error_goes_to_warnings_without_changing_status(self):
+        app = self.gimp_app()
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        self.host.responses["arm-idle-timer"] = HostBridgeError(
+            "timer_failed", "Impossible d'armer la minuterie."
+        )
+        result = self.controller.update_app(
+            "gimp", self.make_source(), FakePrompts()
+        )
+        self.assertEqual(result["status"], "updated")
+        self.assertIn(
+            "Impossible d'armer la minuterie.", result["warnings"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

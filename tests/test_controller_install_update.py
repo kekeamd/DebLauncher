@@ -1255,6 +1255,9 @@ class InstallSectionLTest(InstallUpdateBase):
         )
         result = self.controller.install_deb(self.make_source(), FakePrompts())
         self.assertEqual(result["status"], "installed")
+        self.assertIn(
+            "Impossible d'armer la minuterie.", result["warnings"]
+        )
 
     def test_update_arms_idle_timer_for_used_container(self):
         app = make_app(app_id="gimp", package="gimp", version="1.0-1")

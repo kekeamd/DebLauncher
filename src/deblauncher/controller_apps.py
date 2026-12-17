@@ -12,6 +12,7 @@ from deblauncher.controller_common import (
     _dedupe,
     _result_ok,
     _result_text,
+    _with_warnings,
 )
 from deblauncher.core.apt import AptError, parse_uninstall_plan
 from deblauncher.core.constants import (
@@ -275,11 +276,13 @@ class AppsMixin:
         """Désinstalle une application et supprime les dossiers cochés.
 
         Renvoie `{"status": "uninstalled" | "partial", "remaining_data_paths": [...],
-        "errors": [...]}`. Le journal reste présent si des dossiers, fichiers
-        de menu ou icônes restent.
+        "errors": [...], "warnings": [...]}`. Les erreurs d'armement de la
+        minuterie sont dans `warnings` et ne changent pas le statut. Le journal
+        reste présent si des dossiers, fichiers de menu ou icônes restent.
         """
         errors = []
-        with self._tracked_containers(errors) as tracker, self._operation():
+        warnings = []
+        with self._tracked_containers(warnings) as tracker, self._operation():
             self._validate_app_id(app_id)
             app = self._find_app(app_id)
             container = app["container_name"]
@@ -366,11 +369,14 @@ class AppsMixin:
             status = (
                 "partial" if containers_left or managed_files_left else "uninstalled"
             )
-            return {
-                "status": status,
-                "remaining_data_paths": remaining_data_paths,
-                "errors": errors,
-            }
+            return _with_warnings(
+                {
+                    "status": status,
+                    "remaining_data_paths": remaining_data_paths,
+                    "errors": errors,
+                },
+                warnings,
+            )
 
     def repair_launcher(self, app_id):
         """Régénère les `.desktop` d'une application `launcher_path_changed`.
@@ -489,10 +495,13 @@ class AppsMixin:
         """Supprime conteneurs, menu, icônes et données cochées.
 
         Renvoie `{"status": "removed" | "partial", "containers_left": [...],
-        "managed_files_left": [...], "data_paths_left": [...], "errors": [...]}`.
+        "managed_files_left": [...], "data_paths_left": [...], "errors": [...],
+        "warnings": [...]}`. Les erreurs d'armement de la minuterie sont dans
+        `warnings` et ne changent pas le statut.
         """
         errors = []
-        with self._tracked_containers(errors) as tracker, self._operation():
+        warnings = []
+        with self._tracked_containers(warnings) as tracker, self._operation():
             if not isinstance(confirmed, bool) or not confirmed:
                 raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
             data_paths = list(data_paths_to_delete or [])
@@ -594,10 +603,13 @@ class AppsMixin:
                 self.state["pending_operation"] = None
             self._save()
             status = "removed" if not containers_left and not data_paths_left and not errors else "partial"
-            return {
-                "status": status,
-                "containers_left": containers_left,
-                "managed_files_left": managed_files_left,
-                "data_paths_left": data_paths_left,
-                "errors": errors,
-            }
+            return _with_warnings(
+                {
+                    "status": status,
+                    "containers_left": containers_left,
+                    "managed_files_left": managed_files_left,
+                    "data_paths_left": data_paths_left,
+                    "errors": errors,
+                },
+                warnings,
+            )
