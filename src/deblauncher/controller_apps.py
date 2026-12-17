@@ -273,8 +273,9 @@ class AppsMixin:
     def uninstall_app(self, app_id, data_paths_to_delete):
         """Désinstalle une application et supprime les dossiers cochés.
 
-        Renvoie `{"status": "uninstalled", "remaining_data_paths": [...],
-        "errors": [...]}`. Le journal reste présent si des dossiers restent.
+        Renvoie `{"status": "uninstalled" | "partial", "remaining_data_paths": [...],
+        "errors": [...]}`. Le journal reste présent si des dossiers, fichiers
+        de menu ou icônes restent.
         """
         with self._operation():
             self._validate_app_id(app_id)
@@ -290,11 +291,16 @@ class AppsMixin:
                 raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
             if not info.get("running"):
                 self._host("start-container", {"name": container})
+            managed_paths = (
+                list(app.get("desktop_entry_paths") or [])
+                + list(app.get("icon_paths") or [])
+            )
             pending = self._journal(
                 OP_UNINSTALL,
                 container_name=container,
                 package_name=package,
                 data_paths_to_delete=data_paths,
+                managed_files=managed_paths,
                 step="uninstalling",
             )
             response = self._host(
@@ -307,10 +313,12 @@ class AppsMixin:
                 result = response.get(key)
                 if result is not None and not _result_ok(result):
                     errors.append(_result_text(result) or "%s a échoué" % key)
-            for path in list(app.get("desktop_entry_paths") or []) + list(app.get("icon_paths") or []):
+            managed_files_left = []
+            for path in managed_paths:
                 try:
                     self.host.call("remove-managed-file", {"path": path})
                 except HostBridgeError as error:
+                    managed_files_left.append(path)
                     errors.append(str(error))
             remaining_data_paths = []
             for path in data_paths:
@@ -350,14 +358,17 @@ class AppsMixin:
                     except HostBridgeError as error:
                         containers_left.append(container)
                         errors.append(str(error))
-            if remaining_data_paths or containers_left:
+            if remaining_data_paths or managed_files_left or containers_left:
                 pending["step"] = "cleanup"
                 pending["data_paths_to_delete"] = remaining_data_paths
+                pending["managed_files"] = managed_files_left
                 pending["containers_left"] = containers_left
             else:
                 self.state["pending_operation"] = None
             self._save()
-            status = "partial" if containers_left else "uninstalled"
+            status = (
+                "partial" if containers_left or managed_files_left else "uninstalled"
+            )
             return {
                 "status": status,
                 "remaining_data_paths": remaining_data_paths,
@@ -481,7 +492,7 @@ class AppsMixin:
         """Supprime conteneurs, menu, icônes et données cochées.
 
         Renvoie `{"status": "removed" | "partial", "containers_left": [...],
-        "data_paths_left": [...], "errors": [...]}`.
+        "managed_files_left": [...], "data_paths_left": [...], "errors": [...]}`.
         """
         with self._operation():
             if not isinstance(confirmed, bool) or not confirmed:
@@ -584,6 +595,7 @@ class AppsMixin:
             return {
                 "status": status,
                 "containers_left": containers_left,
+                "managed_files_left": managed_files_left,
                 "data_paths_left": data_paths_left,
                 "errors": errors,
             }
