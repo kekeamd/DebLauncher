@@ -255,26 +255,43 @@ class HostContractTest(unittest.TestCase):
         self.assertEqual(os.listdir(app_dir).count("io.github.kekeamd.DebLauncher.gimp.desktop"), 1)
 
     def test_set_deb_association_toggle(self):
-        mimeapps = os.path.join(self.home, ".config", "mimeapps.list")
+        config = os.path.join(self.home, ".config")
+        os.makedirs(config)
+        mimeapps = os.path.join(config, "mimeapps.list")
+        with open(mimeapps, "w", encoding="utf-8") as handle:
+            handle.write(
+                "[Default Applications]\n"
+                "[Added Associations]\n"
+                "application/vnd.debian.binary-package=other.desktop\n"
+            )
+        os.chmod(mimeapps, 0o600)
         result = self.module.op_set_deb_association({"enabled": True})
         self.assertTrue(result["enabled"])
         with open(mimeapps, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("[Default Applications]", text)
         self.assertIn("application/vnd.debian.binary-package=io.github.kekeamd.DebLauncher.desktop", text)
+        self.assertIn("application/vnd.debian.binary-package=other.desktop", text)
+        self.assertEqual(stat.S_IMODE(os.stat(mimeapps).st_mode), 0o600)
         self.module.op_set_deb_association({"enabled": True})
         with open(mimeapps, encoding="utf-8") as handle:
             text = handle.read()
         self.assertEqual(
-            text.count("application/vnd.debian.binary-package="), 1
+            text.count("application/vnd.debian.binary-package="), 2
         )
-        with open(mimeapps, "a", encoding="utf-8") as handle:
-            handle.write("[Added Associations]\napplication/vnd.debian.binary-package=other.desktop\n")
+        self.assertEqual(
+            text.count("io.github.kekeamd.DebLauncher.desktop"), 1
+        )
         self.assertFalse(self.module.op_set_deb_association({"enabled": False})["enabled"])
         with open(mimeapps, encoding="utf-8") as handle:
             text = handle.read()
-        self.assertNotIn("application/vnd.debian.binary-package=", text)
-        self.assertEqual(os.listdir(os.path.dirname(mimeapps)).count(".dl-x.tmp"), 0)
+        self.assertNotIn("io.github.kekeamd.DebLauncher.desktop", text)
+        self.assertIn("application/vnd.debian.binary-package=other.desktop", text)
+        self.assertEqual(stat.S_IMODE(os.stat(mimeapps).st_mode), 0o600)
+        self.assertEqual(
+            [name for name in os.listdir(config) if name.endswith(".tmp")],
+            [],
+        )
         for value in (1, "oui", None):
             with self.subTest(value=value), self.assertRaises(self.module.HostError):
                 self.module.op_set_deb_association({"enabled": value})

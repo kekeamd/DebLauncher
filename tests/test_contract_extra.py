@@ -27,6 +27,7 @@ CONTROLLER_TEST_PATHS = (
     os.path.join(ROOT, "tests", "test_controller.py"),
     os.path.join(ROOT, "tests", "test_controller_critical.py"),
     os.path.join(ROOT, "tests", "test_controller_extra.py"),
+    os.path.join(ROOT, "tests", "test_controller_fakehost.py"),
 )
 # Jetons à trait d'union présents dans les tests mais qui ne sont pas des
 # commandes hôte. Toute nouvelle valeur ici doit rester volontairement listée.
@@ -133,6 +134,7 @@ class ParityExtraTest(unittest.TestCase):
             "deblauncher-0",
             "deblauncher-02",
             "deblauncher-",
+            "deblauncher\n",
             "DebLauncher",
             "",
             None,
@@ -141,29 +143,36 @@ class ParityExtraTest(unittest.TestCase):
             with self.subTest(value=value):
                 expected = (
                     isinstance(value, str)
-                    and constants.CONTAINER_NAME_RE.match(value) is not None
+                    and constants.CONTAINER_NAME_RE.fullmatch(value) is not None
                 )
+                self.assertEqual(constants.is_valid_container_name(value), expected)
                 self.assertEqual(
-                    self.host.CONTAINER_NAME_RE.match(value or "") is not None
+                    self.host.CONTAINER_NAME_RE.fullmatch(value) is not None
                     if isinstance(value, str)
                     else False,
                     expected,
                 )
                 self.assertEqual(
-                    self.runner.CONTAINER_NAME_RE.match(value or "") is not None
+                    self.runner.CONTAINER_NAME_RE.fullmatch(value) is not None
                     if isinstance(value, str)
                     else False,
                     expected,
                 )
-        for value in ("gimp", "gimp-2", "lib_gtk", "2gis", "GIMP", "a b"):
+        for value in ("gimp", "gimp-2", "lib_gtk", "2gis", "GIMP", "a b", "gimp\n"):
             with self.subTest(app_id=value):
-                expected = desktop.APP_ID_RE.match(value) is not None
+                expected = desktop.APP_ID_RE.fullmatch(value) is not None
                 self.assertEqual(
-                    self.host.APP_ID_RE.match(value) is not None, expected
+                    self.host.APP_ID_RE.fullmatch(value) is not None, expected
                 )
                 self.assertEqual(
-                    self.runner.APP_ID_RE.match(value) is not None, expected
+                    self.runner.APP_ID_RE.fullmatch(value) is not None, expected
                 )
+        with self.assertRaises(self.host.HostError):
+            self.host._validate_container("deblauncher\n")
+        with self.assertRaises(self.host.HostError):
+            self.host._validate_app_id("gimp\n")
+        with self.assertRaises(desktop.DesktopError):
+            desktop.desktop_filename("gimp\n")
 
     def test_idle_seconds_bounds_behavior_parity(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -202,6 +211,65 @@ class ParityExtraTest(unittest.TestCase):
                 os.unlink(state_path)
                 self.assertEqual(self.host._idle_seconds(), 120)
                 self.assertEqual(self.runner._idle_seconds(), 120)
+
+    def test_fake_host_schemas_match_host_contract(self):
+        tests_dir = os.path.join(ROOT, "tests")
+        if tests_dir not in sys.path:
+            sys.path.insert(0, tests_dir)
+        from test_controller_fakehost import StrictFakeHost
+
+        host = load_script("deblauncher_host_schema_contract", HOST_SCRIPT)
+        schemas = StrictFakeHost.COMMAND_SCHEMAS
+        self.assertEqual(set(schemas), set(host.COMMAND_KEYS))
+        self.assertEqual(set(schemas), set(host.COMMANDS))
+        known_kinds = {
+            "container",
+            "nullable_container",
+            "app_id",
+            "nullable_app_id",
+            "package",
+            "version",
+            "image",
+            "path",
+            "stable_run_path",
+            "content",
+            "bool",
+            "int",
+            "string_list",
+        }
+        validators = {
+            "container": ("deblauncher", "deblauncher\n"),
+            "app_id": ("gimp", "gimp\n"),
+            "package": ("gimp", "gimp."),
+            "version": ("1.0", "abc:1.0"),
+            "image": ("debian:stable", "bad image"),
+        }
+        host_validators = {
+            "container": host._validate_container,
+            "app_id": host._validate_app_id,
+            "package": host._validate_package,
+            "version": host._validate_version,
+        }
+        for command, (required, optional) in schemas.items():
+            with self.subTest(command=command):
+                self.assertEqual(
+                    set(required) | set(optional),
+                    set(host.COMMAND_KEYS[command]),
+                )
+                self.assertEqual(set(required) & set(optional), set())
+                for kind in list(required.values()) + list(optional.values()):
+                    self.assertIn(kind, known_kinds)
+                    if kind in validators:
+                        valid, invalid = validators[kind]
+                        if kind in host_validators:
+                            self.assertEqual(host_validators[kind](valid), valid)
+                            with self.assertRaises(host.HostError):
+                                host_validators[kind](invalid)
+        for kind in host_validators:
+            valid, invalid = validators[kind]
+            self.assertEqual(host_validators[kind](valid), valid)
+            with self.assertRaises(host.HostError):
+                host_validators[kind](invalid)
 
     def test_controller_and_test_commands_are_registered(self):
         self.assertEqual(set(self.host.COMMANDS), EXPECTED_COMMANDS)
