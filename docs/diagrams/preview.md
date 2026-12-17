@@ -626,6 +626,7 @@ sequenceDiagram
     U->>UI: Choisit une application et demande la désinstallation
     UI->>CORE: Demande la désinstallation
 
+    Note over CORE,UI: Phase 1 : préparer
     CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
     opt Échec : une autre opération est en cours
         CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
@@ -662,9 +663,37 @@ sequenceDiagram
     Note over CORE,HOST: Dossiers dont le nom est exactement l'un des indices de noms de l'application, dans les dossiers XDG autorisés. Ceux qui correspondent aussi à une autre application suivie sont écartés.
     CORE->>HOST: Contrôle chaque chemin
     HOST-->>CORE: Chemins sûrs avec leur taille et leur date de dernière modification, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE->>CORE: Libère le verrou d'opération
     CORE-->>UI: Affiche la confirmation : les paquets qui seront retirés, dépendances comprises, et la liste exacte des dossiers, décochés par défaut
     U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
+
+    Note over CORE,UI: Phase 2 : exécuter
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>CORE: Revérifie que l'application a la même version et le même conteneur que lors de la préparation
+    opt Échec : l'application a changé
+        CORE-->>UI: Refuse et demande de recommencer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
+    HOST-->>CORE: Dossiers proposés
+    CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
+    opt Échec : un chemin demandé n'est plus proposé
+        CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Vérifie qu'aucune instance de l'application ne tourne
+    opt Échec : l'application est en cours d'exécution
+        CORE-->>UI: Demande de la fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
 
     CORE->>CORE: Écrit le journal d'opération, type désinstallation, avec data_paths_to_delete
     CORE->>HOST: Désinstalle le paquet
@@ -737,6 +766,7 @@ sequenceDiagram
     U->>UI: Demande de supprimer DebLauncher et tout ce qu'il a créé
     UI->>CORE: Demande la suppression totale
 
+    Note over CORE,UI: Phase 1 : préparer
     CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
     opt Échec : une autre opération est en cours
         CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
@@ -754,10 +784,38 @@ sequenceDiagram
     CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
     CORE->>HOST: Contrôle chaque chemin
     HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
+    CORE->>CORE: Libère le verrou d'opération
     CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
     Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
+
+    Note over CORE,UI: Phase 2 : exécuter
+    CORE->>CORE: Prend le verrou d'opération, un seul changement à la fois
+    opt Échec : une autre opération est en cours
+        CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
+        Note over UI,CORE: Fin
+    end
+
+    CORE->>CORE: Revérifie que les applications et les conteneurs n'ont pas changé depuis la préparation
+    opt Échec : quelque chose a changé
+        CORE-->>UI: Refuse et demande de recommencer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
+    HOST-->>CORE: Dossiers proposés
+    CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
+    opt Échec : un chemin demandé n'est plus proposé
+        CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
+
+    CORE->>HOST: Revérifie qu'aucune application installée ne tourne, dans les conteneurs suivis ou non
+    opt Échec : des applications tournent
+        CORE-->>UI: Liste les applications à fermer avant de réessayer
+        Note over UI,CORE: Fin, le verrou est libéré
+    end
 
     CORE->>CORE: Écrit le journal d'opération, type remove_all<br/>avec data_paths_to_delete et containers_left
     loop Pour chaque conteneur, suivi ou étiqueté DebLauncher
