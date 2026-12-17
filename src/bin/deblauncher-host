@@ -22,7 +22,6 @@ import tempfile
 CONTAINER_LABEL = "io.github.kekeamd.DebLauncher"
 CONTAINER_NAME_RE = re.compile(r"^deblauncher(?:-(?:[2-9]|[1-9][0-9]+))?$")
 PACKAGE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
-VERSION_RE = re.compile(r"^[^\s\x00-\x1f]+$")
 ARCH_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 SAFE_ARG_RE = re.compile(r"^[A-Za-z0-9_./:@+,=-]+$")
@@ -97,7 +96,7 @@ def _payload_bool(payload, key, default=False):
 
 
 def _validate_container(name):
-    if not isinstance(name, str) or CONTAINER_NAME_RE.match(name) is None:
+    if not isinstance(name, str) or CONTAINER_NAME_RE.fullmatch(name) is None:
         raise HostError("invalid_container", "Nom de conteneur invalide.")
     return name
 
@@ -141,7 +140,7 @@ def _validate_version(version):
 
 
 def _validate_app_id(app_id):
-    if not isinstance(app_id, str) or APP_ID_RE.match(app_id) is None:
+    if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
         raise HostError("invalid_argument", "Identifiant d'application invalide.")
     return app_id
 
@@ -265,7 +264,7 @@ def _parse_desktop_keys(text):
 def _quote_exec_arg(argument):
     if not isinstance(argument, str) or "\n" in argument or "\x00" in argument:
         raise HostError("invalid_argument", "Argument Exec invalide.")
-    if argument and SAFE_ARG_RE.match(argument):
+    if argument and SAFE_ARG_RE.fullmatch(argument):
         return argument
     escaped = (
         argument.replace("\\", "\\\\")
@@ -380,7 +379,7 @@ def op_list_labeled_containers(_payload):
         else:
             name = names or ""
         name = str(name).lstrip("/")
-        if not CONTAINER_NAME_RE.match(name or ""):
+        if not CONTAINER_NAME_RE.fullmatch(name or ""):
             continue
         labels = item.get("Labels") or {}
         if isinstance(labels, dict) and labels.get(CONTAINER_LABEL) != "1":
@@ -401,7 +400,7 @@ def op_list_labeled_containers(_payload):
 def op_create_container(payload):
     name = _validate_container(_payload_string(payload, "name"))
     image = payload.get("image", DEBIAN_IMAGE)
-    if not isinstance(image, str) or not re.match(r"^[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?$", image):
+    if not isinstance(image, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?", image):
         raise HostError("invalid_argument", "Image de conteneur invalide.")
     if _container_info(name)["exists"]:
         raise HostError("container_exists", "Le conteneur %s existe déjà." % name)
@@ -472,7 +471,7 @@ def op_container_architecture(payload):
     if completed.returncode != 0:
         raise HostError("architecture_failed", "Impossible de lire l'architecture du conteneur.", completed.stderr[-500:])
     architecture = completed.stdout.strip().splitlines()[-1] if completed.stdout.strip() else ""
-    if ARCH_RE.match(architecture) is None:
+    if ARCH_RE.fullmatch(architecture) is None:
         raise HostError("architecture_failed", "Architecture du conteneur invalide.")
     return {"architecture": architecture}
 
@@ -499,13 +498,16 @@ def op_read_deb_metadata(payload):
     package = control["Package"]
     version = control["Version"]
     architecture = control["Architecture"]
-    if (
-        PACKAGE_NAME_RE.fullmatch(package) is None
-        or package.endswith(".")
-        or VERSION_RE.fullmatch(version) is None
-        or version.endswith("-")
-        or ARCH_RE.match(architecture) is None
-    ):
+    try:
+        package = _validate_package(package)
+        version = _validate_version(version)
+    except HostError as error:
+        raise HostError(
+            "invalid_deb",
+            "Métadonnées du paquet .deb invalides.",
+            str(error),
+        ) from error
+    if ARCH_RE.fullmatch(architecture) is None:
         raise HostError("invalid_deb", "Métadonnées du paquet .deb invalides.")
     info = _enter(container, ["dpkg-deb", "-I", path], timeout=60)
     has_scripts = info.returncode == 0 and re.search(
@@ -925,6 +927,10 @@ def op_set_deb_association(payload):
         lines = []
     except OSError as error:
         raise HostError("association_failed", "Impossible de lire mimeapps.list.", str(error)) from error
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except OSError:
+        mode = 0o644
     output = []
     section = ""
     written = False
@@ -938,9 +944,17 @@ def op_set_deb_association(payload):
             output.append(line)
             continue
         if stripped.startswith(mime + "="):
-            if section == "[Default Applications]" and enabled and not written:
-                output.append("%s=%s" % (mime, desktop_id))
+            value = stripped[len(mime) + 1:]
+            entries = [item.strip() for item in value.split(";") if item.strip()]
+            if section == "[Default Applications]" and enabled:
+                entries = [item for item in entries if item != desktop_id]
+                entries.insert(0, desktop_id)
+                output.append("%s=%s" % (mime, ";".join(entries)))
                 written = True
+            else:
+                remaining = [item for item in entries if item != desktop_id]
+                if remaining:
+                    output.append("%s=%s" % (mime, ";".join(remaining)))
             continue
         output.append(line)
     if enabled and not written:
@@ -954,7 +968,7 @@ def op_set_deb_association(payload):
     content = "\n".join(output).rstrip("\n") + "\n" if output else ""
     try:
         if content or os.path.exists(path):
-            _atomic_write_bytes(path, content.encode("utf-8"), mode=0o644)
+            _atomic_write_bytes(path, content.encode("utf-8"), mode=mode)
     except OSError as error:
         raise HostError("association_failed", "Impossible d'écrire mimeapps.list.", str(error)) from error
     return {"enabled": enabled}
@@ -965,7 +979,7 @@ def op_write_desktop_entry(payload):
     content = _payload_string(payload, "content")
     keys = _parse_desktop_keys(content)
     container = keys.get("X-DebLauncher-Container", "")
-    if CONTAINER_NAME_RE.match(container) is None:
+    if CONTAINER_NAME_RE.fullmatch(container) is None:
         raise HostError("invalid_argument", "Le fichier .desktop n'est pas marqué DebLauncher.")
     for key in DESKTOP_KEYS:
         if not keys.get(key):
@@ -1053,6 +1067,7 @@ def op_install_menu_entry(payload):
         raise HostError("menu_failed", "Le fichier .desktop du paquet n'a pas de commande Exec.")
     icon_value = keys.get("Icon", "").strip()
     icon_path = ""
+    icon_data = None
     if icon_value:
         candidates = []
         for entry in files:
@@ -1079,7 +1094,7 @@ def op_install_menu_entry(payload):
             if icon_bytes.returncode == 0 and icon_bytes.stdout:
                 extension = os.path.splitext(chosen)[1].lower()
                 icon_path = os.path.join(_icons_dir(), app_id + extension)
-                _atomic_write_bytes(icon_path, icon_bytes.stdout, mode=0o644)
+                icon_data = icon_bytes.stdout
     exec_value = " ".join(
         [
             _quote_exec_arg(stable_run),
@@ -1106,7 +1121,30 @@ def op_install_menu_entry(payload):
     )
     if os.path.islink(desktop_path):
         raise HostError("menu_failed", "Le fichier .desktop cible est un lien symbolique.")
-    _atomic_write_bytes(desktop_path, desktop_text.encode("utf-8"), mode=0o644)
+    try:
+        _atomic_write_bytes(desktop_path, desktop_text.encode("utf-8"), mode=0o644)
+    except OSError as error:
+        raise HostError(
+            "menu_failed",
+            "Impossible d'écrire le fichier .desktop.",
+            str(error),
+        ) from error
+    if icon_data is not None:
+        try:
+            _atomic_write_bytes(icon_path, icon_data, mode=0o644)
+            icons_dir = _icons_dir()
+            for extension in (".png", ".svg", ".xpm"):
+                old_icon = os.path.join(icons_dir, app_id + extension)
+                if old_icon != icon_path and (
+                    os.path.islink(old_icon) or os.path.isfile(old_icon)
+                ):
+                    os.unlink(old_icon)
+        except OSError as error:
+            raise HostError(
+                "menu_failed",
+                "Impossible d'écrire l'icône de l'application.",
+                str(error),
+            ) from error
     display_name = keys.get("Name", "").strip() or package
     desktop_id = os.path.basename(source_desktop)[:-len(".desktop")]
     hints = []
