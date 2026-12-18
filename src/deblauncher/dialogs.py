@@ -1,99 +1,104 @@
 # Fichier réalisé avec une assistance IA.
-"""Boîtes de dialogue de DebLauncher : interface de démonstration, sans fonctionnalités."""
+"""Boîtes de dialogue de DebLauncher reliées au contrôleur."""
+
+from gettext import gettext as _
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from deblauncher import config  # noqa: E402
+from deblauncher import ui_model  # noqa: E402
+from deblauncher.core.constants import MAX_IDLE_SECONDS, MIN_IDLE_SECONDS  # noqa: E402
 
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/install-plan-dialog.ui")
-class InstallPlanDialog(Adw.Dialog):
-    """Plan affiché avant une installation."""
-
-    __gtype_name__ = "InstallPlanDialog"
-
-    def on_cancel_clicked(self, _button):
-        """Ferme la boîte de dialogue sans rien changer (démonstration)."""
-        self.close()
-
-    def on_confirm_clicked(self, _button):
-        """Ferme la boîte de dialogue (démonstration, aucune action réelle)."""
-        self.close()
+def _clear_group(group):
+    """Retire toutes les lignes d'un groupe de préférences."""
+    child = group.get_first_child()
+    while child is not None:
+        group.remove(child)
+        child = group.get_first_child()
 
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/update-plan-dialog.ui")
-class UpdatePlanDialog(Adw.Dialog):
-    """Plan affiché avant une mise à jour ou une réparation."""
-
-    __gtype_name__ = "UpdatePlanDialog"
-
-    def on_cancel_clicked(self, _button):
-        """Ferme la boîte de dialogue sans rien changer (démonstration)."""
-        self.close()
-
-    def on_confirm_clicked(self, _button):
-        """Ferme la boîte de dialogue (démonstration, aucune action réelle)."""
-        self.close()
+def _add_action_row(group, title, subtitle="", prefix=None, suffix=None):
+    row = Adw.ActionRow(title=str(title), subtitle=str(subtitle or ""))
+    if prefix is not None:
+        row.add_prefix(prefix)
+    if suffix is not None:
+        row.add_suffix(suffix)
+    group.add(row)
+    return row
 
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/uninstall-dialog.ui")
-class UninstallDialog(Adw.Dialog):
-    """Confirmation affichée avant une désinstallation."""
-
-    __gtype_name__ = "UninstallDialog"
-
-    def on_cancel_clicked(self, _button):
-        """Ferme la boîte de dialogue sans rien changer (démonstration)."""
-        self.close()
-
-    def on_confirm_clicked(self, _button):
-        """Ferme la boîte de dialogue (démonstration, aucune action réelle)."""
-        self.close()
+def _fill_dependency_group(group, rows):
+    _clear_group(group)
+    if not rows:
+        _add_action_row(group, _("None"))
+        return
+    for item in rows:
+        _add_action_row(group, item.get("title", ""), item.get("subtitle", ""))
 
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/remove-all-dialog.ui")
-class RemoveAllDialog(Adw.Dialog):
-    """Confirmation affichée avant la suppression totale."""
+def present_confirm(parent, heading, body, confirm_label, destructive, callback):
+    """Affiche une confirmation et transmet le choix à `callback`."""
+    dialog = Adw.AlertDialog()
+    dialog.set_heading(heading)
+    dialog.set_body(body)
+    dialog.add_response("cancel", _("_Cancel"))
+    dialog.add_response("confirm", confirm_label)
+    dialog.set_close_response("cancel")
+    appearance = (
+        Adw.ResponseAppearance.DESTRUCTIVE
+        if destructive
+        else Adw.ResponseAppearance.SUGGESTED
+    )
+    dialog.set_response_appearance("confirm", appearance)
+    state = {"done": False}
 
-    __gtype_name__ = "RemoveAllDialog"
+    def finish(value):
+        if state["done"]:
+            return
+        state["done"] = True
+        callback(bool(value))
 
-    def on_cancel_clicked(self, _button):
-        """Ferme la boîte de dialogue sans rien changer (démonstration)."""
-        self.close()
-
-    def on_confirm_clicked(self, _button):
-        """Ferme la boîte de dialogue (démonstration, aucune action réelle)."""
-        self.close()
-
-
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/orphan-containers-dialog.ui")
-class OrphanContainersDialog(Adw.Dialog):
-    """Choix affichés pour les conteneurs DebLauncher non suivis."""
-
-    __gtype_name__ = "OrphanContainersDialog"
-
-    def on_close_clicked(self, _button):
-        """Ferme la boîte de dialogue (démonstration)."""
-        self.close()
-
-
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/settings-dialog.ui")
-class SettingsDialog(Adw.PreferencesDialog):
-    """Réglages de l'application."""
-
-    __gtype_name__ = "SettingsDialog"
+    dialog.connect("response", lambda _d, response: finish(response == "confirm"))
+    dialog.connect("closed", lambda _d: finish(False))
+    dialog.present(parent)
+    return dialog
 
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/create-container-dialog.ui")
-class CreateContainerDialog(Adw.AlertDialog):
-    """Demande d'accord avant de créer un conteneur."""
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/message-dialog.ui")
+class MessageDialog(Adw.AlertDialog):
+    """Message d'erreur explicite."""
 
-    __gtype_name__ = "CreateContainerDialog"
+    __gtype_name__ = "MessageDialog"
+
+    def __init__(self, heading=None, body=None, on_close=None, **kwargs):
+        super().__init__(**kwargs)
+        self._on_close = on_close
+        self._finished = False
+        if heading is not None:
+            self.set_heading(str(heading))
+        if body is not None:
+            self.set_body(str(body))
+        self.connect("response", self._on_response)
+        self.connect("closed", self._on_closed)
+
+    def _finish(self):
+        if self._finished:
+            return
+        self._finished = True
+        if self._on_close is not None:
+            self._on_close()
+
+    def _on_response(self, _dialog, _response_id):
+        self._finish()
+
+    def _on_closed(self, _dialog):
+        self._finish()
 
 
 @Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/association-dialog.ui")
@@ -102,6 +107,54 @@ class AssociationDialog(Adw.AlertDialog):
 
     __gtype_name__ = "AssociationDialog"
 
+    def __init__(self, on_choice, **kwargs):
+        super().__init__(**kwargs)
+        self._on_choice = on_choice
+        self._finished = False
+        self.connect("response", self._on_response)
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_choice(bool(value))
+
+    def _on_response(self, _dialog, response_id):
+        self._finish(response_id == "accept")
+
+    def _on_closed(self, _dialog):
+        self._finish(False)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/create-container-dialog.ui")
+class CreateContainerDialog(Adw.AlertDialog):
+    """Demande d'accord avant de créer un conteneur."""
+
+    __gtype_name__ = "CreateContainerDialog"
+
+    def __init__(self, container_name, image, on_choice, **kwargs):
+        super().__init__(**kwargs)
+        self._on_choice = on_choice
+        self._finished = False
+        self.set_body(
+            _("The container “%s” does not exist yet. DebLauncher must download the image “%s” to create it.") % (container_name, image)
+        )
+        self.connect("response", self._on_response)
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_choice(bool(value))
+
+    def _on_response(self, _dialog, response_id):
+        self._finish(response_id == "create")
+
+    def _on_closed(self, _dialog):
+        self._finish(False)
+
 
 @Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/no-menu-entry-dialog.ui")
 class NoMenuEntryDialog(Adw.AlertDialog):
@@ -109,9 +162,368 @@ class NoMenuEntryDialog(Adw.AlertDialog):
 
     __gtype_name__ = "NoMenuEntryDialog"
 
+    def __init__(self, on_choice, **kwargs):
+        super().__init__(**kwargs)
+        self._on_choice = on_choice
+        self._finished = False
+        self.connect("response", self._on_response)
+        self.connect("closed", self._on_closed)
 
-@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/message-dialog.ui")
-class MessageDialog(Adw.AlertDialog):
-    """Message d'erreur explicite."""
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_choice(bool(value))
 
-    __gtype_name__ = "MessageDialog"
+    def _on_response(self, _dialog, response_id):
+        self._finish(response_id == "install")
+
+    def _on_closed(self, _dialog):
+        self._finish(False)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/install-plan-dialog.ui")
+class InstallPlanDialog(Adw.Dialog):
+    """Plan affiché avant une installation."""
+
+    __gtype_name__ = "InstallPlanDialog"
+
+    package_group = Gtk.Template.Child()
+    dependencies_group = Gtk.Template.Child()
+    changes_group = Gtk.Template.Child()
+    details_group = Gtk.Template.Child()
+
+    def __init__(self, plan, on_result, **kwargs):
+        super().__init__(**kwargs)
+        self._on_result = on_result
+        self._finished = False
+        model = ui_model.install_plan_model(plan)
+        _clear_group(self.package_group)
+        for label, value in model["package_rows"]:
+            _add_action_row(self.package_group, label, value)
+        _fill_dependency_group(self.dependencies_group, model["dependencies"])
+        _fill_dependency_group(self.changes_group, model["changes"])
+        _clear_group(self.details_group)
+        scripts = _add_action_row(
+            self.details_group, _("Installation scripts"), model["scripts"]
+        )
+        if plan.has_install_scripts:
+            warning = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
+            warning.set_valign(Gtk.Align.CENTER)
+            scripts.add_suffix(warning)
+        _add_action_row(self.details_group, _("Menu entry"), model["menu"])
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_result(bool(value))
+
+    def on_cancel_clicked(self, _button):
+        self._finish(False)
+        self.close()
+
+    def on_confirm_clicked(self, _button):
+        self._finish(True)
+        self.close()
+
+    def _on_closed(self, _dialog):
+        self._finish(False)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/update-plan-dialog.ui")
+class UpdatePlanDialog(Adw.Dialog):
+    """Plan affiché avant une mise à jour ou une réparation."""
+
+    __gtype_name__ = "UpdatePlanDialog"
+
+    application_group = Gtk.Template.Child()
+    dependencies_group = Gtk.Template.Child()
+    changes_group = Gtk.Template.Child()
+    details_group = Gtk.Template.Child()
+
+    def __init__(self, plan, on_result, **kwargs):
+        super().__init__(**kwargs)
+        self._on_result = on_result
+        self._finished = False
+        model = ui_model.update_plan_model(plan)
+        _clear_group(self.application_group)
+        for label, value in model["application_rows"]:
+            _add_action_row(self.application_group, label, value)
+        _fill_dependency_group(self.dependencies_group, model["dependencies"])
+        _fill_dependency_group(self.changes_group, model["changes"])
+        _clear_group(self.details_group)
+        scripts = _add_action_row(
+            self.details_group, _("Installation scripts"), model["scripts"]
+        )
+        if plan.has_install_scripts:
+            warning = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
+            warning.set_valign(Gtk.Align.CENTER)
+            scripts.add_suffix(warning)
+        _add_action_row(self.details_group, _("Application data"), model["data"])
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_result(bool(value))
+
+    def on_cancel_clicked(self, _button):
+        self._finish(False)
+        self.close()
+
+    def on_confirm_clicked(self, _button):
+        self._finish(True)
+        self.close()
+
+    def _on_closed(self, _dialog):
+        self._finish(False)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/uninstall-dialog.ui")
+class UninstallDialog(Adw.Dialog):
+    """Confirmation affichée avant une désinstallation."""
+
+    __gtype_name__ = "UninstallDialog"
+
+    packages_group = Gtk.Template.Child()
+    data_group = Gtk.Template.Child()
+
+    def __init__(self, plan, on_result, **kwargs):
+        super().__init__(**kwargs)
+        self._on_result = on_result
+        self._finished = False
+        self._checks = {}
+        model = ui_model.uninstall_plan_model(plan)
+        _clear_group(self.packages_group)
+        for item in model["packages"]:
+            _add_action_row(
+                self.packages_group, item.get("title", ""), item.get("subtitle", "")
+            )
+        _clear_group(self.data_group)
+        if not model["folders"]:
+            _add_action_row(self.data_group, _("None"))
+        for folder in model["folders"]:
+            check = Gtk.CheckButton()
+            check.set_active(False)
+            check.set_valign(Gtk.Align.CENTER)
+            _add_action_row(
+                self.data_group, folder["path"], folder["subtitle"], prefix=check
+            )
+            self._checks[folder["path"]] = check
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_result(value)
+
+    def on_cancel_clicked(self, _button):
+        self._finish(None)
+        self.close()
+
+    def on_confirm_clicked(self, _button):
+        paths = [
+            path for path, check in self._checks.items() if check.get_active()
+        ]
+        self._finish(paths)
+        self.close()
+
+    def _on_closed(self, _dialog):
+        self._finish(None)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/remove-all-dialog.ui")
+class RemoveAllDialog(Adw.Dialog):
+    """Confirmation affichée avant la suppression totale."""
+
+    __gtype_name__ = "RemoveAllDialog"
+
+    summary_group = Gtk.Template.Child()
+    data_group = Gtk.Template.Child()
+
+    def __init__(self, plan, on_result, **kwargs):
+        super().__init__(**kwargs)
+        self._on_result = on_result
+        self._finished = False
+        self._checks = {}
+        model = ui_model.remove_all_plan_model(plan)
+        _clear_group(self.summary_group)
+        for label, value in model["summary_rows"]:
+            _add_action_row(self.summary_group, label, value)
+        _clear_group(self.data_group)
+        if not model["folders"]:
+            _add_action_row(self.data_group, _("None"))
+        for folder in model["folders"]:
+            check = Gtk.CheckButton()
+            check.set_active(False)
+            check.set_valign(Gtk.Align.CENTER)
+            _add_action_row(
+                self.data_group, folder["path"], folder["subtitle"], prefix=check
+            )
+            self._checks[folder["path"]] = check
+        self.connect("closed", self._on_closed)
+
+    def _finish(self, value):
+        if self._finished:
+            return
+        self._finished = True
+        self._on_result(value)
+
+    def on_cancel_clicked(self, _button):
+        self._finish(None)
+        self.close()
+
+    def on_confirm_clicked(self, _button):
+        paths = [
+            path for path, check in self._checks.items() if check.get_active()
+        ]
+        self._finish(paths)
+        self.close()
+
+    def _on_closed(self, _dialog):
+        self._finish(None)
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/orphan-containers-dialog.ui")
+class OrphanContainersDialog(Adw.Dialog):
+    """Choix affichés pour les conteneurs DebLauncher non suivis."""
+
+    __gtype_name__ = "OrphanContainersDialog"
+
+    containers_group = Gtk.Template.Child()
+
+    def __init__(self, orphans, on_action, **kwargs):
+        super().__init__(**kwargs)
+        self._on_action = on_action
+        _clear_group(self.containers_group)
+        for orphan in orphans or []:
+            if not isinstance(orphan, dict):
+                continue
+            name = str(orphan.get("name") or "")
+            if not name:
+                continue
+            size = str(orphan.get("size") or "") or _("Unknown")
+            created = str(orphan.get("created") or "").strip()
+            subtitle = size if not created else "%s — %s" % (size, created)
+            row = Adw.ActionRow(title=name, subtitle=subtitle)
+            for action, label in (
+                ("adopt", _("_Adopt")),
+                ("delete", _("_Delete")),
+                ("ignore", _("_Ignore")),
+            ):
+                button = Gtk.Button(label=label)
+                button.set_use_underline(True)
+                button.set_valign(Gtk.Align.CENTER)
+                if action == "adopt":
+                    button.add_css_class("suggested-action")
+                elif action == "delete":
+                    button.add_css_class("destructive-action")
+                button.connect(
+                    "clicked",
+                    lambda _b, orphan_name=name, choice=action: self._choose(
+                        orphan_name, choice
+                    ),
+                )
+                row.add_suffix(button)
+            self.containers_group.add(row)
+
+    def _choose(self, name, action):
+        self.close()
+        GLib.idle_add(self._invoke_action, name, action)
+
+    def _invoke_action(self, name, action):
+        self._on_action(name, action)
+        return False
+
+    def on_close_clicked(self, _button):
+        self.close()
+        self._on_action(None, "close")
+
+
+@Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/settings-dialog.ui")
+class SettingsDialog(Adw.PreferencesDialog):
+    """Réglages de l'application."""
+
+    __gtype_name__ = "SettingsDialog"
+
+    container_idle_stop_seconds = Gtk.Template.Child()
+    deb_association_switch = Gtk.Template.Child()
+
+    def __init__(self, controller, on_error, **kwargs):
+        super().__init__(**kwargs)
+        self._controller = controller
+        self._on_error = on_error
+        self._updating = True
+        settings = controller.state.get("settings", {}) if controller.state else {}
+        seconds = settings.get("container_idle_stop_seconds", 120)
+        try:
+            seconds = max(MIN_IDLE_SECONDS, min(MAX_IDLE_SECONDS, int(seconds)))
+        except (TypeError, ValueError):
+            seconds = 120
+        self.container_idle_stop_seconds.set_value(seconds)
+        self.deb_association_switch.set_active(
+            bool(settings.get("deb_association_enabled", False))
+        )
+        self._updating = False
+        self.container_idle_stop_seconds.connect(
+            "notify::value", self._on_idle_changed
+        )
+        self.deb_association_switch.connect(
+            "notify::active", self._on_association_changed
+        )
+
+    def _on_idle_changed(self, spin, _pspec):
+        if self._updating:
+            return
+        value = int(spin.get_value())
+        try:
+            saved = self._controller.set_idle_timeout(value)
+        except Exception as error:
+            self._updating = True
+            try:
+                spin.set_value(
+                    int(
+                        self._controller.state["settings"].get(
+                            "container_idle_stop_seconds", 120
+                        )
+                    )
+                )
+            except Exception:
+                pass
+            self._updating = False
+            self._on_error(error)
+            return
+        if saved != value:
+            self._updating = True
+            spin.set_value(saved)
+            self._updating = False
+
+    def _on_association_changed(self, switch, _pspec):
+        if self._updating:
+            return
+        wanted = bool(switch.get_active())
+        try:
+            saved = self._controller.set_deb_association(wanted)
+        except Exception as error:
+            self._updating = True
+            try:
+                switch.set_active(
+                    bool(
+                        self._controller.state["settings"].get(
+                            "deb_association_enabled", False
+                        )
+                    )
+                )
+            except Exception:
+                pass
+            self._updating = False
+            self._on_error(error)
+            return
+        if bool(saved) != wanted:
+            self._updating = True
+            switch.set_active(bool(saved))
+            self._updating = False
