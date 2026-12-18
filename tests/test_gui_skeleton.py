@@ -22,6 +22,8 @@ HANDLER_RE = re.compile(r"=> \$(\w+)\(\)")
 ACTION_RE = re.compile(r'action: "win\.(\w+)"')
 MSGID_RE = re.compile(r'_\("((?:[^"\\]|\\.)*)"\)')
 
+PY_MSGID_RE = MSGID_RE
+
 # Fichiers sans en-tête : le texte officiel de la licence GPL ne doit pas changer.
 HEADER_EXEMPT = {"LICENSE"}
 
@@ -233,6 +235,10 @@ class GuiSkeletonTest(unittest.TestCase):
         msgids = []
         for path in blueprint_files():
             for msgid in MSGID_RE.findall(read(path)):
+                if msgid not in msgids:
+                    msgids.append(msgid)
+        for path in python_source_files():
+            for msgid in PY_MSGID_RE.findall(read(path)):
                 if msgid not in msgids:
                     msgids.append(msgid)
 
