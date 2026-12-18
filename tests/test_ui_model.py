@@ -340,6 +340,46 @@ class UiModelTest(unittest.TestCase):
         self.assertIn(("Menu entries and icons", "2"), summary["summary_rows"])
         self.assertEqual(len(summary["folders"]), 1)
 
+    def test_warning_messages(self):
+        self.assertEqual(ui_messages.warning_messages(None), [])
+        self.assertEqual(
+            ui_messages.warning_messages({"status": "cancelled", "warnings": ["x"]}),
+            [],
+        )
+        self.assertEqual(ui_messages.warning_messages({"status": "installed"}), [])
+        self.assertEqual(
+            ui_messages.warning_messages(
+                {"status": "installed", "warnings": ["Un", "Deux"]}
+            ),
+            [("Operation completed with warnings", "Un\nDeux")],
+        )
+
+    def test_uninstall_messages(self):
+        self.assertEqual(ui_messages.uninstall_messages(None), [])
+        self.assertEqual(ui_messages.uninstall_messages({"status": "uninstalled"}), [])
+        partial = ui_messages.uninstall_messages(
+            {
+                "status": "partial",
+                "errors": ["Erreur"],
+                "remaining_data_paths": ["/home/user/.config/gimp"],
+            }
+        )
+        self.assertEqual(len(partial), 1)
+        self.assertEqual(partial[0][0], "Uninstall incomplete")
+        self.assertIn("Erreur", partial[0][1])
+        self.assertIn("Data kept: /home/user/.config/gimp", partial[0][1])
+        with_warnings = ui_messages.uninstall_messages(
+            {"status": "uninstalled", "warnings": ["Avertissement"]}
+        )
+        self.assertEqual(
+            with_warnings,
+            [("Operation completed with warnings", "Avertissement")],
+        )
+        self.assertEqual(
+            ui_messages.uninstall_messages({"status": "partial"}),
+            [("Uninstall incomplete", "Some elements could not be removed.")],
+        )
+
     def test_remove_all_messages_on_success(self):
         messages = ui_messages.remove_all_messages({"status": "removed"})
         self.assertEqual(len(messages), 1)

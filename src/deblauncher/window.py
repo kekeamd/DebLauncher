@@ -282,14 +282,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         )
 
     def _after_install(self, result):
-        if not isinstance(result, dict) or result.get("status") == "cancelled":
-            return
-        warnings = result.get("warnings") or []
-        if warnings:
-            self._show_message(
-                _("Operation completed with warnings"),
-                "\n".join(str(item) for item in warnings),
-            )
+        self._show_messages(ui_messages.warning_messages(result))
 
     def _choose_update_file(self, app_id):
         if self.controller is None or self._busy or self._readonly:
@@ -336,18 +329,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         )
 
     def _after_uninstall(self, result):
-        if not isinstance(result, dict):
-            return
-        errors = list(result.get("errors") or [])
-        remaining = list(result.get("remaining_data_paths") or [])
-        if result.get("status") == "partial" or errors or remaining:
-            lines = [str(item) for item in errors]
-            for path in remaining:
-                lines.append(_("Data kept: %s") % path)
-            self._show_message(
-                _("Uninstall incomplete"),
-                "\n".join(lines) or _("Some elements could not be removed."),
-            )
+        self._show_messages(ui_messages.uninstall_messages(result))
 
     # Suppression totale
 

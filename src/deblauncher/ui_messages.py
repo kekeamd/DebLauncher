@@ -22,6 +22,28 @@ def warning_messages(result):
     return [(_("Operation completed with warnings"), "\n".join(warnings))]
 
 
+def uninstall_messages(result):
+    """Renvoie les messages affichés après une désinstallation."""
+    if not isinstance(result, dict):
+        return []
+    messages = []
+    errors = list(result.get("errors") or [])
+    remaining = list(result.get("remaining_data_paths") or [])
+    if result.get("status") == "partial" or errors or remaining:
+        lines = [str(item) for item in errors]
+        for path in remaining:
+            lines.append(_("Data kept: %s") % path)
+        messages.append(
+            (
+                _("Uninstall incomplete"),
+                "\n".join(lines)
+                or _("Some elements could not be removed."),
+            )
+        )
+    messages.extend(warning_messages(result))
+    return messages
+
+
 def remove_all_messages(result):
     """Renvoie les messages affichés après une suppression totale."""
     if not isinstance(result, dict):
