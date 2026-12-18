@@ -157,6 +157,7 @@ class StartupReport:
     orphan_containers: list
     resumed_operation: bool
     show_association_prompt: bool
+    unresolved_operation: object = None
 
 
 @dataclass
@@ -240,8 +241,8 @@ class ControllerBase:
                 "L'état local a été écrit par une version plus récente de DebLauncher.",
             )
 
-    def _pending_remaining_detail(self, pending):
-        """Résume les éléments encore inscrits dans un journal d'opération."""
+    def _pending_remaining_fields(self, pending):
+        """Renvoie les éléments non vides encore inscrits dans le journal."""
         fields = (
             "created_paths",
             "created_containers",
@@ -250,19 +251,78 @@ class ControllerBase:
             "containers_left",
             "target_paths",
         )
-        parts = []
+        remaining = {}
         for field in fields:
             values = pending.get(field)
             if isinstance(values, list) and values:
-                parts.append(
-                    "%s : %s" % (field, ", ".join(str(value) for value in values))
-                )
+                remaining[field] = list(values)
+        return remaining
+
+    def _pending_remaining_detail(self, pending):
+        """Résume les éléments encore inscrits dans un journal d'opération."""
+        remaining = self._pending_remaining_fields(pending)
+        parts = [
+            "%s : %s" % (field, ", ".join(str(value) for value in values))
+            for field, values in remaining.items()
+        ]
         if not parts:
             parts.append(
                 "type %s, étape %s"
                 % (pending.get("type", "inconnu"), pending.get("step", "inconnue"))
             )
         return " ; ".join(parts)
+
+    def _mark_unresolved_operation(self, pending):
+        """Marque l'application concernée quand la reprise reste incomplète."""
+        operation_type = pending.get("type")
+        if operation_type == OP_UPDATE:
+            container = pending.get("container_name", "")
+            package = pending.get("package_name", "")
+            app = None
+            for item in self.state.get("apps", []):
+                if (
+                    item.get("package_name") == package
+                    and item.get("container_name") == container
+                ):
+                    app = item
+                    break
+            if app is None:
+                for item in self.state.get("apps", []):
+                    if item.get("package_name") == package:
+                        app = item
+                        break
+            if app is not None and (
+                app.get("status") != STATUS_NEEDS_REPAIR
+                or app.get("repair_reason") != REPAIR_UPDATE_INCOMPLETE
+            ):
+                app["status"] = STATUS_NEEDS_REPAIR
+                app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
+                return True
+        elif operation_type == OP_REPAIR_LAUNCHER:
+            paths = set(pending.get("target_paths") or [])
+            app = None
+            for item in self.state.get("apps", []):
+                if paths & set(item.get("desktop_entry_paths") or []):
+                    app = item
+                    break
+            if app is not None and (
+                app.get("status") != STATUS_NEEDS_REPAIR
+                or app.get("repair_reason") != REPAIR_LAUNCHER_PATH_CHANGED
+            ):
+                app["status"] = STATUS_NEEDS_REPAIR
+                app["repair_reason"] = REPAIR_LAUNCHER_PATH_CHANGED
+                return True
+        return False
+
+    def _unresolved_operation_report(self, pending):
+        """Décrit une opération qui reste dans le journal après la reprise."""
+        detail = self._pending_remaining_detail(pending)
+        return {
+            "type": str(pending.get("type") or ""),
+            "step": str(pending.get("step") or ""),
+            "message": "Une opération interrompue reste à terminer : %s." % detail,
+            "remaining": self._pending_remaining_fields(pending),
+        }
 
     @contextlib.contextmanager
     def _operation(self, resume_pending=True):
@@ -560,9 +620,17 @@ class ControllerBase:
         if pending is not None:
             resumed = True
             self._resume_pending(pending)
+        pending = self.state.get("pending_operation")
+        unresolved_operation = None
+        changed = False
+        if pending is not None:
+            if self._mark_unresolved_operation(pending):
+                changed = True
+            unresolved_operation = self._unresolved_operation_report(pending)
         active_references(self.data_dir)
         self._refresh_orphans()
-        changed = self._reconcile_apps()
+        if self._reconcile_apps():
+            changed = True
         if changed:
             self._save()
         self._cleanup_work()
@@ -574,6 +642,7 @@ class ControllerBase:
             orphan_containers=self.list_orphan_containers(),
             resumed_operation=resumed,
             show_association_prompt=prompt,
+            unresolved_operation=unresolved_operation,
         )
 
     def list_apps(self):
