@@ -62,7 +62,7 @@ def remove_all_messages(result):
         messages.append(
             (
                 _("DebLauncher"),
-                _("Removal complete. To finish, uninstall DebLauncher with `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`."),
+                _("Removal complete. To finish, uninstall DebLauncher with flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."),
             )
         )
     messages.extend(warning_messages(result))

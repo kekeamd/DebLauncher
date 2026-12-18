@@ -390,5 +390,5 @@ msgstr "Démarrage de DebLauncher…"
 msgid "Only one package at a time"
 msgstr "Un seul paquet à la fois"
 
-msgid "Removal complete. To finish, uninstall DebLauncher with `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`."
-msgstr "Suppression terminée. Pour finir, désinstallez DebLauncher avec `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`."
+msgid "Removal complete. To finish, uninstall DebLauncher with flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
+msgstr "Suppression terminée. Pour finir, désinstallez DebLauncher avec flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
