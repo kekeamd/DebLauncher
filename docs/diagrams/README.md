@@ -2,7 +2,7 @@
 
 # Diagrammes de DebLauncher
 
-Ces diagrammes sont des sources Mermaid. Ils décrivent l'architecture prévue avant le début du code.
+Ces diagrammes sont des sources Mermaid. `initial/` décrit l'architecture validée avant le début du code. `current/` décrit l'architecture actuelle et suit le code.
 
 ## Cycle de vie
 
@@ -35,7 +35,7 @@ Ces diagrammes sont des sources Mermaid. Ils décrivent l'architecture prévue a
 - Chaque conteneur créé par DebLauncher porte une étiquette Podman. Si l'état local est perdu, les conteneurs étiquetés sont retrouvés par inspection, sans rien démarrer. L'utilisateur choisit pour chacun de l'adopter, de le supprimer ou de l'ignorer.
 - Un conteneur démarre seulement quand une application ou une opération en a besoin.
 - Un conteneur s'arrête après une période d'inactivité de 2 minutes par défaut, réglable entre 30 secondes et 1 heure. Aucun conteneur ne démarre à l'ouverture de la session.
-- Les conteneurs de secours vides sont arrêtés et détruits tout de suite.
+- Les conteneurs de secours vides sont arrêtés et détruits tout de suite, sauf s'ils sont encore utilisés : ils sont alors gardés et leur suppression est retentée à la reprise.
 - Aucun fichier `.deb` n'est conservé après une installation ou une mise à jour.
 - Rien n'est installé et aucun conteneur n'est créé sans l'accord de l'utilisateur. Avant d'installer ou de mettre à jour, DebLauncher affiche les paquets concernés : le paquet, ses dépendances, les paquets mis à jour ou retirés, et la taille. Avant de désinstaller, il affiche les paquets qui seront retirés, dépendances devenues inutiles comprises (simulation APT).
 - Un paquet sans entrée de menu n'est installé qu'après un avertissement et un accord explicite. Il ne peut pas être lancé depuis DebLauncher.

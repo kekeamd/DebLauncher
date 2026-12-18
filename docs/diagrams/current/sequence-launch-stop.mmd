@@ -63,18 +63,22 @@ sequenceDiagram
 
     Note over TMR,DBX: À l'échéance de la minuterie
     TMR->>LOCK: Demande le verrou du conteneur
-    LOCK->>LOCK: Supprime les références périmées
-    alt Une référence ou une opération existe
-        TMR->>TMR: Ne rien arrêter
-    else Aucune référence ni opération
-        TMR->>DBX: Liste les processus du conteneur, hors processus de base
-        alt Des processus tournent encore, application détachée
-            TMR->>TMR: Réarme la minuterie
-        else Plus rien ne tourne
-            TMR->>DBX: Arrête le conteneur, verrou conservé
-            DBX-->>TMR: Conteneur arrêté ou erreur
-            Note over TMR,DBX: En cas d'erreur d'arrêt, l'erreur est journalisée et une nouvelle tentative a lieu à la minuterie suivante.
+    alt Verrou non obtenu dans le délai
+        TMR->>TMR: Réarme la minuterie, ne rien arrêter
+    else Verrou obtenu
+        LOCK->>LOCK: Supprime les références périmées
+        alt Une référence ou une opération existe
+            TMR->>TMR: Ne rien arrêter
+        else Aucune référence ni opération
+            TMR->>DBX: Liste les processus du conteneur, hors processus de base
+            alt Des processus tournent encore, application détachée
+                TMR->>TMR: Réarme la minuterie
+            else Plus rien ne tourne
+                TMR->>DBX: Arrête le conteneur, verrou conservé
+                DBX-->>TMR: Conteneur arrêté ou erreur
+                Note over TMR,DBX: En cas d'erreur d'arrêt, l'erreur est journalisée et une nouvelle tentative a lieu à la minuterie suivante.
+            end
         end
+        TMR->>LOCK: Libère le verrou
     end
-    TMR->>LOCK: Libère le verrou
     Note over LOCK: Un lancement qui arrive pendant l'arrêt attend la libération du verrou, puis redémarre le conteneur.

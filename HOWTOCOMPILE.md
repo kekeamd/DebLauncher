@@ -8,15 +8,15 @@ Sur Bazzite ou Fedora immuable, la méthode Flatpak est recommandée : le SDK fo
 
 ## Lancer les tests
 
-Les tests unitaires vérifient la cohérence des fichiers (Blueprints, Python, ressources, traductions et empaquetage). Ils n'ont besoin ni de GTK, ni de Flatpak, ni de compilation.
+Les tests vérifient la cohérence des fichiers (Blueprints, ressources, traductions, empaquetage), le socle, le contrôleur et les scripts hôte, avec un faux hôte. Ils n'ont besoin ni de GTK, ni de Flatpak, ni de compilation.
 
 Depuis la racine du dépôt :
 
 ```bash
-python3 -m unittest discover -s tests
+python3 tests/run_tests.py
 ```
 
-Pour afficher le détail de chaque test :
+Pour afficher le détail de chaque test, `python3 -m unittest discover -s tests -v` reste possible, mais sans les refus de `run_tests.py` :
 
 ```bash
 python3 -m unittest discover -s tests -v
