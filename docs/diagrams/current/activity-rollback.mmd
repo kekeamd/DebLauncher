@@ -45,7 +45,7 @@ flowchart TD
 
     clean["Supprimer le .deb temporaire<br/>libérer le verrou d'opération<br/>demander l'armement de la minuterie si un conteneur tourne sans référence"] --> done{"Tout a été défait ou terminé ?"}
     done -->|Oui| okEnd["Effacer le journal d'opération"]
-    done -->|Non| keepJ["Conserver le journal<br/>marquer l'élément à réparer<br/>reprendre au prochain démarrage"]
+    done -->|Non| keepJ["Conserver le journal<br/>signaler l'opération non résolue dans StartupReport<br/>installation : signaler seulement, aucune application à marquer<br/>mise à jour : marquer needs_repair, raison update_incomplete<br/>réparation de lanceur : garder needs_repair, raison launcher_path_changed<br/>désinstallation et suppression totale : signaler les éléments restants<br/>reprendre au prochain démarrage"]
     okEnd --> msg["Informer l'utilisateur<br/>erreur expliquée et conseil, ou simple confirmation d'annulation après un refus"]
     keepJ --> msg
 
