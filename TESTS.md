@@ -11,19 +11,7 @@ Ce document sépare deux niveaux de vérification :
 
 ### Commande
 
-Depuis la racine du dépôt :
-
-```bash
-python3 tests/run_tests.py
-```
-
-Ce lanceur refuse les tests sautés, les échecs attendus et les erreurs. Au moment de ce document, il passe **619 tests**.
-
-Pour voir le détail de chaque test, sans les refus de `run_tests.py` :
-
-```bash
-python3 -m unittest discover -s tests -v
-```
+Les commandes pour lancer les tests sont dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md#lancer-les-tests). Le lanceur `tests/run_tests.py` refuse les tests sautés, les échecs attendus et les erreurs. Au moment de ce document, il passe **619 tests**.
 
 ### Ce qui est vérifié
 
@@ -51,14 +39,10 @@ Ces tests modifient des conteneurs, des applications et des fichiers dans le dos
 
 ### Prérequis
 
-- Bazzite ou Fedora immuable, avec une session graphique et une session systemd utilisateur.
-- `flatpak`, `flatpak-builder`, le runtime et le SDK GNOME indiqués dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md).
+- Suivre [HOWTOCOMPILE.md](HOWTOCOMPILE.md) pour installer les outils et compiler le Flatpak.
+- Une machine Bazzite ou Fedora immuable, avec une session graphique et une session systemd utilisateur.
 - `distrobox`, `podman`, `python3` et `systemd-run` disponibles sur l'hôte.
-- Le Flatpak compilé et installé avec la commande de `HOWTOCOMPILE.md` :
-
-```bash
-flatpak-builder --user --install --force-clean builddir io.github.kekeamd.DebLauncher.yml
-```
+- Le Flatpak compilé et installé.
 
 ### H1 — Chemin stable vu depuis le bac à sable Flatpak
 

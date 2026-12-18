@@ -28,6 +28,8 @@ Après une configuration Meson, les mêmes tests se lancent aussi avec :
 meson test -C _build --print-errorlogs
 ```
 
+Pour les tests sur hôte réel et la liste de ce qui est couvert, voir [TESTS.md](TESTS.md).
+
 ## Lancer le programme sans compilation ?
 
 Ce n'est pas possible directement depuis les sources. L'application a besoin de fichiers générés à la compilation :
