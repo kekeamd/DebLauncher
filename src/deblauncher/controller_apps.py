@@ -2,6 +2,7 @@
 """Opérations du contrôleur : orphelins, réglages, désinstallation, réparation et suppression totale."""
 
 import copy
+from gettext import gettext as _
 import os
 
 from deblauncher.controller_common import (
@@ -11,6 +12,7 @@ from deblauncher.controller_common import (
     UninstallPlan,
     _clean_hints,
     _dedupe,
+    _host_error_detail,
     _result_ok,
     _result_text,
     _with_warnings,
@@ -48,20 +50,20 @@ class AppsMixin:
         """
         with self._operation():
             if not is_valid_container_name(container_name):
-                raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+                raise ControllerError("invalid_argument", _("Invalid container name."))
             tracked = {item.get("name") for item in self.state.get("containers", [])}
             if container_name in tracked:
-                raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+                raise ControllerError("container_tracked", _("This container is already tracked."))
             if container_name in self._ignored_orphans:
-                raise ControllerError("container_ignored", "Ce conteneur a été ignoré pour cette session.")
+                raise ControllerError("container_ignored", _("This container was ignored for this session."))
             orphan_names = {item.get("name") for item in self._orphans}
             if container_name not in orphan_names:
-                raise ControllerError("not_orphan", "Ce conteneur n'est pas dans la liste des orphelins.")
+                raise ControllerError("not_orphan", _("This container is not in the list of orphan containers."))
             info = self._host("container-info", {"name": container_name})
             if not isinstance(info, dict) or not info.get("exists"):
-                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+                raise ControllerError("container_missing", _("This container does not exist."))
             if not info.get("has_label"):
-                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
             scan = self._host("scan-desktop-entries", {})
             entries = scan.get("entries", []) if isinstance(scan, dict) else []
             mine = [
@@ -69,7 +71,7 @@ class AppsMixin:
                 if isinstance(entry, dict) and entry.get("container") == container_name
             ]
             if not mine:
-                raise ControllerError("no_desktop_entries", "Ce conteneur n'a aucune entrée de menu DebLauncher.")
+                raise ControllerError("no_desktop_entries", _("This container has no DebLauncher menu entries."))
             grouped = {}
             order = []
             for entry in mine:
@@ -80,9 +82,9 @@ class AppsMixin:
                     validate_package_name(package)
                     validate_version(version)
                 except VersionError as error:
-                    raise ControllerError("invalid_desktop_entry", "Entrée de menu invalide.", str(error)) from error
+                    raise ControllerError("invalid_desktop_entry", _("Invalid menu entry."), str(error)) from error
                 if not isinstance(path, str) or not os.path.isabs(path):
-                    raise ControllerError("invalid_desktop_entry", "Chemin d'entrée de menu invalide.")
+                    raise ControllerError("invalid_desktop_entry", _("Invalid menu entry path."))
                 if package not in grouped:
                     basename = os.path.basename(path)
                     prefix = "io.github.kekeamd.DebLauncher."
@@ -153,28 +155,28 @@ class AppsMixin:
     def ignore_container(self, container_name):
         """Retire un conteneur non suivi de la liste pour cette session."""
         if not self._started or self.state is None:
-            raise ControllerError("not_started", "Le contrôleur n'est pas démarré.")
+            raise ControllerError("not_started", _("The controller is not started."))
         if not is_valid_container_name(container_name):
-            raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+            raise ControllerError("invalid_argument", _("Invalid container name."))
         tracked = {item.get("name") for item in self.state.get("containers", [])}
         if container_name in tracked:
-            raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+            raise ControllerError("container_tracked", _("This container is already tracked."))
         self._ignored_orphans.add(container_name)
 
     def delete_orphan_container(self, container_name, confirmed=False):
         """Détruit un conteneur non suivi après confirmation explicite."""
         with self._operation():
             if not is_valid_container_name(container_name):
-                raise ControllerError("invalid_argument", "Nom de conteneur invalide.")
+                raise ControllerError("invalid_argument", _("Invalid container name."))
             tracked = {item.get("name") for item in self.state.get("containers", [])}
             if container_name in tracked:
-                raise ControllerError("container_tracked", "Ce conteneur est déjà suivi.")
+                raise ControllerError("container_tracked", _("This container is already tracked."))
             if container_name in self._ignored_orphans:
-                raise ControllerError("container_ignored", "Ce conteneur a été ignoré pour cette session.")
+                raise ControllerError("container_ignored", _("This container was ignored for this session."))
             if not isinstance(confirmed, bool):
-                raise ControllerError("invalid_argument", "La confirmation doit être un booléen.")
+                raise ControllerError("invalid_argument", _("The confirmation must be a boolean."))
             if not confirmed:
-                raise ControllerError("confirmation_required", "Confirmez la suppression du conteneur.")
+                raise ControllerError("confirmation_required", _("Confirm the container deletion."))
             result = self.host.call("destroy-container", {"name": container_name})
             if isinstance(result, dict) and (
                 result.get("removed") or result.get("already_absent")
@@ -189,11 +191,15 @@ class AppsMixin:
         """Borne et enregistre la durée d'inactivité, puis renvoie sa valeur."""
         with self._operation(resume_pending=False):
             if isinstance(seconds, bool) or not isinstance(seconds, int):
-                raise ControllerError("invalid_argument", "La durée d'inactivité doit être un entier.")
+                raise ControllerError("invalid_argument", _("The inactivity timeout must be an integer."))
             try:
                 clamped = clamp_idle_seconds(seconds)
             except StateError as error:
-                raise ControllerError("invalid_argument", str(error)) from error
+                raise ControllerError(
+                    "invalid_argument",
+                    _("Invalid inactivity timeout."),
+                    str(error),
+                ) from error
             self.state["settings"]["container_idle_stop_seconds"] = clamped
             self._save()
             return clamped
@@ -202,7 +208,7 @@ class AppsMixin:
         """Enregistre le choix d'association des `.deb` et l'applique sur l'hôte."""
         with self._operation(resume_pending=False):
             if not isinstance(enabled, bool):
-                raise ControllerError("invalid_argument", "La valeur doit être un booléen.")
+                raise ControllerError("invalid_argument", _("The value must be a boolean."))
             self._host("set-deb-association", {"enabled": enabled})
             self.state["settings"]["deb_association_prompted"] = True
             self.state["settings"]["deb_association_enabled"] = enabled
@@ -215,7 +221,7 @@ class AppsMixin:
             {"container": app["container_name"], "app_id": app["id"]},
         )
         if isinstance(result, dict) and result.get("running"):
-            raise ControllerError("app_running", "Fermez l'application avant cette opération.")
+            raise ControllerError("app_running", _("Close the application before this operation."))
 
     def _wait_containers_not_running(self, containers):
         """Refuse l'opération si une référence active utilise un conteneur."""
@@ -240,7 +246,7 @@ class AppsMixin:
             detail = ", ".join(labels)
             raise ControllerError(
                 "app_running",
-                "Fermez ces applications avant de réessayer : %s." % detail,
+                _("Close these applications before you try again: %s.") % detail,
                 detail,
             )
 
@@ -295,7 +301,7 @@ class AppsMixin:
             if path not in allowed:
                 raise ControllerError(
                     "data_path_not_allowed",
-                    "Chemin de données non proposé : %s." % path,
+                    _("Data path not offered: %s.") % path,
                     str(path),
                 )
 
@@ -311,9 +317,9 @@ class AppsMixin:
             self._app_wait_not_running(app)
             info = self._host("container-info", {"name": container})
             if not isinstance(info, dict) or not info.get("exists"):
-                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+                raise ControllerError("container_missing", _("This container does not exist."))
             if not info.get("has_label"):
-                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
             tracker.add(container)
             if not info.get("running"):
                 self._host("start-container", {"name": container})
@@ -323,11 +329,15 @@ class AppsMixin:
             )
             simulate = response.get("simulate") if isinstance(response, dict) else None
             if not isinstance(simulate, dict) or simulate.get("returncode") != 0:
-                raise ControllerError("simulation_failed", "La simulation de désinstallation a échoué.")
+                raise ControllerError("simulation_failed", _("The uninstall simulation failed."))
             try:
                 apt_plan = parse_uninstall_plan(simulate.get("stdout") or "")
             except AptError as error:
-                raise ControllerError("simulation_failed", str(error)) from error
+                raise ControllerError(
+                    "simulation_failed",
+                    _("The uninstall simulation lists no package to remove."),
+                    str(error),
+                ) from error
             hints, reserved = self._uninstall_data_names(app)
             folders = self._find_data_folders(hints, reserved)
             self._prepared_uninstall = {
@@ -367,7 +377,7 @@ class AppsMixin:
                 if snapshot.get("app_id") != app_id:
                     raise ControllerError(
                         "state_changed",
-                        "La préparation ne correspond pas à cette application, recommencez la désinstallation.",
+                        _("The preparation does not match this application. Start the uninstall again."),
                     )
                 if (
                     app.get("version") != snapshot.get("version")
@@ -375,7 +385,7 @@ class AppsMixin:
                 ):
                     raise ControllerError(
                         "state_changed",
-                        "L'application a changé depuis la préparation, recommencez la désinstallation.",
+                        _("The application changed since preparation. Start the uninstall again."),
                     )
                 hints = list(snapshot.get("hints") or [])
                 reserved = list(snapshot.get("reserved") or [])
@@ -385,9 +395,9 @@ class AppsMixin:
             self._app_wait_not_running(app)
             info = self._host("container-info", {"name": container})
             if not isinstance(info, dict) or not info.get("exists"):
-                raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+                raise ControllerError("container_missing", _("This container does not exist."))
             if not info.get("has_label"):
-                raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
             self._prepared_uninstall = None
             tracker.add(container)
             if not info.get("running"):
@@ -408,11 +418,11 @@ class AppsMixin:
                 "uninstall-package", {"container": container, "package": package}
             )
             if not isinstance(response, dict) or not _result_ok(response.get("remove")):
-                raise ControllerError("uninstall_failed", "La désinstallation du paquet a échoué.")
+                raise ControllerError("uninstall_failed", _("The package uninstall failed."))
             for key in ("autoremove", "clean"):
                 result = response.get(key)
                 if result is not None and not _result_ok(result):
-                    errors.append(_result_text(result) or "%s a échoué" % key)
+                    errors.append(_result_text(result) or _("%s failed") % key)
             managed_files_left = []
             for path in managed_paths:
                 try:
@@ -444,7 +454,7 @@ class AppsMixin:
                     busy_message = str(error)
                 else:
                     busy_message = (
-                        "Le conteneur secondaire %s est encore utilisé." % container
+                        _("The secondary container %s is still in use.") % container
                     )
                 if busy:
                     containers_left.append(container)
@@ -460,7 +470,7 @@ class AppsMixin:
                             result.get("removed") or result.get("already_absent")
                         ):
                             containers_left.append(container)
-                            errors.append("Le conteneur secondaire n'a pas été supprimé.")
+                            errors.append(_("The secondary container was not removed."))
                         else:
                             self.state["containers"] = [
                                 item for item in self.state.get("containers", [])
@@ -504,30 +514,38 @@ class AppsMixin:
                 or app.get("repair_reason") != REPAIR_LAUNCHER_PATH_CHANGED
                 or not paths
             ):
-                raise ControllerError("repair_not_supported", "Cette application ne peut pas être réparée ainsi.")
+                raise ControllerError("repair_not_supported", _("This application cannot be repaired this way."))
             self._app_wait_not_running(app)
             run_script = self.host.run_script
             try:
                 validate_stable_run_path(run_script)
             except DesktopError as error:
-                raise ControllerError("repair_failed", str(error)) from error
+                raise ControllerError(
+                    "repair_failed",
+                    _("The launcher path is invalid."),
+                    str(error),
+                ) from error
             prepared = []
             for path in paths:
                 result = self._host("read-desktop-entry", {"path": path})
                 content = result.get("content") if isinstance(result, dict) else None
                 if not isinstance(content, str):
-                    raise ControllerError("repair_failed", "Contenu .desktop illisible.")
+                    raise ControllerError("repair_failed", _("Unreadable .desktop content."))
                 try:
                     rewritten = rewrite_launcher_desktop(content, run_script)
                     keys = parse_desktop_keys(rewritten)
                 except DesktopError as error:
-                    raise ControllerError("repair_failed", str(error)) from error
+                    raise ControllerError(
+                        "repair_failed",
+                        _("The .desktop file could not be rewritten."),
+                        str(error),
+                    ) from error
                 if (
                     keys.get("X-DebLauncher-Container") != app["container_name"]
                     or keys.get("X-DebLauncher-Package") != app["package_name"]
                     or keys.get("X-DebLauncher-Version") != app["version"]
                 ):
-                    raise ControllerError("repair_failed", "Le fichier .desktop ne correspond pas à l'application.")
+                    raise ControllerError("repair_failed", _("The .desktop file does not match the application."))
                 prepared.append((path, rewritten))
             pending = self._journal(
                 OP_REPAIR_LAUNCHER,
@@ -542,7 +560,11 @@ class AppsMixin:
                         "write-desktop-entry", {"path": path, "content": content}
                     )
                 except HostBridgeError as error:
-                    raise ControllerError("repair_failed", str(error), error.detail) from error
+                    raise ControllerError(
+                        "repair_failed",
+                        _("The host helper reported an error."),
+                        _host_error_detail(error),
+                    ) from error
             app["status"] = STATUS_OK
             app["repair_reason"] = ""
             app["updated_at"] = self._timestamp()
@@ -616,7 +638,7 @@ class AppsMixin:
         warnings = []
         with self._tracked_containers(warnings) as tracker, self._operation(resume_pending=False):
             if not isinstance(confirmed, bool) or not confirmed:
-                raise ControllerError("confirmation_required", "Confirmez la suppression totale.")
+                raise ControllerError("confirmation_required", _("Confirm the full removal."))
             previous_pending = self.state.get("pending_operation")
             requested_paths = list(data_paths_to_delete or [])
             data_paths = list(requested_paths)
@@ -659,7 +681,7 @@ class AppsMixin:
                 ):
                     raise ControllerError(
                         "state_changed",
-                        "Les applications ou les conteneurs ont changé depuis la préparation, recommencez la suppression totale.",
+                        _("The applications or containers changed since preparation. Start the full removal again."),
                     )
                 hints = list(snapshot.get("hints") or [])
                 reserved = list(snapshot.get("reserved") or [])
@@ -711,7 +733,7 @@ class AppsMixin:
                 if not success:
                     containers_left.append(name)
                     if not failed_with_error:
-                        errors.append("Le conteneur %s n'a pas été supprimé." % name)
+                        errors.append(_("The container %s was not removed.") % name)
                     continue
                 self.state["containers"] = [
                     item for item in self.state.get("containers", [])

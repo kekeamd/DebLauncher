@@ -437,7 +437,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
             result["errors"],
             [
                 "Erreur sur le premier.",
-                "Le conteneur deblauncher-2 n'a pas été supprimé.",
+                "The container deblauncher-2 was not removed.",
             ],
         )
 

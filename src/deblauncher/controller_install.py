@@ -1,12 +1,15 @@
 # Fichier réalisé avec une assistance IA.
 """Installation et mise à jour des applications dans le contrôleur."""
 
+from gettext import gettext as _
+
 from deblauncher.controller_common import (
     ControllerError,
     InstallPlan,
     UpdatePlan,
     _clean_hints,
     _dedupe,
+    _host_error_detail,
     _result_ok,
     _result_text,
     _with_warnings,
@@ -37,9 +40,9 @@ class InstallMixin:
     def _prepare_existing_container(self, name, start=True):
         info = self._host("container-info", {"name": name})
         if not isinstance(info, dict) or not info.get("exists"):
-            raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+            raise ControllerError("container_missing", _("This container does not exist."))
         if not info.get("has_label"):
-            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
         if not info.get("running"):
             if not start:
                 return info
@@ -57,13 +60,13 @@ class InstallMixin:
         ):
             raise ControllerError(
                 "host_error",
-                "Impossible de vérifier l'espace disque du stockage Podman.",
+                _("The Podman storage disk space could not be checked."),
             )
         if free_bytes < MIN_FREE_DISK_BYTES:
             raise ControllerError(
                 "disk_full",
-                "Espace disque insuffisant pour créer un conteneur.",
-                "Espace libre : %d octets, minimum : %d octets."
+                _("Not enough disk space to create a container."),
+                _("Free space: %d bytes, minimum: %d bytes.")
                 % (int(free_bytes), MIN_FREE_DISK_BYTES),
             )
 
@@ -144,7 +147,11 @@ class InstallMixin:
                 pass
             self.state["pending_operation"] = None
             self._save()
-            raise ControllerError(error.code, str(error), error.detail) from error
+            raise ControllerError(
+                error.code,
+                _("The host helper reported an error."),
+                _host_error_detail(error),
+            ) from error
         containers = self.state.get("containers", [])
         existing_record = any(
             item.get("name") == name for item in containers
@@ -175,7 +182,11 @@ class InstallMixin:
             self._remove_container_record_if_new(name)
             self.state["pending_operation"] = None
             self._save()
-            raise ControllerError(error.code, str(error), error.detail) from error
+            raise ControllerError(
+                error.code,
+                _("The host helper reported an error."),
+                _host_error_detail(error),
+            ) from error
         return name
 
     def _simulate_install(self, container, path, reinstall=False):
@@ -185,22 +196,26 @@ class InstallMixin:
         try:
             response = self.host.call("simulate-install", payload)
         except HostBridgeError as error:
-            raise ControllerError("simulation_failed", str(error), error.detail) from error
+            raise ControllerError(
+                "simulation_failed",
+                _("The host helper reported an error."),
+                _host_error_detail(error),
+            ) from error
         if not isinstance(response, dict):
-            raise ControllerError("simulation_failed", "Réponse de simulation invalide.")
+            raise ControllerError("simulation_failed", _("Invalid simulation response."))
         update = response.get("update")
         simulate = response.get("simulate")
         if not _result_ok(update) or not isinstance(simulate, dict):
-            raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+            raise ControllerError("simulation_failed", _("The APT simulation failed."))
         if simulate.get("returncode") != 0:
             text = _result_text(simulate)
             if text and classify_apt_error(text) == "conflict":
                 return None
-            raise ControllerError("simulation_failed", "La simulation APT a échoué.", text)
+            raise ControllerError("simulation_failed", _("The APT simulation failed."), text)
         try:
             return parse_plan(simulate.get("stdout") or "")
         except Exception as error:
-            raise ControllerError("simulation_failed", "Sortie de simulation illisible.", str(error)) from error
+            raise ControllerError("simulation_failed", _("Unreadable simulation output."), str(error)) from error
 
     def _install_menu_entry(self, container, package, version, app_id):
         payload = {
@@ -213,14 +228,18 @@ class InstallMixin:
         try:
             result = self.host.call("install-menu-entry", payload)
         except HostBridgeError as error:
-            raise ControllerError("menu_failed", str(error), error.detail) from error
+            raise ControllerError(
+                "menu_failed",
+                _("The host helper reported an error."),
+                _host_error_detail(error),
+            ) from error
         if not isinstance(result, dict):
-            raise ControllerError("menu_failed", "Réponse invalide pour l'entrée du menu.")
+            raise ControllerError("menu_failed", _("Invalid menu entry response."))
         has_menu = result.get("has_menu_entry")
         desktop_paths = result.get("desktop_paths") or []
         icon_paths = result.get("icon_paths") or []
         if has_menu and not desktop_paths:
-            raise ControllerError("menu_failed", "L'entrée du menu est incomplète.")
+            raise ControllerError("menu_failed", _("The menu entry is incomplete."))
         return {
             "desktop_paths": list(desktop_paths),
             "icon_paths": list(icon_paths),
@@ -380,7 +399,7 @@ class InstallMixin:
                 if not isinstance(info, dict) or not info.get("exists"):
                     return name
             number += 1
-        raise ControllerError("container_limit", "Aucun nom de conteneur de secours libre.")
+        raise ControllerError("container_limit", _("No free fallback container name."))
 
     def install_deb(self, source_path, prompts):
         """Installe un `.deb`, ou route vers la mise à jour s'il est suivi.
@@ -404,7 +423,7 @@ class InstallMixin:
                     if not info.get("has_label"):
                         raise ControllerError(
                             "container_not_owned",
-                            "Ce conteneur n'appartient pas à DebLauncher.",
+                            _("This container is not owned by DebLauncher."),
                         )
                     tracker.add(target)
                     if not info.get("running"):
@@ -423,13 +442,13 @@ class InstallMixin:
                     "read-deb-metadata", {"container": target, "path": temporary}
                 )
                 if not isinstance(metadata, dict):
-                    raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.")
+                    raise ControllerError("invalid_deb", _("Invalid .deb package metadata."))
                 try:
                     package = validate_package_name(metadata.get("package"))
                     version = validate_version(metadata.get("version"))
                     architecture = validate_architecture(metadata.get("architecture"))
                 except VersionError as error:
-                    raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.", str(error)) from error
+                    raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), str(error)) from error
                 has_install_scripts = bool(metadata.get("has_install_scripts"))
                 has_menu_entry = bool(metadata.get("has_menu_entry"))
                 existing = None
@@ -460,7 +479,7 @@ class InstallMixin:
                         if not isinstance(current, dict) or not current.get("exists"):
                             continue
                         if not current.get("has_label"):
-                            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+                            raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
                         tracker.add(candidate)
                         if not current.get("running"):
                             self._host("start-container", {"name": candidate})
@@ -470,7 +489,7 @@ class InstallMixin:
                     try:
                         compatible = architecture_compatible(architecture, container_arch)
                     except VersionError as error:
-                        raise ControllerError("architecture_mismatch", "Architecture du conteneur invalide.", str(error)) from error
+                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), str(error)) from error
                     if not compatible:
                         continue
                     compatible_any = True
@@ -481,7 +500,7 @@ class InstallMixin:
                     apt_plan = plan
                     break
                 if selected is None and checked_any and not compatible_any:
-                    raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond à aucun conteneur.")
+                    raise ControllerError("architecture_mismatch", _("The package architecture does not match any container."))
                 if selected is None:
                     self._check_disk_space()
                     free_name = self._find_free_container_name()
@@ -492,7 +511,7 @@ class InstallMixin:
                             if failed:
                                 raise ControllerError(
                                     "cleanup_failed",
-                                    "Le conteneur temporaire n'a pas été supprimé.",
+                                    _("The temporary container was not removed."),
                                 )
                         return _with_warnings({"status": "cancelled"}, warnings)
                     new_name = self._create_new_container(
@@ -507,12 +526,12 @@ class InstallMixin:
                     try:
                         compatible = architecture_compatible(architecture, container_arch)
                     except VersionError as error:
-                        raise ControllerError("architecture_mismatch", "Architecture du conteneur invalide.", str(error)) from error
+                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), str(error)) from error
                     if not compatible:
-                        raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas au conteneur.")
+                        raise ControllerError("architecture_mismatch", _("The package architecture does not match the container."))
                     plan = self._simulate_install(new_name, temporary, reinstall=False)
                     if plan is None:
-                        raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+                        raise ControllerError("simulation_failed", _("The APT simulation failed."))
                     selected = new_name
                     apt_plan = plan
                 cleanup_container = selected
@@ -533,7 +552,7 @@ class InstallMixin:
                         if failed:
                             raise ControllerError(
                                 "cleanup_failed",
-                                "Le conteneur temporaire n'a pas été supprimé.",
+                                _("The temporary container was not removed."),
                             )
                     return _with_warnings({"status": "cancelled"}, warnings)
                 if not has_menu_entry:
@@ -544,7 +563,7 @@ class InstallMixin:
                             if failed:
                                 raise ControllerError(
                                     "cleanup_failed",
-                                    "Le conteneur temporaire n'a pas été supprimé.",
+                                    _("The temporary container was not removed."),
                                 )
                         return _with_warnings({"status": "cancelled"}, warnings)
                 self._journal(
@@ -577,7 +596,7 @@ class InstallMixin:
                         package,
                         new_names,
                         "install_failed",
-                        "L'installation du paquet a échoué.",
+                        _("The package installation failed."),
                         tracker,
                     )
                 try:
@@ -621,7 +640,7 @@ class InstallMixin:
                             package,
                             new_names,
                             "state_write_failed",
-                            "Impossible d'enregistrer l'état local.",
+                            _("Unable to save the local state."),
                             tracker,
                         )
                     except ControllerError as rollback_error:
@@ -668,7 +687,7 @@ class InstallMixin:
                             package,
                             new_names,
                             "state_write_failed",
-                            "Impossible d'enregistrer l'état local.",
+                            _("Unable to save the local state."),
                             tracker,
                         )
                     except ControllerError as rollback_error:
@@ -698,35 +717,39 @@ class InstallMixin:
         container = app["container_name"]
         info = self._host("container-info", {"name": container})
         if not isinstance(info, dict) or not info.get("exists"):
-            raise ControllerError("container_missing", "Ce conteneur n'existe pas.")
+            raise ControllerError("container_missing", _("This container does not exist."))
         if not info.get("has_label"):
-            raise ControllerError("container_not_owned", "Ce conteneur n'appartient pas à DebLauncher.")
+            raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
         if tracker is not None:
             tracker.add(container)
         running = self._host(
             "check-app-running", {"container": container, "app_id": app_id}
         )
         if isinstance(running, dict) and running.get("running"):
-            raise ControllerError("app_running", "Fermez l'application avant de la mettre à jour.")
+            raise ControllerError("app_running", _("Close the application before updating it."))
         if not info.get("running"):
             self._host("start-container", {"name": container})
         metadata = self._host(
             "read-deb-metadata", {"container": container, "path": temporary}
         )
         if not isinstance(metadata, dict):
-            raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.")
+            raise ControllerError("invalid_deb", _("Invalid .deb package metadata."))
         try:
             package = validate_package_name(metadata.get("package"))
             version = validate_version(metadata.get("version"))
             architecture = validate_architecture(metadata.get("architecture"))
         except VersionError as error:
-            raise ControllerError("invalid_deb", "Métadonnées du paquet .deb invalides.", str(error)) from error
+            raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), str(error)) from error
         if package != app.get("package_name"):
-            raise ControllerError("package_mismatch", "Ce paquet ne correspond pas à l'application.")
+            raise ControllerError("package_mismatch", _("This package does not match the application."))
         try:
             decision = decide_update(app["version"], version, app["status"])
         except VersionError as error:
-            raise ControllerError("version_rejected", str(error)) from error
+            raise ControllerError(
+                "version_rejected",
+                _("This version cannot be installed over the current one."),
+                str(error),
+            ) from error
         reinstall = decision == "reinstall"
         arch_result = self._host("container-architecture", {"name": container})
         container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
@@ -736,12 +759,12 @@ class InstallMixin:
             if compatible and app_arch not in (None, "unknown", "all"):
                 compatible = architecture_compatible(architecture, app_arch)
         except VersionError as error:
-            raise ControllerError("architecture_mismatch", "Architecture invalide.", str(error)) from error
+            raise ControllerError("architecture_mismatch", _("Invalid architecture."), str(error)) from error
         if not compatible:
-            raise ControllerError("architecture_mismatch", "L'architecture du paquet ne correspond pas à l'application.")
+            raise ControllerError("architecture_mismatch", _("The package architecture does not match the application."))
         apt_plan = self._simulate_install(container, temporary, reinstall=reinstall)
         if apt_plan is None:
-            raise ControllerError("simulation_failed", "La simulation APT a échoué.")
+            raise ControllerError("simulation_failed", _("The APT simulation failed."))
         update_plan = UpdatePlan(
             app_id=app_id,
             display_name=app.get("display_name", package),
@@ -784,7 +807,7 @@ class InstallMixin:
                 package,
                 version,
                 "install_failed",
-                "La mise à jour du paquet a échoué.",
+                _("The package update failed."),
                 previous_status=previous_status,
                 previous_reason=previous_reason,
             )

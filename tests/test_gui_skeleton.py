@@ -252,6 +252,22 @@ class GuiSkeletonTest(unittest.TestCase):
         )
         self.assertIn("fr", read(os.path.join(ROOT, "po", "LINGUAS")).split())
 
+    def test_controller_messages_are_translated(self):
+        """Chaque message du contrôleur a sa traduction dans po/fr.po."""
+        entries, _duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))
+        msgids = []
+        for name in (
+            "controller_common.py",
+            "controller_apps.py",
+            "controller_install.py",
+        ):
+            for msgid in PY_MSGID_RE.findall(read(os.path.join(SRC_PY, name))):
+                if msgid not in msgids:
+                    msgids.append(msgid)
+        self.assertTrue(msgids)
+        missing = [msgid for msgid in msgids if not entries.get(msgid)]
+        self.assertEqual(missing, [])
+
     def test_python_sources_compile(self):
         """Les sources Python sont syntaxiquement valides."""
         for path in python_source_files():
