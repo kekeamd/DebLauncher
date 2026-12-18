@@ -321,9 +321,6 @@ msgstr "Conteneur"
 msgid "Size"
 msgstr "Taille"
 
-msgid "Present (postinst, prerm)"
-msgstr "Présents (postinst, prerm)"
-
 msgid "Present"
 msgstr "Présente"
 

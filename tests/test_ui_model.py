@@ -276,7 +276,7 @@ class UiModelTest(unittest.TestCase):
         self.assertIn(("Size", "127.3 MB"), model["package_rows"])
         self.assertEqual(model["dependencies"][0]["title"], "libgimp2.0")
         self.assertEqual(model["changes"][0]["title"], "oldpkg")
-        self.assertEqual(model["scripts"], "Present (postinst, prerm)")
+        self.assertEqual(model["scripts"], "Present")
         self.assertEqual(model["menu"], "Present")
 
     def test_update_plan_model(self):

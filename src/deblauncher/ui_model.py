@@ -235,7 +235,7 @@ def install_plan_model(plan):
         "package_rows": rows,
         "dependencies": _dependency_rows(plan.apt_plan, plan.package),
         "changes": _change_rows(plan.apt_plan),
-        "scripts": _("Present (postinst, prerm)") if plan.has_install_scripts else _("None"),
+        "scripts": _("Present") if plan.has_install_scripts else _("None"),
         "menu": _("Present") if plan.has_menu_entry else _("No menu entry"),
     }
 
