@@ -1,5 +1,5 @@
 // Fichier réalisé avec une assistance IA.
-// Conteneurs non suivis : exemple statique, sans fonctionnalités.
+// Conteneurs non suivis : lignes remplies à partir de l'inspection du contrôleur.
 
 using Gtk 4.0;
 using Adw 1;
@@ -26,58 +26,9 @@ template $OrphanContainersDialog : Adw.Dialog {
     content: Adw.PreferencesPage {
       vexpand: true;
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup containers_group {
         title: _("Containers found");
         description: _("The local state does not know these containers, but they have the DebLauncher label. Nothing was started. Choose Adopt, Delete or Ignore for each one.");
-
-        Adw.ActionRow {
-          title: "deblauncher-2";
-          subtitle: _("1.2 GB — created on 10/12/2026");
-          [suffix]
-          Gtk.Button {
-            label: _("_Adopt");
-            use-underline: true;
-            valign: center;
-            css-classes: ["suggested-action"];
-          }
-          [suffix]
-          Gtk.Button {
-            label: _("_Delete");
-            use-underline: true;
-            valign: center;
-            css-classes: ["destructive-action"];
-          }
-          [suffix]
-          Gtk.Button {
-            label: _("_Ignore");
-            use-underline: true;
-            valign: center;
-          }
-        }
-        Adw.ActionRow {
-          title: "deblauncher-3";
-          subtitle: _("480 MB — created on 15/12/2026");
-          [suffix]
-          Gtk.Button {
-            label: _("_Adopt");
-            use-underline: true;
-            valign: center;
-            css-classes: ["suggested-action"];
-          }
-          [suffix]
-          Gtk.Button {
-            label: _("_Delete");
-            use-underline: true;
-            valign: center;
-            css-classes: ["destructive-action"];
-          }
-          [suffix]
-          Gtk.Button {
-            label: _("_Ignore");
-            use-underline: true;
-            valign: center;
-          }
-        }
       }
 
       Adw.PreferencesGroup {

@@ -17,23 +17,23 @@ template $PrerequisitesWindow : Adw.ApplicationWindow {
       };
     }
 
-    content: Adw.StatusPage {
+    content: Adw.StatusPage prerequisites_page {
       icon-name: "dialog-warning-symbolic";
       title: _("DebLauncher cannot start");
       description: _("Fix the points below, then open DebLauncher again. No container was started.");
 
-      child: Adw.PreferencesGroup {
+      child: Adw.PreferencesGroup requirements_group {
         width-request: 540;
 
-        Adw.ActionRow {
+        Adw.ActionRow distrobox_row {
           title: "Distrobox and Podman";
           subtitle: _("Distrobox or Podman is missing on the host. Install them on the host, then restart.");
         }
-        Adw.ActionRow {
+        Adw.ActionRow systemd_row {
           title: _("systemd-run --user");
           subtitle: _("The user systemd session is not reachable. Check that it runs, then open DebLauncher again.");
         }
-        Adw.ActionRow {
+        Adw.ActionRow python_row {
           title: _("Python 3.9 or newer");
           subtitle: _("Install Python 3.9 or newer on the host to run the DebLauncher helper scripts.");
         }

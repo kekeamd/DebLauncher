@@ -1,5 +1,5 @@
 // Fichier réalisé avec une assistance IA.
-// Plan d'installation : exemple statique, sans fonctionnalités.
+// Plan d'installation : contenu rempli à partir du plan du contrôleur.
 
 using Gtk 4.0;
 using Adw 1;
@@ -33,73 +33,21 @@ template $InstallPlanDialog : Adw.Dialog {
     content: Adw.PreferencesPage {
       vexpand: true;
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup package_group {
         title: _("Package");
         description: _("Review what will be installed in the container. Nothing is installed until you accept.");
-
-        Adw.ActionRow {
-          title: _("Name");
-          subtitle: "gimp";
-        }
-        Adw.ActionRow {
-          title: _("Version");
-          subtitle: "2.10.36-2";
-        }
-        Adw.ActionRow {
-          title: _("Architecture");
-          subtitle: "amd64";
-        }
-        Adw.ActionRow {
-          title: _("Container");
-          subtitle: "deblauncher";
-        }
-        Adw.ActionRow {
-          title: _("Size");
-          subtitle: "121.5 MB";
-        }
       }
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup dependencies_group {
         title: _("Dependencies to download");
-
-        Adw.ActionRow {
-          title: "libgegl-0.4-0";
-          subtitle: "1:0.4.44-1 — 2.1 MB";
-        }
-        Adw.ActionRow {
-          title: "libgimp2.0";
-          subtitle: "2.10.36-2 — 5.8 MB";
-        }
-        Adw.ActionRow {
-          title: "libbabl-0.1-0";
-          subtitle: "0.1.108-1 — 0.4 MB";
-        }
       }
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup changes_group {
         title: _("Packages updated or removed");
-
-        Adw.ActionRow {
-          title: _("None");
-        }
       }
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup details_group {
         title: _("Details");
-
-        Adw.ActionRow {
-          title: _("Installation scripts");
-          subtitle: _("Present (postinst, prerm)");
-          [suffix]
-          Gtk.Image {
-            icon-name: "dialog-warning-symbolic";
-            valign: center;
-          }
-        }
-        Adw.ActionRow {
-          title: _("Menu entry");
-          subtitle: _("Present");
-        }
       }
     };
   }
