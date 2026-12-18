@@ -161,10 +161,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
                     lambda _b, aid=app_id: self._repair_launcher(aid),
                 )
             elif action == "reinstall":
-                button.connect(
-                    "clicked",
-                    lambda _b, aid=app_id: self._choose_update_file(aid),
-                )
+                button.connect("clicked", lambda _b: self._choose_install_file())
             self._action_buttons.append(button)
             row.add_suffix(button)
         return row
@@ -233,6 +230,9 @@ class DebLauncherWindow(Adw.ApplicationWindow):
     # Installation, mise à jour et réparation
 
     def on_install_clicked(self, _button):
+        self._choose_install_file()
+
+    def _choose_install_file(self):
         if self.controller is None or self._busy or self._readonly:
             return
         self._choose_deb_file(self._start_install)
