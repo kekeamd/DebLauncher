@@ -44,6 +44,7 @@ py.install_sources(
 
 install_data(
   'bin/deblauncher-host',
+  'bin/deblauncher-host-legacy',
   'bin/deblauncher-run',
   install_dir: bindir,
   install_mode: 'rwxr-xr-x',
