@@ -46,6 +46,17 @@ def bootstrap_controller(factory=None):
     return {"kind": "window", "controller": controller, "report": report}
 
 
+def open_request(paths):
+    """Choisit le paquet unique à ouvrir ou signale plusieurs fichiers."""
+    cleaned = []
+    for path in paths or []:
+        if isinstance(path, str) and path:
+            cleaned.append(path)
+    if not cleaned:
+        return {"path": None, "error": False}
+    return {"path": cleaned[0], "error": len(cleaned) > 1}
+
+
 def missing_prerequisite_rows(result):
     """Indique quelles lignes de prérequis doivent rester visibles."""
     checks = result.get("checks", {}) if isinstance(result, dict) else {}

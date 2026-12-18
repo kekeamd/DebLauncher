@@ -13,6 +13,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from deblauncher import config  # noqa: E402
 from deblauncher import ui_model  # noqa: E402
+from deblauncher.dialogs import MessageDialog  # noqa: E402
 from deblauncher.prerequisites_window import PrerequisitesWindow  # noqa: E402
 from deblauncher.window import DebLauncherWindow  # noqa: E402
 
@@ -23,13 +24,17 @@ class DebLauncherApplication(Adw.Application):
     def __init__(self):
         super().__init__(
             application_id=config.APP_ID,
-            flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
+            flags=(
+                Gio.ApplicationFlags.DEFAULT_FLAGS
+                | Gio.ApplicationFlags.HANDLES_OPEN
+            ),
             resource_base_path=config.RESOURCE_BASE_PATH,
         )
         self.controller = None
         self._startup_started = False
         self._startup_done = False
         self._waiting_window = None
+        self._pending_open_path = None
 
     def _present_error(self, error):
         heading, body = ui_model.error_message(error)
@@ -88,6 +93,7 @@ class DebLauncherApplication(Adw.Application):
                 report=report,
             )
             window.present()
+            self._consume_pending_open(window)
             GLib.idle_add(window.present_startup_followups, report)
         elif kind == "prerequisites":
             window = PrerequisitesWindow(
@@ -102,6 +108,53 @@ class DebLauncherApplication(Adw.Application):
         if waiting is not None and waiting is not window:
             waiting.close()
         return False
+
+    def _consume_pending_open(self, window):
+        path = self._pending_open_path
+        if not path:
+            return
+        self._pending_open_path = None
+        if getattr(window, "_busy", False):
+            MessageDialog(
+                _("DebLauncher"),
+                _("An operation is in progress, please wait."),
+            ).present(window)
+            return
+        window._start_install(path)
+
+    def do_open(self, files, n_files, hint):
+        """Installe le paquet .deb transmis par le gestionnaire de fichiers."""
+        paths = []
+        for item in files or []:
+            try:
+                path = item.get_path()
+            except Exception:
+                path = None
+            if path:
+                paths.append(path)
+        request = ui_model.open_request(paths)
+        if request["error"]:
+            if not self._startup_started and not self._startup_done:
+                self._begin_startup()
+            parent = self.get_active_window() or self._waiting_window
+            if parent is not None:
+                MessageDialog(
+                    _("DebLauncher"), _("Only one package at a time")
+                ).present(parent)
+        if request["path"]:
+            self._pending_open_path = request["path"]
+        if self._startup_done and self.controller is not None:
+            window = self.get_active_window()
+            if not isinstance(window, DebLauncherWindow):
+                window = DebLauncherWindow(
+                    application=self,
+                    controller=self.controller,
+                    report=None,
+                )
+                window.present()
+            self._consume_pending_open(window)
+        elif not self._startup_started:
+            self._begin_startup()
 
     def do_activate(self):
         """Affiche la fenêtre d'attente ou reprend une fenêtre déjà ouverte."""

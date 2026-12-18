@@ -130,6 +130,33 @@ class UiModelTest(unittest.TestCase):
         self.assertIs(outcome["report"], report)
         self.assertEqual(controller.calls, ["check_prerequisites", "startup"])
 
+    def test_open_request_accepts_one_path(self):
+        self.assertEqual(
+            ui_model.open_request(["/tmp/gimp.deb"]),
+            {"path": "/tmp/gimp.deb", "error": False},
+        )
+        self.assertEqual(
+            ui_model.open_request([]),
+            {"path": None, "error": False},
+        )
+
+    def test_open_request_warns_and_keeps_first_for_multiple_paths(self):
+        self.assertEqual(
+            ui_model.open_request(["/tmp/a.deb", "/tmp/b.deb"]),
+            {"path": "/tmp/a.deb", "error": True},
+        )
+
+    def test_desktop_entry_handles_deb_files(self):
+        path = os.path.join(
+            ROOT, "data", "io.github.kekeamd.DebLauncher.desktop"
+        )
+        with open(path, encoding="utf-8") as handle:
+            desktop = handle.read()
+        self.assertIn("Exec=io.github.kekeamd.DebLauncher %f", desktop)
+        self.assertIn(
+            "MimeType=application/vnd.debian.binary-package;", desktop
+        )
+
     def test_missing_prerequisite_rows(self):
         all_ok = {
             "checks": {
