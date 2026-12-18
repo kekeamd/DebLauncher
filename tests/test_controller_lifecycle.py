@@ -784,6 +784,49 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(saved["apps"][0]["status"], STATUS_OK)
         self.assertEqual(saved["apps"][0]["repair_reason"], "")
 
+    def test_startup_resumes_update_before_reconciliation(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            version="1.0-1",
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(
+                    path=DESKTOP_PATH,
+                    container=PRIMARY_CONTAINER,
+                    package="gimp",
+                    version="1.1-1",
+                    name="GIMP",
+                    app_id="gimp",
+                )
+            ]
+        }
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(version="1.1-1"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        commands = self.host.commands()
+        self.assertLess(
+            commands.index("repair-dpkg"), commands.index("container-info")
+        )
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"][0]["version"], "1.1-1")
+        self.assertEqual(saved["apps"][0]["status"], STATUS_OK)
+
     def test_startup_resume_update_marks_incomplete_when_menu_missing(self):
         app = make_app(
             app_id="gimp",
@@ -906,7 +949,18 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(destroyed, {PRIMARY_CONTAINER, "deblauncher-2"})
 
     def test_startup_resume_remove_all_refreshes_orphan_report(self):
-        self.list_labeled("deblauncher-3")
+        listed = {"containers": [labeled_container("deblauncher-3")]}
+
+        def destroy_container(payload):
+            listed["containers"] = [
+                item
+                for item in listed["containers"]
+                if item["name"] != payload["name"]
+            ]
+            return {"name": payload["name"], "removed": True, "already_absent": False}
+
+        self.host.responses["list-labeled-containers"] = lambda _payload: listed
+        self.host.responses["destroy-container"] = destroy_container
         state = default_state()
         state["pending_operation"] = pending_operation(
             OP_REMOVE_ALL,

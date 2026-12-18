@@ -542,14 +542,14 @@ class ControllerBase:
                 resumed_operation=False,
                 show_association_prompt=False,
             )
-        active_references(self.data_dir)
-        self._refresh_orphans()
-        changed = self._reconcile_apps()
         resumed = False
         pending = self.state.get("pending_operation")
         if pending is not None:
             resumed = True
             self._resume_pending(pending)
+        active_references(self.data_dir)
+        self._refresh_orphans()
+        changed = self._reconcile_apps()
         if changed:
             self._save()
         self._cleanup_work()
