@@ -65,7 +65,7 @@ ls -l "$DEPLOY/active/files/bin/deblauncher-host" "$DEPLOY/active/files/bin/debl
 
 ### H2 — Réarmement de la minuterie depuis le service en cours
 
-Sans interface, rien ne crée le conteneur étiqueté ni n'arme la minuterie. Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
+Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
 
 ```bash
 HOST="$(dirname "$(flatpak info --show-location io.github.kekeamd.DebLauncher)")/active/files/bin/deblauncher-host"
