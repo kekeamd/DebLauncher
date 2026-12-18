@@ -190,6 +190,20 @@ class HostBridgeTest(unittest.TestCase):
                 bridge.call("package-files", {})
             self.assertEqual(context.exception.code, "host_invalid_response")
 
+    def test_call_default_timeout_covers_long_operations(self):
+        self.assertGreater(host_bridge.HOST_CALL_TIMEOUT, 1380)
+        with tempfile.TemporaryDirectory() as directory:
+            _deployment, _bin_dir, info_path = self.make_deployment(directory)
+            captured = {}
+
+            def runner(argv, **kwargs):
+                captured.update(kwargs)
+                return proc(0, json.dumps({"ok": True, "result": {}}), "")
+
+            bridge = host_bridge.HostBridge(info_path, runner=runner)
+            bridge.call("package-files", {})
+            self.assertEqual(captured["timeout"], 1500)
+
 
 class HostScriptBase(unittest.TestCase):
     def setUp(self):

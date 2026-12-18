@@ -6,6 +6,10 @@ import json
 import os
 import subprocess
 
+# Délai supérieur au plus long enchaînement de délais d'une commande de
+# deblauncher-host (1 380 s aujourd'hui).
+HOST_CALL_TIMEOUT = 1500
+
 
 class HostBridgeError(RuntimeError):
     """Erreur renvoyée par l'assistant hôte ou le pont."""
@@ -91,7 +95,7 @@ class HostBridge:
                     script,
                 )
 
-    def call(self, command, payload=None, timeout=600):
+    def call(self, command, payload=None, timeout=HOST_CALL_TIMEOUT):
         """Appelle une commande de l'assistant hôte et renvoie son résultat."""
         if not isinstance(command, str) or not command:
             raise HostBridgeError("invalid_command", "Commande hôte invalide.")
