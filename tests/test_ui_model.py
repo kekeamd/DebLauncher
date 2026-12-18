@@ -10,6 +10,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
+from deblauncher import ui_messages  # noqa: E402
 from deblauncher import ui_model  # noqa: E402
 from deblauncher.controller import (  # noqa: E402
     ControllerError,
@@ -338,6 +339,34 @@ class UiModelTest(unittest.TestCase):
         self.assertIn("1 untracked", containers)
         self.assertIn(("Menu entries and icons", "2"), summary["summary_rows"])
         self.assertEqual(len(summary["folders"]), 1)
+
+    def test_remove_all_messages_on_success(self):
+        messages = ui_messages.remove_all_messages({"status": "removed"})
+        self.assertEqual(len(messages), 1)
+        heading, body = messages[0]
+        self.assertEqual(heading, "DebLauncher")
+        self.assertIn("Removal complete", body)
+        self.assertIn(
+            "flatpak uninstall --delete-data io.github.kekeamd.DebLauncher",
+            body,
+        )
+
+    def test_remove_all_messages_on_partial_and_warnings(self):
+        messages = ui_messages.remove_all_messages(
+            {
+                "status": "partial",
+                "errors": ["Refus de suppression"],
+                "warnings": ["Avertissement"],
+            }
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(messages[0][0], "Removal incomplete")
+        self.assertIn("Refus de suppression", messages[0][1])
+        self.assertEqual(
+            messages[1],
+            ("Operation completed with warnings", "Avertissement"),
+        )
+        self.assertEqual(ui_messages.remove_all_messages(None), [])
 
     def test_startup_notices(self):
         base = StartupReport(

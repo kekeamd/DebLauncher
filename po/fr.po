@@ -181,7 +181,7 @@ msgid "Inactivity timeout"
 msgstr "Durée d'inactivité"
 
 msgid "Stop an inactive container after this delay, in seconds (30 s to 1 h)."
-msgstr "Arrêter un conteneur inactif après ce délai, en secondes (30 s à 110 h)."
+msgstr "Arrêter un conteneur inactif après ce délai, en secondes (30 s à 1 h)."
 
 msgid ".deb files"
 msgstr "Fichiers .deb"
@@ -392,3 +392,6 @@ msgstr "Démarrage de DebLauncher…"
 
 msgid "Only one package at a time"
 msgstr "Un seul paquet à la fois"
+
+msgid "Removal complete. To finish, uninstall DebLauncher with `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`."
+msgstr "Suppression terminée. Pour finir, désinstallez DebLauncher avec `flatpak uninstall --delete-data io.github.kekeamd.DebLauncher`."

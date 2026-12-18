@@ -12,6 +12,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from deblauncher import config  # noqa: E402
+from deblauncher import ui_messages  # noqa: E402
 from deblauncher import ui_model  # noqa: E402
 from deblauncher.dialogs import (  # noqa: E402
     AssociationDialog,
@@ -183,6 +184,20 @@ class DebLauncherWindow(Adw.ApplicationWindow):
     def _show_message(self, heading, body, on_close=None):
         MessageDialog(heading, body, on_close=on_close).present(self)
 
+    def _show_messages(self, messages):
+        if not messages:
+            return
+        heading, body = messages[0]
+        rest = list(messages[1:])
+        if rest:
+            MessageDialog(
+                heading,
+                body,
+                on_close=lambda: GLib.idle_add(self._show_messages, rest),
+            ).present(self)
+        else:
+            self._show_message(heading, body)
+
     def _run_async(self, work, on_success):
         if self._busy or self.controller is None:
             return
@@ -348,15 +363,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         )
 
     def _after_remove_all(self, result):
-        if not isinstance(result, dict):
-            return
-        errors = list(result.get("errors") or [])
-        if result.get("status") == "partial" or errors:
-            self._show_message(
-                _("Removal incomplete"),
-                "\n".join(str(item) for item in errors)
-                or _("Some elements could not be removed."),
-            )
+        self._show_messages(ui_messages.remove_all_messages(result))
 
     # Démarrage : messages, conteneurs orphelins et association des .deb
 
