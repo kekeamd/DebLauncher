@@ -39,6 +39,23 @@ class FakeHost:
         return {}
 
 
+class FakeController:
+    """Contrôleur minimal pour vérifier l'ordre de démarrage."""
+
+    def __init__(self, checks, report=None):
+        self.checks = checks
+        self.report = report
+        self.calls = []
+
+    def check_prerequisites(self):
+        self.calls.append("check_prerequisites")
+        return self.checks
+
+    def startup(self):
+        self.calls.append("startup")
+        return self.report
+
+
 def sample_app(**overrides):
     app = {
         "id": "gimp",
@@ -63,6 +80,55 @@ class UiModelTest(unittest.TestCase):
             self.assertIs(controller.host, host)
             self.assertEqual(controller.data_dir, os.path.abspath(temp))
             self.assertIsNone(controller.state)
+
+    def test_bootstrap_controller_stops_on_missing_prerequisites(self):
+        controller = FakeController(
+            {
+                "checks": {
+                    "distrobox": False,
+                    "podman": True,
+                    "systemd_run_user": True,
+                    "systemd_user_session": True,
+                    "python3": True,
+                },
+                "all_ok": False,
+            }
+        )
+        outcome = ui_model.bootstrap_controller(factory=lambda: controller)
+        self.assertEqual(outcome["kind"], "prerequisites")
+        self.assertEqual(
+            outcome["missing"],
+            {"distrobox": True, "systemd": False, "python": False},
+        )
+        self.assertEqual(controller.calls, ["check_prerequisites"])
+
+    def test_bootstrap_controller_returns_window_after_startup(self):
+        report = StartupReport(
+            state_status="ok",
+            readonly=False,
+            apps=[],
+            orphan_containers=[],
+            resumed_operation=False,
+            show_association_prompt=False,
+        )
+        controller = FakeController(
+            {
+                "checks": {
+                    "distrobox": True,
+                    "podman": True,
+                    "systemd_run_user": True,
+                    "systemd_user_session": True,
+                    "python3": True,
+                },
+                "all_ok": True,
+            },
+            report=report,
+        )
+        outcome = ui_model.bootstrap_controller(factory=lambda: controller)
+        self.assertEqual(outcome["kind"], "window")
+        self.assertIs(outcome["controller"], controller)
+        self.assertIs(outcome["report"], report)
+        self.assertEqual(controller.calls, ["check_prerequisites", "startup"])
 
     def test_missing_prerequisite_rows(self):
         all_ok = {

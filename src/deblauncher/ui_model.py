@@ -31,6 +31,21 @@ def create_controller(host=None, data_dir=None):
     return DebLauncherController(store, bridge, data_dir=store.data_dir)
 
 
+def bootstrap_controller(factory=None):
+    """Prépare le contrôleur et renvoie l'écran à afficher après le démarrage."""
+    if factory is None:
+        factory = create_controller
+    controller = factory()
+    checks = controller.check_prerequisites()
+    if not isinstance(checks, dict) or not checks.get("all_ok"):
+        return {
+            "kind": "prerequisites",
+            "missing": missing_prerequisite_rows(checks),
+        }
+    report = controller.startup()
+    return {"kind": "window", "controller": controller, "report": report}
+
+
 def missing_prerequisite_rows(result):
     """Indique quelles lignes de prérequis doivent rester visibles."""
     checks = result.get("checks", {}) if isinstance(result, dict) else {}

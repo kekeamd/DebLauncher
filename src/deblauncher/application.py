@@ -1,12 +1,15 @@
 # Fichier réalisé avec une assistance IA.
 """Application GTK4 et Libadwaita de DebLauncher."""
 
+from gettext import gettext as _
+import threading
+
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gio, GLib  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from deblauncher import config  # noqa: E402
 from deblauncher import ui_model  # noqa: E402
@@ -24,7 +27,9 @@ class DebLauncherApplication(Adw.Application):
             resource_base_path=config.RESOURCE_BASE_PATH,
         )
         self.controller = None
-        self._pending_report = None
+        self._startup_started = False
+        self._startup_done = False
+        self._waiting_window = None
 
     def _present_error(self, error):
         heading, body = ui_model.error_message(error)
@@ -32,40 +37,86 @@ class DebLauncherApplication(Adw.Application):
             application=self, error=(heading, body)
         )
         window.present()
+        return window
 
-    def do_activate(self):
-        """Vérifie les prérequis, démarre le contrôleur puis affiche la fenêtre."""
-        window = self.get_active_window()
-        if window is None and self.controller is None:
+    def _build_waiting_window(self):
+        """Construit la fenêtre affichée pendant la préparation du démarrage."""
+        window = Adw.ApplicationWindow(application=self, title=_("DebLauncher"))
+        window.set_default_size(420, 320)
+        page = Adw.StatusPage()
+        page.set_title(_("Starting DebLauncher…"))
+        spinner = Gtk.Spinner()
+        spinner.set_size_request(32, 32)
+        spinner.set_halign(Gtk.Align.CENTER)
+        spinner.set_valign(Gtk.Align.CENTER)
+        spinner.start()
+        page.set_child(spinner)
+        window.set_content(page)
+        return window
+
+    def _begin_startup(self):
+        """Affiche l'attente puis prépare le contrôleur dans un fil séparé."""
+        self._startup_started = True
+        self._startup_done = False
+        waiting = self._build_waiting_window()
+        self._waiting_window = waiting
+        waiting.present()
+
+        def worker():
             try:
-                controller = ui_model.create_controller()
-                checks = controller.check_prerequisites()
-                if not isinstance(checks, dict) or not checks.get("all_ok"):
-                    window = PrerequisitesWindow(
-                        application=self,
-                        missing=ui_model.missing_prerequisite_rows(checks),
-                    )
-                    window.present()
-                    return
-                report = controller.startup()
+                outcome = ui_model.bootstrap_controller()
             except Exception as error:
-                self._present_error(error)
-                return
+                outcome = {"kind": "error", "error": error}
+            GLib.idle_add(self._finish_startup, waiting, outcome)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_startup(self, waiting, outcome):
+        """Remplace la fenêtre d'attente par l'écran obtenu."""
+        self._startup_started = False
+        self._startup_done = True
+        if self._waiting_window is waiting:
+            self._waiting_window = None
+        kind = outcome.get("kind") if isinstance(outcome, dict) else None
+        if kind == "window":
+            controller = outcome.get("controller")
+            report = outcome.get("report")
             self.controller = controller
-            self._pending_report = report
             window = DebLauncherWindow(
                 application=self,
                 controller=controller,
                 report=report,
             )
-        elif window is None:
+            window.present()
+            GLib.idle_add(window.present_startup_followups, report)
+        elif kind == "prerequisites":
+            window = PrerequisitesWindow(
+                application=self, missing=outcome.get("missing")
+            )
+            window.present()
+        else:
+            error = outcome.get("error") if isinstance(outcome, dict) else None
+            window = self._present_error(
+                error or RuntimeError(_("Operation failed"))
+            )
+        if waiting is not None and waiting is not window:
+            waiting.close()
+        return False
+
+    def do_activate(self):
+        """Affiche la fenêtre d'attente ou reprend une fenêtre déjà ouverte."""
+        window = self.get_active_window()
+        if window is not None:
+            window.present()
+            return
+        if self._startup_started:
+            return
+        if self._startup_done and self.controller is not None:
             window = DebLauncherWindow(
                 application=self,
                 controller=self.controller,
                 report=None,
             )
-        window.present()
-        if self._pending_report is not None:
-            report = self._pending_report
-            self._pending_report = None
-            GLib.idle_add(window.present_startup_followups, report)
+            window.present()
+            return
+        self._begin_startup()

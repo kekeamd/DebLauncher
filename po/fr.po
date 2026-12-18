@@ -386,3 +386,6 @@ msgstr "Supprimer ce conteneur ?"
 
 msgid "Delete %s and everything it contains?"
 msgstr "Supprimer %s et tout ce qu'il contient ?"
+
+msgid "Starting DebLauncher…"
+msgstr "Démarrage de DebLauncher…"
