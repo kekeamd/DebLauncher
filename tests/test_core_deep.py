@@ -448,69 +448,6 @@ class LocksDeepTest(unittest.TestCase):
 
 
 class DesktopDeepTest(unittest.TestCase):
-    def test_build_launcher_rejects_exec_nul_and_version_errors(self):
-        with self.assertRaises(desktop.DesktopError):
-            desktop.build_launcher_desktop(
-                "[Desktop Entry]\nExec=gimp\x00 --x\n",
-                "deblauncher",
-                "gimp",
-                "1.0",
-                "gimp",
-                RUN,
-            )
-        for package, version in (("Gimp", "1.0"), ("gimp", "1.0-")):
-            with self.subTest(package=package, version=version):
-                with self.assertRaises(desktop.DesktopError):
-                    desktop.build_launcher_desktop(
-                        DESKTOP_TEXT,
-                        "deblauncher",
-                        package,
-                        version,
-                        "gimp",
-                        RUN,
-                    )
-
-    def test_build_launcher_rejects_exec_newline_and_nul(self):
-        for value in ("gimp\n--x", "gimp\x00--x"):
-            with self.subTest(value=value), mock.patch.object(
-                desktop, "parse_desktop_keys", return_value={"Exec": value}
-            ):
-                with self.assertRaises(desktop.DesktopError):
-                    desktop.build_launcher_desktop(
-                        DESKTOP_TEXT,
-                        "deblauncher",
-                        "gimp",
-                        "1.0",
-                        "gimp",
-                        RUN,
-                    )
-
-    def test_build_launcher_replaces_duplicate_exec_once_and_keeps_actions(self):
-        content = desktop.build_launcher_desktop(
-            DESKTOP_TEXT,
-            "deblauncher",
-            "gimp",
-            "2.10.36-2",
-            "gimp",
-            RUN,
-        )
-        lines = content.splitlines()
-        try:
-            start = lines.index("[Desktop Entry]")
-        except ValueError:
-            self.fail("Section Desktop Entry absente")
-        end = lines.index("[Desktop Action new]")
-        entry_lines = lines[start:end]
-        exec_lines = [line for line in entry_lines if line.startswith("Exec=")]
-        self.assertEqual(len(exec_lines), 1)
-        self.assertIn("-- gimp %U", exec_lines[0])
-        self.assertIn("Exec=gimp --new", lines[end:])
-        self.assertEqual(
-            len([line for line in entry_lines if line.startswith("Name=")]), 2
-        )
-        keys = desktop.parse_desktop_keys(content)
-        self.assertEqual(keys["Name"], "GIMP")
-
     def test_rewrite_launcher_rejects_each_incomplete_prefix(self):
         base = (
             "[Desktop Entry]\n"

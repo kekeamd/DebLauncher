@@ -1,11 +1,10 @@
 # Fichier réalisé avec une assistance IA.
-"""Génération et réparation des fichiers .desktop des applications."""
+"""Réparation des fichiers .desktop des applications."""
 
 import os
 import re
 
 from .constants import DESKTOP_KEYS, is_valid_container_name
-from .versions import VersionError, validate_package_name, validate_version
 
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _SAFE_ARG_RE = re.compile(r"^[A-Za-z0-9_./:@+,=-]+$")
@@ -40,13 +39,6 @@ def validate_stable_run_path(path):
     ):
         raise DesktopError("Chemin de lanceur invalide : %r" % (path,))
     return path
-
-
-def desktop_filename(app_id):
-    """Nom de fichier .desktop créé dans le dossier du menu."""
-    if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
-        raise DesktopError("Identifiant d'application invalide : %r" % (app_id,))
-    return "io.github.kekeamd.DebLauncher.%s.desktop" % app_id
 
 
 def parse_desktop_keys(text):
@@ -112,54 +104,6 @@ def _rewrite_desktop_entry(text, replacements):
         ]
 
     return "\n".join(output).rstrip("\n") + "\n"
-
-
-def build_launcher_desktop(
-    original_text,
-    container,
-    package,
-    version,
-    app_id,
-    stable_run_path,
-    icon_path=None,
-):
-    """Construit un .desktop marqué DebLauncher à partir de celui du paquet."""
-    if not is_valid_container_name(container):
-        raise DesktopError("Nom de conteneur invalide.")
-    try:
-        validate_package_name(package)
-        validate_version(version)
-    except VersionError as error:
-        raise DesktopError(str(error)) from error
-    if APP_ID_RE.fullmatch(app_id or "") is None:
-        raise DesktopError("Identifiant d'application invalide.")
-    validate_stable_run_path(stable_run_path)
-    keys = parse_desktop_keys(original_text)
-    original_exec = keys.get("Exec", "").strip()
-    if not original_exec or "\n" in original_exec or "\x00" in original_exec:
-        raise DesktopError("Le fichier .desktop du paquet n'a pas de commande Exec valide.")
-    exec_value = " ".join(
-        [
-            quote_exec_arg(stable_run_path),
-            "--container",
-            quote_exec_arg(container),
-            "--app-id",
-            quote_exec_arg(app_id),
-            "--",
-            original_exec,
-        ]
-    )
-    replacements = {
-        "TryExec": stable_run_path,
-        "Exec": exec_value,
-        "X-DebLauncher-Container": container,
-        "X-DebLauncher-Package": package,
-        "X-DebLauncher-Version": version,
-    }
-    if icon_path:
-        validate_stable_run_path(icon_path)
-        replacements["Icon"] = icon_path
-    return _rewrite_desktop_entry(original_text, replacements)
 
 
 def rewrite_launcher_desktop(existing_text, stable_run_path):

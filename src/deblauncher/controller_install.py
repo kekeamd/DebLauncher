@@ -37,18 +37,6 @@ from deblauncher.core.versions import (
 
 
 class InstallMixin:
-    def _prepare_existing_container(self, name, start=True):
-        info = self._host("container-info", {"name": name})
-        if not isinstance(info, dict) or not info.get("exists"):
-            raise ControllerError("container_missing", _("This container does not exist."))
-        if not info.get("has_label"):
-            raise ControllerError("container_not_owned", _("This container is not owned by DebLauncher."))
-        if not info.get("running"):
-            if not start:
-                return info
-            self._host("start-container", {"name": name})
-        return info
-
     def _check_disk_space(self):
         """Refuse la création d'un conteneur si l'espace libre est trop faible."""
         result = self._host("check-disk-space", {})
