@@ -475,6 +475,7 @@ class ControllerBase:
         if not isinstance(entries, list):
             entries = []
         info_cache = {}
+        icons_dir = os.path.normpath(os.path.join(self.data_dir, "icons"))
         changed = False
         for app in apps:
             if app.get("status") != STATUS_OK:
@@ -491,9 +492,9 @@ class ControllerBase:
                 reason = REPAIR_CONTAINER_MISSING
             else:
                 expected = list(app.get("desktop_entry_paths") or [])
+                missing = False
+                old_path = False
                 if expected:
-                    missing = False
-                    old_path = False
                     for path in expected:
                         candidates = [
                             entry for entry in entries
@@ -512,10 +513,22 @@ class ControllerBase:
                             continue
                         if not any(self._entry_uses_current_path(entry) for entry in usable):
                             old_path = True
-                    if missing:
-                        reason = REPAIR_MENU_MISSING
-                    elif old_path:
-                        reason = REPAIR_LAUNCHER_PATH_CHANGED
+                for icon in app.get("icon_paths") or []:
+                    if not isinstance(icon, str):
+                        continue
+                    normalized = os.path.normpath(icon)
+                    try:
+                        under_icons = (
+                            os.path.commonpath([normalized, icons_dir]) == icons_dir
+                        )
+                    except ValueError:
+                        under_icons = False
+                    if under_icons and not os.path.isfile(normalized):
+                        missing = True
+                if missing:
+                    reason = REPAIR_MENU_MISSING
+                elif old_path:
+                    reason = REPAIR_LAUNCHER_PATH_CHANGED
             if reason:
                 app["status"] = STATUS_NEEDS_REPAIR
                 app["repair_reason"] = reason

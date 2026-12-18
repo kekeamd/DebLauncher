@@ -378,6 +378,30 @@ class StartupTest(ControllerTestBase):
         self.assertEqual(apps["obsidian"]["status"], STATUS_NEEDS_REPAIR)
         self.assertEqual(apps["obsidian"]["repair_reason"], REPAIR_MENU_MISSING)
 
+    def test_startup_marks_missing_icon_under_icons_dir(self):
+        icons_dir = os.path.join(self.data_dir, "icons")
+        os.makedirs(icons_dir, exist_ok=True)
+        present = os.path.join(icons_dir, "gimp.png")
+        with open(present, "wb") as handle:
+            handle.write(b"png")
+        missing = os.path.join(icons_dir, "gimp-2.png")
+        outside = os.path.join(self.data_dir, "hors-icones.png")
+        state = base_state(
+            apps=[
+                make_app(
+                    app_id="gimp",
+                    package="gimp",
+                    icon_paths=[present, missing, outside],
+                )
+            ],
+            containers=[make_container()],
+        )
+        self.startup_with(state)
+        saved = self.store.load().state
+        app = saved["apps"][0]
+        self.assertEqual(app["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(app["repair_reason"], REPAIR_MENU_MISSING)
+
     def test_startup_reports_orphans_and_ignore_hides_them(self):
         self.host.responses["list-labeled-containers"] = {
             "containers": [
