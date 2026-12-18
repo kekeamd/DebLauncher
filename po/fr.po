@@ -54,44 +54,14 @@ msgstr "Paquet"
 msgid "Review what will be installed in the container. Nothing is installed until you accept."
 msgstr "Vérifiez ce qui sera installé dans le conteneur. Rien n'est installé tant que vous n'avez pas accepté."
 
-msgid "Name"
-msgstr "Nom"
-
-msgid "Version"
-msgstr "Version"
-
-msgid "Architecture"
-msgstr "Architecture"
-
-msgid "Container"
-msgstr "Conteneur"
-
-msgid "Size"
-msgstr "Taille"
-
 msgid "Dependencies to download"
 msgstr "Dépendances à télécharger"
 
 msgid "Packages updated or removed"
 msgstr "Paquets mis à jour ou retirés"
 
-msgid "None"
-msgstr "Aucun"
-
 msgid "Details"
 msgstr "Détails"
-
-msgid "Installation scripts"
-msgstr "Scripts d'installation"
-
-msgid "Present (postinst, prerm)"
-msgstr "Présents (postinst, prerm)"
-
-msgid "Menu entry"
-msgstr "Entrée de menu"
-
-msgid "Present"
-msgstr "Présente"
 
 msgid "Installation failed"
 msgstr "Échec de l'installation"
@@ -122,21 +92,6 @@ msgstr "Conteneurs trouvés"
 
 msgid "The local state does not know these containers, but they have the DebLauncher label. Nothing was started. Choose Adopt, Delete or Ignore for each one."
 msgstr "L'état local ne connaît pas ces conteneurs, mais ils portent l'étiquette DebLauncher. Rien n'a été démarré. Choisissez Adopter, Supprimer ou Ignorer pour chacun."
-
-msgid "1.2 GB — created on 10/12/2026"
-msgstr "1,2 Go — créé le 10/12/2026"
-
-msgid "_Adopt"
-msgstr "_Adopter"
-
-msgid "_Delete"
-msgstr "_Supprimer"
-
-msgid "_Ignore"
-msgstr "_Ignorer"
-
-msgid "480 MB — created on 15/12/2026"
-msgstr "480 Mo — créé le 15/12/2026"
 
 msgid "Choices"
 msgstr "Choix"
@@ -201,29 +156,11 @@ msgstr "Suppression définitive"
 msgid "Applications, containers, menu entries and icons created by DebLauncher are removed. Only the checked data folders are deleted. A container without the DebLauncher label is never touched."
 msgstr "Les applications, les conteneurs, les entrées de menu et les icônes créés par DebLauncher sont supprimés. Seuls les dossiers de données cochés sont supprimés. Un conteneur sans l'étiquette DebLauncher n'est jamais touché."
 
-msgid "Applications"
-msgstr "Applications"
-
-msgid "Containers"
-msgstr "Conteneurs"
-
-msgid "deblauncher, deblauncher-2, deblauncher-3 — 1 untracked"
-msgstr "deblauncher, deblauncher-2, deblauncher-3 — 1 non suivi"
-
-msgid "Menu entries and icons"
-msgstr "Entrées de menu et icônes"
-
 msgid "Application data"
 msgstr "Données de l'application"
 
 msgid "Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion."
 msgstr "Seuls les dossiers cochés sont supprimés. Les dossiers sont décochés par défaut et revérifiés juste avant la suppression."
-
-msgid "120.3 MB — last modified on 14/12/2026"
-msgstr "120,3 Mo — dernière modification le 14/12/2026"
-
-msgid "8.1 MB — last modified on 13/12/2026"
-msgstr "8,1 Mo — dernière modification le 13/12/2026"
 
 msgid "Next step"
 msgstr "Étape suivante"
@@ -233,6 +170,9 @@ msgstr "Après cette suppression, désinstallez le Flatpak avec ses données : f
 
 msgid "Settings"
 msgstr "Réglages"
+
+msgid "Containers"
+msgstr "Conteneurs"
 
 msgid "A container starts only when an application or an operation needs it. No container starts when the session opens."
 msgstr "Un conteneur démarre seulement quand une application ou une opération en a besoin. Aucun conteneur ne démarre à l'ouverture de la session."
@@ -255,9 +195,6 @@ msgstr "Ouvrir DebLauncher quand vous double-cliquez sur un fichier .deb."
 msgid "Uninstall application"
 msgstr "Désinstaller l'application"
 
-msgid "Uninstall GIMP"
-msgstr "Désinstaller GIMP"
-
 msgid "_Uninstall"
 msgstr "_Désinstaller"
 
@@ -267,74 +204,23 @@ msgstr "Paquets qui seront retirés"
 msgid "Result of the simulation, unused dependencies included:"
 msgstr "Résultat de la simulation, dépendances devenues inutiles comprises :"
 
-msgid "Application"
-msgstr "Application"
-
-msgid "Dependency"
-msgstr "Dépendance"
-
-msgid "12.4 MB — last modified on 12/12/2026"
-msgstr "12,4 Mo — dernière modification le 12/12/2026"
-
-msgid "35.8 MB — last modified on 15/12/2026"
-msgstr "35,8 Mo — dernière modification le 15/12/2026"
-
-msgid "3.1 MB — last modified on 08/12/2026"
-msgstr "3,1 Mo — dernière modification le 08/12/2026"
-
 msgid "Update plan"
 msgstr "Plan de mise à jour"
 
 msgid "_Update"
 msgstr "_Mettre à jour"
 
+msgid "Application"
+msgstr "Application"
+
 msgid "Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails."
 msgstr "Vérifiez la mise à jour. Le nouveau paquet est installé dans le même conteneur, et l'ancienne version est conservée si l'installation échoue."
-
-msgid "Current version"
-msgstr "Version actuelle"
-
-msgid "New version"
-msgstr "Nouvelle version"
-
-msgid "Present (postinst)"
-msgstr "Présents (postinst)"
-
-msgid "Kept"
-msgstr "Conservées"
 
 msgid "_Settings"
 msgstr "_Réglages"
 
 msgid "_Remove DebLauncher and everything it created…"
 msgstr "_Supprimer DebLauncher et tout ce qu'il a créé…"
-
-msgid "Demo screens (temporary)"
-msgstr "Écrans de démonstration (temporaire)"
-
-msgid "Empty application list"
-msgstr "Liste d'applications vide"
-
-msgid "Untracked containers…"
-msgstr "Conteneurs non suivis…"
-
-msgid "Associate .deb files…"
-msgstr "Associer les fichiers .deb…"
-
-msgid "Package without menu entry…"
-msgstr "Paquet sans entrée de menu…"
-
-msgid "Create a container…"
-msgstr "Créer un conteneur…"
-
-msgid "Error example…"
-msgstr "Exemple d'erreur…"
-
-msgid "Read-only banner"
-msgstr "Bannière de lecture seule"
-
-msgid "Operation in progress banner"
-msgstr "Bannière d'opération en cours"
 
 msgid "DebLauncher"
 msgstr "DebLauncher"
@@ -357,14 +243,41 @@ msgstr "Une opération est en cours, patientez."
 msgid "Installed applications"
 msgstr "Applications installées"
 
-msgid "Example data: the buttons are placeholders and no action is performed."
-msgstr "Données d'exemple : les boutons sont des espaces réservés et aucune action n'est effectuée."
+msgid "No applications installed"
+msgstr "Aucune application installée"
 
-msgid "OK"
-msgstr "OK"
+msgid "Install a .deb package to add an application. DebLauncher installs it in a Debian container and leaves the base system unchanged."
+msgstr "Installez un paquet .deb pour ajouter une application. DebLauncher l'installe dans un conteneur Debian et ne modifie pas le système de base."
 
-msgid "_Launch"
-msgstr "_Lancer"
+msgid "None"
+msgstr "Aucun"
+
+msgid "The container “%s” does not exist yet. DebLauncher must download the image “%s” to create it."
+msgstr "Le conteneur « %s » n'existe pas encore. DebLauncher doit télécharger l'image « %s » pour le créer."
+
+msgid "Installation scripts"
+msgstr "Scripts d'installation"
+
+msgid "Menu entry"
+msgstr "Entrée de menu"
+
+msgid "Unknown"
+msgstr "Inconnu"
+
+msgid "_Adopt"
+msgstr "_Adopter"
+
+msgid "_Delete"
+msgstr "_Supprimer"
+
+msgid "_Ignore"
+msgstr "_Ignorer"
+
+msgid "_Regenerate launcher"
+msgstr "_Régénérer le lanceur"
+
+msgid "_Reinstall with a .deb…"
+msgstr "_Réinstaller…"
 
 msgid "_Update…"
 msgstr "_Mettre à jour…"
@@ -372,26 +285,104 @@ msgstr "_Mettre à jour…"
 msgid "U_ninstall…"
 msgstr "Désin_staller…"
 
-msgid "Needs repair"
-msgstr "À réparer"
-
 msgid "Launcher path changed"
 msgstr "Chemin du lanceur modifié"
-
-msgid "_Regenerate launcher"
-msgstr "_Régénérer le lanceur"
 
 msgid "Container missing"
 msgstr "Conteneur manquant"
 
-msgid "_Reinstall with a .deb…"
-msgstr "_Réinstaller…"
-
 msgid "No menu entry"
 msgstr "Aucune entrée de menu"
 
-msgid "No applications installed"
-msgstr "Aucune application installée"
+msgid "Needs repair"
+msgstr "À réparer"
 
-msgid "Install a .deb package to add an application. DebLauncher installs it in a Debian container and leaves the base system unchanged."
-msgstr "Installez un paquet .deb pour ajouter une application. DebLauncher l'installe dans un conteneur Debian et ne modifie pas le système de base."
+msgid "OK"
+msgstr "OK"
+
+msgid "last modified on"
+msgstr "dernière modification le"
+
+msgid "Removed"
+msgstr "Retiré"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Architecture"
+msgstr "Architecture"
+
+msgid "Container"
+msgstr "Conteneur"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Present (postinst, prerm)"
+msgstr "Présents (postinst, prerm)"
+
+msgid "Present"
+msgstr "Présente"
+
+msgid "Current version"
+msgstr "Version actuelle"
+
+msgid "New version"
+msgstr "Nouvelle version"
+
+msgid "Kept"
+msgstr "Conservées"
+
+msgid "Dependency"
+msgstr "Dépendance"
+
+msgid "%d untracked"
+msgstr "%d non suivi(s)"
+
+msgid "Applications"
+msgstr "Applications"
+
+msgid "Menu entries and icons"
+msgstr "Entrées de menu et icônes"
+
+msgid "Local state restored"
+msgstr "État local restauré"
+
+msgid "The local state was unreadable. DebLauncher restored the backup copy."
+msgstr "L'état local était illisible. DebLauncher a restauré la copie de secours."
+
+msgid "Local state lost"
+msgstr "État local perdu"
+
+msgid "The local state is unreadable. DebLauncher starts with an empty state and searches for existing containers."
+msgstr "L'état local est illisible. DebLauncher démarre avec un état vide et recherche les conteneurs existants."
+
+msgid "Interrupted operation"
+msgstr "Opération interrompue"
+
+msgid "Operation failed"
+msgstr "Échec de l'opération"
+
+msgid "Operation completed with warnings"
+msgstr "Opération terminée avec des avertissements"
+
+msgid "Data kept: %s"
+msgstr "Données conservées : %s"
+
+msgid "Uninstall incomplete"
+msgstr "Désinstallation incomplète"
+
+msgid "Some elements could not be removed."
+msgstr "Certains éléments n'ont pas pu être supprimés."
+
+msgid "Removal incomplete"
+msgstr "Suppression incomplète"
+
+msgid "Delete this container?"
+msgstr "Supprimer ce conteneur ?"
+
+msgid "Delete %s and everything it contains?"
+msgstr "Supprimer %s et tout ce qu'il contient ?"
