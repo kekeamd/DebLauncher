@@ -30,11 +30,7 @@ sequenceDiagram
         opt Échec : espace disque insuffisant
             CORE-->>UI: Erreur explicite, rien n'est créé
         end
-        alt Image Debian déjà présente localement
-            CORE-->>UI: Demande l'accord pour le créer, avec la taille de l'image Debian locale
-        else Image Debian absente localement
-            CORE-->>UI: Demande l'accord pour le créer : téléchargement de l'image Debian, taille connue après le téléchargement
-        end
+        CORE-->>UI: Demande l'accord pour le créer, en indiquant que l'image Debian sera téléchargée si elle n'est pas déjà présente
         U->>UI: Accepte ou refuse
         UI->>CORE: Transmet le choix
         opt Échec : l'utilisateur refuse
