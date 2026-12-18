@@ -386,6 +386,14 @@ sequenceDiagram
         opt Échec : l'utilisateur refuse le plan
             CORE-->>UI: Installation annulée, rien n'a été modifié
         end
+        opt Le paquet n'a pas d'entrée de menu
+            CORE-->>UI: Demande un accord explicite pour installer sans entrée de menu
+            U->>UI: Accepte ou refuse
+            UI->>CORE: Transmet le choix
+            opt Échec : l'utilisateur refuse
+                CORE-->>UI: Installation annulée, rien n'a été modifié
+            end
+        end
 
         CORE->>CORE: Écrit le journal d'opération, étape installing
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
