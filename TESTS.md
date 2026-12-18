@@ -92,9 +92,9 @@ podman ps -a --filter label=io.github.kekeamd.DebLauncher=1
 
 Résultat attendu : les entrées de menu disparaissent, les conteneurs restent visibles et aucune donnée n'est supprimée sans accord.
 
-## 3. Tests à faire après le branchement de l'interface
+## 3. Tests de l'interface reliée au contrôleur
 
-Ces tests demandent que l'interface soit reliée au contrôleur, ce qui n'est pas encore le cas dans l'état actuel du projet. Ils sont à faire dès que l'interface est branchée.
+Ces tests vérifient le comportement réel de l'interface reliée au contrôleur. Ils demandent une machine avec GTK4, Libadwaita, Flatpak, Distrobox, Podman et une session systemd utilisateur.
 
 ### H1 (suite) — Appel réel du pont et écran d'erreur
 

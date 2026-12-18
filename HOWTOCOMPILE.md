@@ -2,7 +2,7 @@
 
 # Compiler, tester et lancer DebLauncher
 
-Ce guide donne les commandes pour tester, compiler et lancer DebLauncher dans son état actuel. L'interface est une démonstration statique : les boutons et les menus ouvrent des écrans d'exemple, sans fonctionnalités réelles.
+Ce guide donne les commandes pour tester, compiler et lancer DebLauncher dans son état actuel. L'interface est reliée au contrôleur : les boutons et les menus ouvrent les écrans réels et appellent l'hôte par le pont Flatpak.
 
 Sur Bazzite ou Fedora immuable, la méthode Flatpak est recommandée : le SDK fournit tous les outils de compilation. La méthode Meson locale reste possible si les outils listés en bas du guide sont installés, par exemple dans un conteneur Distrobox.
 
