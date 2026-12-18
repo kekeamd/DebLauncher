@@ -51,7 +51,6 @@ sequenceDiagram
             CORE-->>UI: Demande de la fermer avant de réessayer
         end
 
-        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente (previous_version)
         CORE->>HOST: Prépare APT dans le conteneur de l'application
         HOST->>DBX: distrobox enter conteneur -- apt-get update
         CORE->>HOST: Simule la mise à jour, ou la réinstallation si la version est égale
@@ -70,6 +69,7 @@ sequenceDiagram
             CORE-->>UI: Mise à jour annulée, rien n'a été modifié
         end
 
+        CORE->>CORE: Écrit le journal d'opération, étape updating, avec la version précédente (previous_version)
         CORE->>HOST: Installe, ou réinstalle pour une même version, sans rafraîchir les index APT
         HOST->>DBX: apt-get install ./nouveau.deb (--reinstall si version égale)
         HOST->>DBX: apt-mark manual paquet

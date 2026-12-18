@@ -318,7 +318,6 @@ sequenceDiagram
         CORE-->>UI: Refuse avec le message « Une opération est en cours, patientez »
         Note over UI,CORE: Fin. Les boutons d'action sont déjà désactivés pendant une opération.
     end
-    CORE->>CORE: Écrit le journal d'opération, type installation
     CORE->>CORE: Copie le .deb dans le dossier de travail sous un nom généré
 
     CORE->>HOST: Vérifie le conteneur principal
@@ -335,7 +334,7 @@ sequenceDiagram
         opt Échec : l'utilisateur refuse
             CORE-->>UI: Installation annulée, rien n'a été modifié
         end
-        CORE->>CORE: Note le conteneur dans created_containers du journal, avant de le créer
+        CORE->>CORE: Écrit le journal d'opération, étape creating, avec le conteneur dans created_containers, avant de le créer
         CORE->>HOST: Crée le conteneur principal
         HOST->>DBX: distrobox create, avec l'étiquette Podman DebLauncher
         DBX-->>HOST: Conteneur créé ou erreur
@@ -388,7 +387,7 @@ sequenceDiagram
             CORE-->>UI: Installation annulée, rien n'a été modifié
         end
 
-        CORE->>CORE: Note l'étape installation dans le journal
+        CORE->>CORE: Écrit le journal d'opération, étape installing
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
         HOST->>DBX: apt-get install ./paquet.deb
         HOST->>DBX: apt-mark manual paquet
@@ -484,7 +483,6 @@ sequenceDiagram
             CORE-->>UI: Demande de la fermer avant de réessayer
         end
 
-        CORE->>CORE: Écrit le journal d'opération, type mise à jour, avec la version précédente (previous_version)
         CORE->>HOST: Prépare APT dans le conteneur de l'application
         HOST->>DBX: distrobox enter conteneur -- apt-get update
         CORE->>HOST: Simule la mise à jour, ou la réinstallation si la version est égale
@@ -503,6 +501,7 @@ sequenceDiagram
             CORE-->>UI: Mise à jour annulée, rien n'a été modifié
         end
 
+        CORE->>CORE: Écrit le journal d'opération, étape updating, avec la version précédente (previous_version)
         CORE->>HOST: Installe, ou réinstalle pour une même version, sans rafraîchir les index APT
         HOST->>DBX: apt-get install ./nouveau.deb (--reinstall si version égale)
         HOST->>DBX: apt-mark manual paquet
