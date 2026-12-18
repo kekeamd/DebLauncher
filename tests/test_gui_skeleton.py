@@ -252,6 +252,26 @@ class GuiSkeletonTest(unittest.TestCase):
         )
         self.assertIn("fr", read(os.path.join(ROOT, "po", "LINGUAS")).split())
 
+    def test_close_request_guard_and_translations(self):
+        """La fermeture est refusée pendant une opération, avec un message traduit."""
+        window_source = read(os.path.join(SRC_PY, "window.py"))
+        self.assertIn(
+            'self.connect("close-request", self._on_close_request)', window_source
+        )
+        self.assertIn('_("Operation in progress")', window_source)
+        self.assertIn(
+            '_("Wait for the current operation to finish before closing DebLauncher.")',
+            window_source,
+        )
+        entries, _duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))
+        self.assertEqual(entries.get("Operation in progress"), "Opération en cours")
+        self.assertEqual(
+            entries.get(
+                "Wait for the current operation to finish before closing DebLauncher."
+            ),
+            "Attendez la fin de l'opération en cours avant de fermer DebLauncher.",
+        )
+
     def test_controller_messages_are_translated(self):
         """Chaque message du contrôleur a sa traduction dans po/fr.po."""
         entries, _duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))

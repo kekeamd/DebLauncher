@@ -599,3 +599,9 @@ msgstr "L'architecture du paquet ne correspond pas à l'application."
 
 msgid "The package update failed."
 msgstr "La mise à jour du paquet a échoué."
+
+msgid "Operation in progress"
+msgstr "Opération en cours"
+
+msgid "Wait for the current operation to finish before closing DebLauncher."
+msgstr "Attendez la fin de l'opération en cours avant de fermer DebLauncher."

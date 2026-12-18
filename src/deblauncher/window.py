@@ -85,6 +85,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
 
     def __init__(self, controller=None, report=None, **kwargs):
         super().__init__(**kwargs)
+        self.connect("close-request", self._on_close_request)
         self.controller = controller
         self._readonly = False
         self._busy = False
@@ -166,6 +167,15 @@ class DebLauncherWindow(Adw.ApplicationWindow):
             self._action_buttons.append(button)
             row.add_suffix(button)
         return row
+
+    def _on_close_request(self, _window):
+        if self._busy:
+            MessageDialog(
+                _("Operation in progress"),
+                _("Wait for the current operation to finish before closing DebLauncher."),
+            ).present(self)
+            return True
+        return False
 
     def _set_busy(self, busy):
         self._busy = bool(busy)

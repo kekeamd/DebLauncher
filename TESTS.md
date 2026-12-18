@@ -122,6 +122,7 @@ Ces tests vérifient le comportement réel de l'interface reliée au contrôleur
 - [ ] Rendre un conteneur étiqueté non suivi (sauvegarder puis retirer `~/.var/app/io.github.kekeamd.DebLauncher/state.json`), relancer DebLauncher, puis choisir Adopter, Supprimer ou Ignorer et vérifier le résultat.
 - [ ] Vérifier qu'un conteneur de secours vide est supprimé tout de suite, sauf s'il est encore utilisé ; dans ce cas, vérifier que la suppression est retentée à la reprise.
 - [ ] Interrompre une opération en cours, puis relancer DebLauncher. Vérifier l'annulation ou la reprise annoncée par le journal et l'absence de doublon.
+- [ ] Pendant une installation, fermer la fenêtre → elle reste ouverte et un message demande d'attendre.
 
 ### H5 — Minuterie, lancement et arrêt d'un conteneur
 
