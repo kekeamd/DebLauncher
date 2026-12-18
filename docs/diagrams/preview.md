@@ -930,7 +930,7 @@ sequenceDiagram
                 LOCK->>LOCK: Ne rien arrêter
             else Plus aucune référence et aucune opération bloquante
                 RUN->>TMR: Arme la minuterie d'inactivité
-                Note over TMR: Un lancement pendant la minuterie l'annule. Durée par défaut : 2 minutes, réglable.
+                Note over TMR: Un lancement pendant la minuterie l'annule. Armer une minuterie annule d'abord celles en attente pour ce conteneur. Durée par défaut : 2 minutes, réglable.
             end
             RUN->>LOCK: Libère le verrou
         end

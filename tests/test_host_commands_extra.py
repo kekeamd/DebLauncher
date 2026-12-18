@@ -644,14 +644,59 @@ class TimerAndHelperTest(HostTestCase):
                 {"container": "deblauncher", "seconds": 45}
             )
         self.assertNotEqual(first["unit"], second["unit"])
-        self.assertIn("--unit=" + first["unit"], run.call_args_list[0][0][0])
-        self.assertIn("--unit=" + second["unit"], run.call_args_list[1][0][0])
         pattern = self.module._timer_cancel_pattern("deblauncher")
+        self.assertEqual(run.call_count, 4)
+        self.assertEqual(
+            run.call_args_list[0][0][0],
+            ["systemctl", "--user", "stop", pattern],
+        )
+        arm_calls = [
+            call[0][0]
+            for call in run.call_args_list
+            if call[0][0][:2] == ["systemd-run", "--user"]
+        ]
+        self.assertEqual(len(arm_calls), 2)
+        self.assertIn("--unit=" + first["unit"], arm_calls[0])
+        self.assertIn("--unit=" + second["unit"], arm_calls[1])
         self.assertTrue(
             fnmatch.fnmatch(first["unit"] + ".timer", pattern)
         )
         other = self.module._timer_unit("deblauncher-2") + ".timer"
         self.assertFalse(fnmatch.fnmatch(other, pattern))
+
+    def test_arm_idle_timer_stops_pending_timers_first(self):
+        pattern = self.module._timer_cancel_pattern("deblauncher")
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/python3"
+        ), mock.patch.object(
+            self.module, "_run", return_value=proc(0, "", "")
+        ) as run:
+            result = self.module.op_arm_idle_timer(
+                {"container": "deblauncher", "seconds": 30}
+            )
+        self.assertTrue(result["armed"])
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(
+            run.call_args_list[0][0][0],
+            ["systemctl", "--user", "stop", pattern],
+        )
+        self.assertEqual(run.call_args_list[0][1], {"timeout": 30})
+        self.assertEqual(run.call_args_list[1][0][0][:2], ["systemd-run", "--user"])
+
+    def test_arm_idle_timer_continues_when_stop_fails(self):
+        results = [proc(1, "", "échec"), proc(0, "", "")]
+        with mock.patch.object(
+            self.module.shutil, "which", return_value="/usr/bin/python3"
+        ), mock.patch.object(
+            self.module, "_run", side_effect=results
+        ) as run:
+            result = self.module.op_arm_idle_timer(
+                {"container": "deblauncher", "seconds": 30}
+            )
+        self.assertTrue(result["armed"])
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0][0][0][:3], ["systemctl", "--user", "stop"])
+        self.assertEqual(run.call_args_list[1][0][0][:2], ["systemd-run", "--user"])
 
     def test_idle_stop_rearm_uses_a_new_unit_name(self):
         calls = []

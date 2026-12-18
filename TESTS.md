@@ -75,7 +75,8 @@ distrobox enter deblauncher -- tail -f /dev/null &
 echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
 ```
 
-- Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une nouvelle minuterie. C'est la preuve que le réarmement fonctionne depuis le service en cours.
+- Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
+- Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.
 - Arrêter le `tail` (`kill %1`), puis attendre l'échéance suivante : le conteneur s'arrête.
 - Essai avec le verrou du conteneur tenu : redémarrer le conteneur (`start-container`), réarmer, puis lancer `flock ~/.var/app/io.github.kekeamd.DebLauncher/locks/container-deblauncher.lock sleep 60` pendant l'échéance. La minuterie se réarme et le conteneur n'est pas arrêté.
 - Nettoyage final : `echo '{"name": "deblauncher"}' | "$HOST" destroy-container`.

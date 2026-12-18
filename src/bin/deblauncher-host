@@ -1328,6 +1328,10 @@ def op_arm_idle_timer(payload):
     if isinstance(seconds, bool) or not isinstance(seconds, int):
         raise HostError("invalid_argument", "Durée d'inactivité invalide.")
     seconds = max(MIN_IDLE_SECONDS, min(MAX_IDLE_SECONDS, seconds))
+    _run(
+        ["systemctl", "--user", "stop", _timer_cancel_pattern(container)],
+        timeout=30,
+    )
     python = shutil.which("python3") or sys.executable
     host_script = _stable_host_script()
     unit = _timer_unit(container)
