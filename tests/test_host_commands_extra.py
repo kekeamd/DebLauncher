@@ -762,20 +762,59 @@ class TimerAndHelperTest(HostTestCase):
         self.assertIsNotNone(check)
         self.module._release_lock(check)
 
+    def _fake_proc_entry(self, proc_root, pid, comm, cgroup):
+        folder = os.path.join(proc_root, str(pid))
+        if cgroup is None:
+            os.makedirs(folder)
+            return
+        os.makedirs(folder)
+        with open(os.path.join(folder, "cgroup"), "w", encoding="utf-8") as handle:
+            handle.write(cgroup)
+        with open(os.path.join(folder, "comm"), "w", encoding="utf-8") as handle:
+            handle.write(comm + "\n")
+
+    def test_container_process_names_filters_by_cgroup_and_main_pid(self):
+        container_id = "a" * 64
+        with tempfile.TemporaryDirectory() as proc_root:
+            self._fake_proc_entry(proc_root, 100, "gimp", "0::/libpod-%s.scope" % container_id)
+            self._fake_proc_entry(proc_root, 101, "msedge", "0::/user.slice/autre.scope")
+            self._fake_proc_entry(proc_root, 102, "init", "0::/libpod-%s.scope" % container_id)
+            os.makedirs(os.path.join(proc_root, "self"))
+            names = self.module._container_process_names(container_id, 102, proc_root)
+        self.assertEqual(names, {"gimp"})
+
     def test_container_has_processes(self):
+        container_id = "b" * 64
         running = {"exists": True, "running": True, "has_label": True, "created": "", "size": None}
-        output = "PID COMMAND\n1 init\n10 sleep\n20 gimp\n"
-        with mock.patch.object(self.module, "_container_info", return_value=running), \
-             mock.patch.object(self.module, "_run", return_value=proc(0, output, "")) as run:
-            self.assertTrue(self.module._container_has_processes("deblauncher"))
-        self.assertEqual(run.call_args[0][0], ["podman", "exec", "deblauncher", "ps", "-eo", "pid,comm"])
-        base = "PID COMMAND\n1 init\n10 sleep\n11 bash\n12 sh\n13 conmon\n14 distrobox-init\n"
-        with mock.patch.object(self.module, "_container_info", return_value=running), \
-             mock.patch.object(self.module, "_run", return_value=proc(0, base, "")):
-            self.assertFalse(self.module._container_has_processes("deblauncher"))
-        with mock.patch.object(self.module, "_container_info", return_value=running), \
-             mock.patch.object(self.module, "_run", return_value=proc(1, "", "échec")):
-            self.assertFalse(self.module._container_has_processes("deblauncher"))
+        inspected = proc(0, "%s 100\n" % container_id, "")
+
+        def run_case(entries, inspect=None):
+            with tempfile.TemporaryDirectory() as proc_root:
+                self._fake_proc_entry(
+                    proc_root,
+                    100,
+                    "init",
+                    "0::/libpod-%s.scope" % container_id if entries.get("main", True) else "0::/autre.scope",
+                )
+                for pid, comm in entries.get("processes", []):
+                    self._fake_proc_entry(proc_root, pid, comm, "0::/libpod-%s.scope" % container_id)
+                for pid, comm in entries.get("host", []):
+                    self._fake_proc_entry(proc_root, pid, comm, "0::/autre.scope")
+                result = inspect if inspect is not None else inspected
+                with mock.patch.object(self.module, "_container_info", return_value=running), \
+                     mock.patch.object(self.module, "_run", return_value=result) as run:
+                    value = self.module._container_has_processes("deblauncher", proc_root)
+                self.assertEqual(
+                    run.call_args[0][0],
+                    ["podman", "inspect", "--format", "{{.Id}} {{.State.Pid}}", "deblauncher"],
+                )
+                return value
+
+        self.assertTrue(run_case({"processes": [(101, "gimp")], "host": [(201, "msedge")]}))
+        self.assertFalse(run_case({"processes": [(101, "sleep"), (102, "entrypoint"), (103, "bash")]}))
+        self.assertTrue(run_case({"main": False, "processes": [(101, "gimp")]}))
+        self.assertTrue(run_case({"processes": [(101, "gimp")]}, proc(1, "", "échec")))
+        self.assertTrue(run_case({"processes": [(101, "gimp")]}, proc(0, "sortie invalide", "")))
         with mock.patch.object(self.module, "_container_info", return_value=dict(running, running=False)), \
              mock.patch.object(self.module, "_run") as run:
             self.assertFalse(self.module._container_has_processes("deblauncher"))
