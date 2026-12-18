@@ -399,6 +399,7 @@ class OrphanContainersDialog(Adw.Dialog):
     def __init__(self, orphans, on_action, **kwargs):
         super().__init__(**kwargs)
         self._on_action = on_action
+        self._action_chosen = False
         _clear_group(self.containers_group)
         for orphan in orphans or []:
             if not isinstance(orphan, dict):
@@ -430,8 +431,10 @@ class OrphanContainersDialog(Adw.Dialog):
                 )
                 row.add_suffix(button)
             self.containers_group.add(row)
+        self.connect("closed", self._on_closed)
 
     def _choose(self, name, action):
+        self._action_chosen = True
         self.close()
         GLib.idle_add(self._invoke_action, name, action)
 
@@ -439,7 +442,14 @@ class OrphanContainersDialog(Adw.Dialog):
         self._on_action(name, action)
         return False
 
+    def _on_closed(self, _dialog):
+        if self._action_chosen:
+            return
+        self._action_chosen = True
+        self._on_action(None, "close")
+
     def on_close_clicked(self, _button):
+        self._action_chosen = True
         self.close()
         self._on_action(None, "close")
 
