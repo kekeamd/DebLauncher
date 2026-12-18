@@ -392,3 +392,210 @@ msgstr "Un seul paquet à la fois"
 
 msgid "Removal complete. To finish, uninstall DebLauncher with flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
 msgstr "Suppression terminée. Pour finir, désinstallez DebLauncher avec flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."
+
+msgid "The controller is not started."
+msgstr "Le contrôleur n'est pas démarré."
+
+msgid "The local state was written by a newer version of DebLauncher."
+msgstr "L'état local a été écrit par une version plus récente de DebLauncher."
+
+msgid "type %s, step %s"
+msgstr "type %s, étape %s"
+
+msgid "unknown"
+msgstr "inconnu"
+
+msgid "An interrupted operation is still pending: %s."
+msgstr "Une opération interrompue reste à terminer : %s."
+
+msgid "An operation is already in progress."
+msgstr "Une opération est en cours, patientez."
+
+msgid "The host helper reported an error."
+msgstr "L'assistant hôte a signalé une erreur."
+
+msgid "Unknown application: %s"
+msgstr "Application inconnue : %s"
+
+msgid "Invalid application identifier."
+msgstr "Identifiant d'application invalide."
+
+msgid "Invalid .deb file."
+msgstr "Fichier .deb invalide."
+
+msgid "The .deb file was not found."
+msgstr "Fichier .deb introuvable."
+
+msgid "The .deb file must be a regular file."
+msgstr "Le fichier .deb doit être un fichier régulier."
+
+msgid "The .deb file is not readable."
+msgstr "Le fichier .deb n'est pas lisible."
+
+msgid "The .deb file could not be copied."
+msgstr "Impossible de copier le fichier .deb."
+
+msgid "Invalid container name."
+msgstr "Nom de conteneur invalide."
+
+msgid "This container is already tracked."
+msgstr "Ce conteneur est déjà suivi."
+
+msgid "This container was ignored for this session."
+msgstr "Ce conteneur a été ignoré pour cette session."
+
+msgid "This container is not in the list of orphan containers."
+msgstr "Ce conteneur n'est pas dans la liste des orphelins."
+
+msgid "This container does not exist."
+msgstr "Ce conteneur n'existe pas."
+
+msgid "This container is not owned by DebLauncher."
+msgstr "Ce conteneur n'appartient pas à DebLauncher."
+
+msgid "This container has no DebLauncher menu entries."
+msgstr "Ce conteneur n'a aucune entrée de menu DebLauncher."
+
+msgid "Invalid menu entry."
+msgstr "Entrée de menu invalide."
+
+msgid "Invalid menu entry path."
+msgstr "Chemin d'entrée de menu invalide."
+
+msgid "The confirmation must be a boolean."
+msgstr "La confirmation doit être un booléen."
+
+msgid "Confirm the container deletion."
+msgstr "Confirmez la suppression du conteneur."
+
+msgid "The inactivity timeout must be an integer."
+msgstr "La durée d'inactivité doit être un entier."
+
+msgid "Invalid inactivity timeout."
+msgstr "La durée d'inactivité doit être un entier."
+
+msgid "The value must be a boolean."
+msgstr "La valeur doit être un booléen."
+
+msgid "Close the application before this operation."
+msgstr "Fermez l'application avant cette opération."
+
+msgid "Close these applications before you try again: %s."
+msgstr "Fermez ces applications avant de réessayer : %s."
+
+msgid "Data path not offered: %s."
+msgstr "Chemin de données non proposé : %s."
+
+msgid "The uninstall simulation failed."
+msgstr "La simulation de désinstallation a échoué."
+
+msgid "The uninstall simulation lists no package to remove."
+msgstr "La simulation de désinstallation ne liste aucun paquet à retirer."
+
+msgid "The preparation does not match this application. Start the uninstall again."
+msgstr "La préparation ne correspond pas à cette application, recommencez la désinstallation."
+
+msgid "The application changed since preparation. Start the uninstall again."
+msgstr "L'application a changé depuis la préparation, recommencez la désinstallation."
+
+msgid "The package uninstall failed."
+msgstr "La désinstallation du paquet a échoué."
+
+msgid "%s failed"
+msgstr "%s a échoué"
+
+msgid "The secondary container %s is still in use."
+msgstr "Le conteneur secondaire %s est encore utilisé."
+
+msgid "The secondary container was not removed."
+msgstr "Le conteneur secondaire n'a pas été supprimé."
+
+msgid "This application cannot be repaired this way."
+msgstr "Cette application ne peut pas être réparée ainsi."
+
+msgid "The launcher path is invalid."
+msgstr "Chemin de lanceur invalide."
+
+msgid "Unreadable .desktop content."
+msgstr "Contenu .desktop illisible."
+
+msgid "The .desktop file could not be rewritten."
+msgstr "Le fichier .desktop n'a pas pu être réécrit."
+
+msgid "The .desktop file does not match the application."
+msgstr "Le fichier .desktop ne correspond pas à l'application."
+
+msgid "Confirm the full removal."
+msgstr "Confirmez la suppression totale."
+
+msgid "The applications or containers changed since preparation. Start the full removal again."
+msgstr "Les applications ou les conteneurs ont changé depuis la préparation, recommencez la suppression totale."
+
+msgid "The container %s was not removed."
+msgstr "Le conteneur %s n'a pas été supprimé."
+
+msgid "The Podman storage disk space could not be checked."
+msgstr "Impossible de vérifier l'espace disque du stockage Podman."
+
+msgid "Not enough disk space to create a container."
+msgstr "Espace disque insuffisant pour créer un conteneur."
+
+msgid "Free space: %d bytes, minimum: %d bytes."
+msgstr "Espace libre : %d octets, minimum : %d octets."
+
+msgid "Invalid simulation response."
+msgstr "Réponse de simulation invalide."
+
+msgid "The APT simulation failed."
+msgstr "La simulation APT a échoué."
+
+msgid "Unreadable simulation output."
+msgstr "Sortie de simulation illisible."
+
+msgid "Invalid menu entry response."
+msgstr "Réponse invalide pour l'entrée du menu."
+
+msgid "The menu entry is incomplete."
+msgstr "L'entrée du menu est incomplète."
+
+msgid "No free fallback container name."
+msgstr "Aucun nom de conteneur de secours libre."
+
+msgid "Invalid .deb package metadata."
+msgstr "Métadonnées du paquet .deb invalides."
+
+msgid "Invalid container architecture."
+msgstr "Architecture du conteneur invalide."
+
+msgid "The package architecture does not match any container."
+msgstr "L'architecture du paquet ne correspond à aucun conteneur."
+
+msgid "The temporary container was not removed."
+msgstr "Le conteneur temporaire n'a pas été supprimé."
+
+msgid "The package architecture does not match the container."
+msgstr "L'architecture du paquet ne correspond pas au conteneur."
+
+msgid "The package installation failed."
+msgstr "L'installation du paquet a échoué."
+
+msgid "Unable to save the local state."
+msgstr "Impossible d'enregistrer l'état local."
+
+msgid "Close the application before updating it."
+msgstr "Fermez l'application avant de la mettre à jour."
+
+msgid "This package does not match the application."
+msgstr "Ce paquet ne correspond pas à l'application."
+
+msgid "This version cannot be installed over the current one."
+msgstr "Cette version ne peut pas être installée par-dessus la version actuelle."
+
+msgid "Invalid architecture."
+msgstr "Architecture invalide."
+
+msgid "The package architecture does not match the application."
+msgstr "L'architecture du paquet ne correspond pas à l'application."
+
+msgid "The package update failed."
+msgstr "La mise à jour du paquet a échoué."
