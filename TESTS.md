@@ -42,6 +42,39 @@ Ces tests modifient des conteneurs, des applications et des fichiers dans le dos
 - `distrobox`, `podman`, `python3` et `systemd-run` disponibles sur l'hôte.
 - Le Flatpak compilé et installé.
 
+### Outil d'aide pour les tests manuels H1 et H2
+
+Le script `tests/aide_tests_hote.py` aide à faire H1 et H2 sur l'hôte, sans interface. Il se lance depuis la racine du dépôt :
+
+```bash
+python3 tests/aide_tests_hote.py verifier
+```
+
+Commandes principales :
+
+- `verifier` : vérifie le chemin stable `active/files/bin` et les scripts (H1).
+- `etat` : affiche l'état du conteneur `deblauncher`, le processus de test et les minuteries.
+- `preparer` : crée et démarre le conteneur `deblauncher`, puis lance un processus détaché `tail -f /dev/null` dans le conteneur.
+- `armer 30` : arme une minuterie d'inactivité de 30 s.
+- `double` : arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
+- `attendre 35` : attend le délai indiqué, puis affiche l'état.
+- `verrou 60` : tient le verrou du conteneur pendant 60 s ; lancer `armer 30` dans un autre terminal pendant ce temps pour vérifier le réarmement.
+- `arreter-processus` : arrête le processus `tail` lancé par `preparer`.
+- `nettoyer` : annule la minuterie, arrête le processus de test et détruit le conteneur `deblauncher`.
+
+Exemple de déroulé pour H2 :
+
+```bash
+python3 tests/aide_tests_hote.py preparer
+python3 tests/aide_tests_hote.py armer 30
+python3 tests/aide_tests_hote.py attendre 35
+python3 tests/aide_tests_hote.py arreter-processus
+python3 tests/aide_tests_hote.py attendre 140
+python3 tests/aide_tests_hote.py nettoyer
+```
+
+Après l'arrêt du processus de test, adapter le dernier `attendre` au délai d'inactivité réglé (120 s par défaut).
+
 ### H1 — Chemin stable vu depuis le bac à sable Flatpak
 
 1. Ouvrir un shell dans le Flatpak :
