@@ -106,6 +106,7 @@ sequenceDiagram
         end
     end
 
+    Note over CORE,UI: À la reprise, si la nouvelle version est installée et que les .desktop portent cette version et le chemin stable, la mise à jour se termine vers l'avant.
     Note over CORE,HOST: Dans tous les cas, la fin est la même.
     CORE->>HOST: Supprime le .deb temporaire
     HOST->>DBX: apt-get clean

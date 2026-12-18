@@ -22,7 +22,9 @@ flowchart TD
     kind -->|"Mise à jour"| u1["Réparer dpkg<br/>dpkg --configure -a puis apt-get -f install"]
     u1 --> u2{"Version previous_version du journal<br/>toujours installée et en bon état ?"}
     u2 -->|Oui| u3["Ne rien changer à l'application<br/>signaler seulement l'échec"]
-    u2 -->|Non| u4["Marquer l'application needs_repair, raison update_incomplete<br/>proposer de réinstaller avec un .deb"]
+    u2 -->|Non| u2b{"Nouvelle version installée<br/>et en bon état ?"}
+    u2b -->|Non| u4["Marquer l'application needs_repair, raison update_incomplete<br/>proposer de réinstaller avec un .deb"]
+    u2b -->|Oui| u5["Mettre à jour la version enregistrée<br/>si les .desktop portent cette version et le chemin stable : statut ok<br/>sinon marquer needs_repair, raison update_incomplete"]
 
     kind -->|"Désinstallation"| d1["Ne rien annuler<br/>la désinstallation se termine vers l'avant"]
     d1 --> d2["Reprendre les étapes restantes<br/>chacune est répétable sans danger<br/>paquet, menu, état, données cochées de data_paths_to_delete revérifiées une à une, conteneur vide"]
@@ -38,6 +40,7 @@ flowchart TD
     i7 --> clean
     u3 --> clean
     u4 --> clean
+    u5 --> clean
     r3 --> clean
     r4 --> clean
     d2 --> clean
@@ -53,5 +56,5 @@ flowchart TD
     classDef good fill:#e8f5e9,stroke:#2e7d32,color:#1a1a1a
     classDef note fill:#f5f5f5,stroke:#888888,color:#1a1a1a
     class fail,keepJ bad
-    class okEnd,u3 good
+    class okEnd,u3,u5 good
     class nextOp note
