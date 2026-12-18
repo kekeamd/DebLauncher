@@ -240,13 +240,13 @@ Source : [`current/activity-startup-reconcile.mmd`](current/activity-startup-rec
 %% Un état local perdu est compensé : les conteneurs portant l'étiquette DebLauncher sont retrouvés par inspection, puis adoptés, supprimés ou ignorés au choix de l'utilisateur.
 %% Le chemin des scripts est stable : app-path est lu dans /.flatpak-info, puis <commit>/files est remplacé par active/files. Le lien active doit pointer vers le commit courant, sinon l'ouverture est bloquée.
 flowchart TD
-    start["Ouverture de DebLauncher"] --> prereq["Vérifier les prérequis<br/>flatpak-spawn --host, distrobox, podman<br/>systemd-run --user et session systemd utilisateur accessible<br/>python3 3.9 ou plus"]
-    prereq --> okPrereq{"Tout est disponible ?"}
-    okPrereq -->|Non| blocked["Écran explicatif<br/>ce qui manque et comment le corriger<br/>aucune action n'est proposée"]
-    okPrereq -->|Oui| scripts["Lire app-path dans /.flatpak-info<br/>en déduire le chemin stable active/files<br/>vérifier que active est un lien vers le commit courant<br/>et que les scripts sont exécutables"]
+    start["Ouverture de DebLauncher"] --> scripts["À la construction du pont vers l'hôte :<br/>lire app-path dans /.flatpak-info<br/>en déduire le chemin stable active/files<br/>vérifier que active est un lien vers le commit courant<br/>et que les scripts sont exécutables"]
     scripts --> okScripts{"Chemin stable valide<br/>et scripts exécutables ?"}
-    okScripts -->|Non| blocked
-    okScripts -->|Oui| loadState["Lire state.json"]
+    okScripts -->|Non| blocked["Écran explicatif<br/>ce qui manque et comment le corriger<br/>aucune action n'est proposée"]
+    okScripts -->|Oui| prereq["check_prerequisites(), appelé par l'interface avant startup()<br/>flatpak-spawn --host, distrobox, podman<br/>systemd-run --user et session systemd utilisateur accessible<br/>python3 3.9 ou plus"]
+    prereq --> okPrereq{"Tout est disponible ?"}
+    okPrereq -->|Non| blocked
+    okPrereq -->|Oui| loadState["startup() : lire state.json"]
 
     loadState --> valid{"Fichier lisible et valide ?"}
     valid -->|Non| bak{"Copie .bak valide ?"}
