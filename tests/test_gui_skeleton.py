@@ -287,6 +287,11 @@ class GuiSkeletonTest(unittest.TestCase):
         self.assertIn("command: " + app_id, manifest)
         self.assertIn("org.gnome.Platform", manifest)
         self.assertIn("--talk-name=org.freedesktop.Flatpak", manifest)
+        self.assertIn(
+            "--filesystem=~/.local/share/flatpak/app/" + app_id + ":ro",
+            manifest,
+        )
+        self.assertIn("--filesystem=/var/lib/flatpak/app/" + app_id + ":ro", manifest)
 
         desktop = read(os.path.join(ROOT, "data", app_id + ".desktop"))
         self.assertIn("Exec=" + app_id, desktop)

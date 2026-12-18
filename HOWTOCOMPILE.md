@@ -61,6 +61,14 @@ Depuis la racine du dépôt :
 flatpak-builder --user --install --force-clean builddir io.github.kekeamd.DebLauncher.yml
 ```
 
+Dans une Distrobox, `flatpak-builder` peut échouer au nettoyage avec `fusermount3: failed to access mountpoint ... Permission denied`. Ajouter alors `--disable-rofiles-fuse` à la commande de compilation.
+
+L'installation peut aussi échouer avec `Could not connect: No such file or directory`, car le bus système D-Bus n'existe pas dans la Distrobox. Utiliser alors une session D-Bus temporaire :
+
+```bash
+dbus-run-session -- sh -c 'DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" flatpak-builder --user --install --force-clean --disable-rofiles-fuse builddir io.github.kekeamd.DebLauncher.yml'
+```
+
 Le dossier `builddir/` est ignoré par Git (`.gitignore`). Le SDK GNOME fournit Python 3, PyGObject, GTK4, Libadwaita, Meson, Blueprint et gettext : aucun paquet Python séparé n'est à installer pour le Flatpak.
 
 ### 3. Lancer
@@ -83,7 +91,13 @@ Pour retirer l'application installée pour l'utilisateur courant :
 flatpak uninstall --user io.github.kekeamd.DebLauncher
 ```
 
-Ajouter `--delete-data` pour supprimer aussi les données du Flatpak (état local, dossier de travail, icônes et verrous). Si l'application a été installée pour tout le système, remplacer `--user` par `--system`.
+Pour supprimer aussi les données du Flatpak (état local, dossier de travail, icônes et verrous) :
+
+```bash
+flatpak uninstall --user --delete-data io.github.kekeamd.DebLauncher
+```
+
+Si l'application a été installée pour tout le système, remplacer `--user` par `--system`.
 
 ## Compiler et lancer avec Meson (build local)
 
