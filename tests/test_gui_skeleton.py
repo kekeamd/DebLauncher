@@ -9,6 +9,7 @@ import ast
 import glob
 import os
 import re
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -32,23 +33,60 @@ def read(path):
         return handle.read()
 
 
+SKIP_DIRS = {
+    ".git",
+    ".flatpak-builder",
+    "build",
+    "builddir",
+    "_build",
+    "__pycache__",
+    "initial",
+}
+
+
+def _skip_project_file(relative):
+    if relative.endswith((".mo", ".pyc", ".gresource")):
+        return True
+    parts = relative.split(os.sep)
+    return any(part in SKIP_DIRS for part in parts[:-1])
+
+
+def _tracked_files():
+    """Liste les fichiers suivis par Git, ou None si Git ne répond pas."""
+    try:
+        completed = subprocess.run(
+            ["git", "-C", ROOT, "ls-files", "-z"],
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0:
+        return None
+    return [
+        item.decode("utf-8", "surrogateescape")
+        for item in completed.stdout.split(b"\0")
+        if item
+    ]
+
+
 def project_files():
     """Liste les fichiers du projet, sans le dossier Git ni la documentation gelée."""
-    skip_dirs = {
-        ".git",
-        ".flatpak-builder",
-        "build",
-        "builddir",
-        "_build",
-        "__pycache__",
-        "initial",
-    }
-    for folder, dirs, names in os.walk(ROOT):
-        dirs[:] = sorted(d for d in dirs if d not in skip_dirs)
-        for name in sorted(names):
-            if name == ".git" or name.endswith((".mo", ".pyc", ".gresource")):
+    tracked = _tracked_files()
+    if tracked is not None:
+        for relative in sorted(tracked):
+            if _skip_project_file(relative):
                 continue
-            yield os.path.relpath(os.path.join(folder, name), ROOT)
+            if os.path.isfile(os.path.join(ROOT, relative)):
+                yield relative
+        return
+    for folder, dirs, names in os.walk(ROOT):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for name in sorted(names):
+            relative = os.path.relpath(os.path.join(folder, name), ROOT)
+            if _skip_project_file(relative):
+                continue
+            yield relative
 
 
 def blueprint_files():
