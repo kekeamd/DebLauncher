@@ -432,7 +432,8 @@ def op_start_container(payload):
     info = _require_owned(name)
     if info["running"]:
         return {"name": name, "running": True, "already_running": True}
-    completed = _enter(name, ["true"], timeout=180)
+    # Le premier démarrage attend l'initialisation de la Distrobox (installation de paquets).
+    completed = _enter(name, ["true"], timeout=900)
     if completed.returncode != 0:
         raise HostError("start_failed", "Impossible de démarrer le conteneur.", completed.stderr[-500:])
     return {"name": name, "running": True, "already_running": False}

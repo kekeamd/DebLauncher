@@ -54,7 +54,7 @@ Commandes principales :
 
 - `verifier` : vérifie le chemin stable `active/files/bin` et les scripts depuis l'hôte et depuis le Flatpak (H1).
 - `etat` : affiche l'état du conteneur `deblauncher`, le processus de test, la présence de `tail` dans le conteneur, les minuteries et le journal.
-- `preparer` : crée et démarre le conteneur `deblauncher` (avec `podman start` si possible, sinon via `start-container` de l'hôte), puis lance un processus détaché `tail -f /dev/null` dans le conteneur.
+- `preparer` : crée et démarre le conteneur `deblauncher`. Il démarre le conteneur via `start-container`, comme l'application ; le premier démarrage peut prendre plusieurs minutes. Il lance ensuite un processus détaché `tail -f /dev/null` dans le conteneur.
 - `armer 30` : arme une minuterie d'inactivité de 30 s.
 - `double` : arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
 - `attendre 35` : attend le délai indiqué, puis affiche l'état.
@@ -115,6 +115,8 @@ echo '{"name": "deblauncher"}' | "$HOST" start-container
 distrobox enter deblauncher -- tail -f /dev/null &
 echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
 ```
+
+Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox) : attendre qu'il rende la main.
 
 - Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
 - Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.

@@ -11,7 +11,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import subprocess
 import sys
@@ -340,30 +339,6 @@ def command_etat(_args):
     _print_journal()
 
 
-def _start_container(host):
-    if shutil.which("podman"):
-        try:
-            completed = subprocess.run(
-                ["podman", "start", CONTAINER],
-                text=True,
-                capture_output=True,
-                timeout=120,
-            )
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print("podman start a échoué (%s), essai via l'hôte." % error)
-        else:
-            if completed.returncode == 0:
-                return
-            detail = (completed.stderr or completed.stdout or "").strip()
-            print(
-                "podman start a échoué (code %s) : %s"
-                % (completed.returncode, detail[-300:])
-            )
-    else:
-        print("podman introuvable, démarrage via l'hôte.")
-    _host_call(host, "start-container", {"name": CONTAINER}, timeout=300)
-
-
 def command_preparer(_args):
     _active, host, _run = _find_deployment()
     info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
@@ -378,9 +353,19 @@ def command_preparer(_args):
         )
         info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
     if not info.get("running"):
-        print("Démarrage du conteneur %s..." % CONTAINER)
+        print(
+            "Démarrage du conteneur deblauncher… Au premier démarrage, "
+            "la Distrobox s'initialise : cela peut prendre plusieurs minutes."
+        )
         sys.stdout.flush()
-        _start_container(host)
+        started = time.monotonic()
+        _host_call(
+            host, "start-container", {"name": CONTAINER}, timeout=1000
+        )
+        print(
+            "Conteneur deblauncher démarré en %.1f s."
+            % (time.monotonic() - started)
+        )
         info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
         if not info.get("running"):
             raise SystemExit(

@@ -419,7 +419,7 @@ class ContainerCommandsTest(HostTestCase):
             result = self.module.op_start_container({"name": "deblauncher"})
         self.assertFalse(result["already_running"])
         self.assertTrue(result["running"])
-        enter.assert_called_once_with("deblauncher", ["true"], timeout=180)
+        enter.assert_called_once_with("deblauncher", ["true"], timeout=900)
         with mock.patch.object(self.module, "_container_info", return_value=dict(base, running=False)), \
              mock.patch.object(self.module, "_enter", return_value=proc(1, "", "échec")):
             self.assert_host_error("start_failed", self.module.op_start_container, {"name": "deblauncher"})
