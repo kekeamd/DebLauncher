@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -221,11 +222,36 @@ def command_etat(_args):
     _print_timers()
 
 
+def _start_container(host):
+    if shutil.which("podman"):
+        try:
+            completed = subprocess.run(
+                ["podman", "start", CONTAINER],
+                text=True,
+                capture_output=True,
+                timeout=120,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print("podman start a échoué (%s), essai via l'hôte." % error)
+        else:
+            if completed.returncode == 0:
+                return
+            detail = (completed.stderr or completed.stdout or "").strip()
+            print(
+                "podman start a échoué (code %s) : %s"
+                % (completed.returncode, detail[-300:])
+            )
+    else:
+        print("podman introuvable, démarrage via l'hôte.")
+    _host_call(host, "start-container", {"name": CONTAINER}, timeout=300)
+
+
 def command_preparer(_args):
     _active, host, _run = _find_deployment()
     info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
     if not info.get("exists"):
         print("Création du conteneur %s..." % CONTAINER)
+        sys.stdout.flush()
         _host_call(
             host,
             "create-container",
@@ -235,7 +261,13 @@ def command_preparer(_args):
         info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
     if not info.get("running"):
         print("Démarrage du conteneur %s..." % CONTAINER)
-        _host_call(host, "start-container", {"name": CONTAINER}, timeout=300)
+        sys.stdout.flush()
+        _start_container(host)
+        info = _host_call(host, "container-info", {"name": CONTAINER}, timeout=60)
+        if not info.get("running"):
+            raise SystemExit(
+                "Le conteneur %s n'a pas démarré." % CONTAINER
+            )
     else:
         print("Conteneur %s déjà démarré." % CONTAINER)
     _start_tail()
@@ -391,7 +423,14 @@ def main(argv=None):
         "arreter-processus": command_arreter_processus,
         "nettoyer": command_nettoyer,
     }
-    commands[args.commande](args)
+    try:
+        commands[args.commande](args)
+    except KeyboardInterrupt:
+        print(
+            "\nInterrompu. Le conteneur ou le processus de test peut encore "
+            "tourner : lancer « python3 tests/aide_tests_hote.py nettoyer »."
+        )
+        return 130
     return 0
 
 

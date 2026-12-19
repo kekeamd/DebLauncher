@@ -54,7 +54,7 @@ Commandes principales :
 
 - `verifier` : vérifie le chemin stable `active/files/bin` et les scripts (H1).
 - `etat` : affiche l'état du conteneur `deblauncher`, le processus de test et les minuteries.
-- `preparer` : crée et démarre le conteneur `deblauncher`, puis lance un processus détaché `tail -f /dev/null` dans le conteneur.
+- `preparer` : crée et démarre le conteneur `deblauncher` (avec `podman start` si possible, sinon via `start-container` de l'hôte), puis lance un processus détaché `tail -f /dev/null` dans le conteneur.
 - `armer 30` : arme une minuterie d'inactivité de 30 s.
 - `double` : arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
 - `attendre 35` : attend le délai indiqué, puis affiche l'état.
@@ -74,6 +74,8 @@ python3 tests/aide_tests_hote.py nettoyer
 ```
 
 Après l'arrêt du processus de test, adapter le dernier `attendre` au délai d'inactivité réglé (120 s par défaut).
+
+Si l'on interrompt le script avec Ctrl+C, le conteneur ou le processus de test peut rester actif. Lancer alors `python3 tests/aide_tests_hote.py nettoyer`.
 
 ### H1 — Chemin stable vu depuis le bac à sable Flatpak
 
