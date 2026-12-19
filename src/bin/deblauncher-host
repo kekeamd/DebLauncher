@@ -1171,13 +1171,16 @@ def op_install_menu_entry(payload):
         }
     desktop_paths.sort(key=lambda item: (os.path.basename(item), item))
     entries = []
+    unreadable = False
     for source_desktop in desktop_paths:
         completed = _enter(container, ["cat", source_desktop], timeout=60, binary=True)
         if completed.returncode != 0:
+            unreadable = True
             continue
         try:
             original_text = completed.stdout.decode("utf-8")
         except UnicodeDecodeError:
+            unreadable = True
             continue
         keys = _parse_desktop_keys(original_text)
         if keys.get("NoDisplay", "").strip().lower() == "true":
@@ -1192,10 +1195,18 @@ def op_install_menu_entry(payload):
             continue
         entries.append((source_desktop, original_text, keys, original_exec))
     if not entries:
-        raise HostError(
-            "menu_failed",
-            "Aucune entrée de menu utilisable dans les fichiers .desktop du paquet.",
-        )
+        if unreadable:
+            raise HostError(
+                "menu_failed",
+                "Aucune entrée de menu utilisable dans les fichiers .desktop du paquet.",
+            )
+        return {
+            "has_menu_entry": False,
+            "desktop_paths": [],
+            "icon_paths": [],
+            "display_name": package,
+            "hints": [package],
+        }
     applications_dir = _applications_dir()
     icons_dir = _icons_dir()
     pending = []

@@ -390,6 +390,30 @@ class UpdateSectionMTest(InstallUpdateBase):
         self.assertIsNone(self.store.load().state["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 
+    def test_update_no_visible_menu_entry_succeeds_with_warning(self):
+        app = self.gimp_app()
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        self.host.responses["install-menu-entry"] = {
+            "has_menu_entry": False,
+            "desktop_paths": [],
+            "icon_paths": [],
+            "display_name": "gimp",
+            "hints": ["gimp"],
+        }
+        result = self.controller.update_app("gimp", self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "updated")
+        self.assertEqual(
+            result["warnings"],
+            [
+                "This package has no visible menu entry: it cannot be started from the menu."
+            ],
+        )
+        saved = self.store.load().state["apps"][0]
+        self.assertEqual(saved["desktop_entry_paths"], [])
+        self.assertEqual(saved["icon_paths"], [])
+        self.assertIsNone(self.store.load().state["pending_operation"])
+
     def test_update_replaces_paths_and_removes_old_files(self):
         app = self.gimp_app()
         self.startup_with(base_state(apps=[app], containers=[make_container()]))

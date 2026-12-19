@@ -447,7 +447,7 @@ class InstallMixin:
                 if existing is not None:
                     cleanup_container = existing.get("container_name")
                     result = self._perform_update(
-                        existing["id"], temporary, prompts, tracker
+                        existing["id"], temporary, prompts, tracker, warnings
                     )
                     return _with_warnings(result, warnings)
                 candidates = [
@@ -591,6 +591,8 @@ class InstallMixin:
                     menu = self._install_menu_entry(
                         selected, package, version, package
                     )
+                    if has_menu_entry and not menu["desktop_paths"]:
+                        warnings.append(_("This package has no visible menu entry: it cannot be started from the menu."))
                 except ControllerError as error:
                     new_names = list(created_containers)
                     created_containers = []
@@ -698,7 +700,7 @@ class InstallMixin:
                 self._cleanup_work(temporary)
                 self._clean_container(cleanup_container)
 
-    def _perform_update(self, app_id, temporary, prompts, tracker=None):
+    def _perform_update(self, app_id, temporary, prompts, tracker=None, warnings=None):
         app = self._find_app(app_id)
         previous_status = app.get("status")
         previous_reason = app.get("repair_reason", "")
@@ -807,6 +809,12 @@ class InstallMixin:
             self.state["pending_operation"] = None
             self._save()
             raise ControllerError("menu_failed", str(error), error.detail) from error
+        if (
+            bool(metadata.get("has_menu_entry"))
+            and not menu["desktop_paths"]
+            and warnings is not None
+        ):
+            warnings.append(_("This package has no visible menu entry: it cannot be started from the menu."))
         old_desktop = list(app.get("desktop_entry_paths") or [])
         old_icons = list(app.get("icon_paths") or [])
         new_desktop = list(menu["desktop_paths"])
@@ -850,7 +858,7 @@ class InstallMixin:
             cleanup_container = app.get("container_name")
             try:
                 result = self._perform_update(
-                    app_id, temporary, prompts, tracker
+                    app_id, temporary, prompts, tracker, warnings
                 )
                 return _with_warnings(result, warnings)
             finally:

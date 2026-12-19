@@ -1306,6 +1306,30 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(state["apps"], [])
         self.assertIsNone(state["pending_operation"])
 
+    def test_install_no_visible_menu_entry_succeeds_with_warning(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["install-menu-entry"] = {
+            "has_menu_entry": False,
+            "desktop_paths": [],
+            "icon_paths": [],
+            "display_name": "gimp",
+            "hints": ["gimp"],
+        }
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(
+            result["warnings"],
+            [
+                "This package has no visible menu entry: it cannot be started from the menu."
+            ],
+        )
+        saved = self.store.load().state["apps"][0]
+        self.assertEqual(saved["desktop_entry_paths"], [])
+        self.assertEqual(saved["icon_paths"], [])
+        self.assertIsNone(self.store.load().state["pending_operation"])
+        self.assertNotIn("uninstall-package", self.host.commands())
+
     def test_install_incomplete_menu_result_rolls_back(self):
         self.startup_with(base_state(containers=[make_container()]))
         configure_install_responses(self.host)

@@ -534,16 +534,6 @@ class MenuEntryTest(HostTestCase):
             self.module, "_enter", side_effect=[proc(0, "\n".join(files) + "\n", ""), proc(0, b"\xff\xfe", b"")]
         ):
             self.assert_host_error("menu_failed", self.module.op_install_menu_entry, self.payload())
-        no_exec = "[Desktop Entry]\nName=GIMP\n"
-        with mock.patch.object(self.module, "_require_owned"), mock.patch.object(
-            self.module, "_enter", side_effect=[proc(0, "\n".join(files) + "\n", ""), proc(0, no_exec.encode(), b"")]
-        ):
-            self.assert_host_error("menu_failed", self.module.op_install_menu_entry, self.payload())
-        null_exec = "[Desktop Entry]\nName=GIMP\nExec=gimp\x00\n"
-        with mock.patch.object(self.module, "_require_owned"), mock.patch.object(
-            self.module, "_enter", side_effect=[proc(0, "\n".join(files) + "\n", ""), proc(0, null_exec.encode(), b"")]
-        ):
-            self.assert_host_error("menu_failed", self.module.op_install_menu_entry, self.payload())
 
     def test_install_menu_entry_symlink_target_rejected(self):
         target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop")
@@ -671,12 +661,14 @@ class MenuEntryTest(HostTestCase):
         self.assertEqual(result["display_name"], "D")
         self.assertEqual(result["icon_paths"], [])
 
-    def test_install_menu_entry_all_desktops_ignored_fails(self):
+    def test_install_menu_entry_all_desktops_ignored_returns_no_menu(self):
         files = ["/usr/share/applications/a.desktop"]
         for text in (
             "[Desktop Entry]\nName=A\nNoDisplay=true\nExec=a\n",
             "[Desktop Entry]\nName=A\nHidden=true\nExec=a\n",
             "[Desktop Entry]\nType=Link\nName=A\nExec=a\n",
+            "[Desktop Entry]\nName=A\n",
+            "[Desktop Entry]\nName=A\nExec=a\x00\n",
         ):
             with self.subTest(text=text):
                 def fake_enter(container, args, timeout=300, binary=False, desktop=text):
@@ -685,9 +677,18 @@ class MenuEntryTest(HostTestCase):
                     return proc(0, desktop.encode("utf-8"), b"")
 
                 with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
-                    self.assert_host_error(
-                        "menu_failed", self.module.op_install_menu_entry, self.payload()
-                    )
+                    result = self.module.op_install_menu_entry(self.payload())
+                self.assertFalse(result["has_menu_entry"])
+                self.assertEqual(result["desktop_paths"], [])
+                self.assertEqual(result["icon_paths"], [])
+                self.assertEqual(result["display_name"], "gimp")
+                self.assertEqual(result["hints"], ["gimp"])
+                self.assertEqual(
+                    [name for name in os.listdir(self.app_dir)], []
+                )
+                icons_dir = os.path.join(self.data, "icons")
+                if os.path.isdir(icons_dir):
+                    self.assertEqual(os.listdir(icons_dir), [])
 
     def test_install_menu_entry_invalid_desktop_id_uses_entry_number(self):
         files = ["/usr/share/applications/mon app.desktop"]

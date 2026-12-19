@@ -407,7 +407,7 @@ sequenceDiagram
             CORE->>HOST: Intègre l'application au menu
             HOST->>DBX: dpkg -L paquet, pour trouver les .desktop et les icônes
             DBX-->>HOST: Liste des fichiers du paquet
-            HOST->>MENU: Crée un .desktop marqué DebLauncher pour chaque entrée de menu du paquet (hors NoDisplay et Hidden, sans les actions du clic droit) avec TryExec et Exec vers le script du Flatpak par le chemin stable active/files, et copie l'icône dans le dossier de données du Flatpak. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version.
+            HOST->>MENU: Crée un .desktop marqué DebLauncher pour chaque entrée de menu du paquet (hors NoDisplay et Hidden, sans les actions du clic droit) avec TryExec et Exec vers le script du Flatpak par le chemin stable active/files, et copie l'icône dans le dossier de données du Flatpak. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version. Si aucune entrée n'est visible, l'application est enregistrée sans entrée de menu, avec un avertissement.
             opt Échec : le lanceur ou l'icône ne peuvent pas être créés
                 CORE-->>UI: Erreur explicite, le paquet est retiré
             end

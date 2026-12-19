@@ -558,6 +558,9 @@ msgstr "Réponse invalide pour l'entrée du menu."
 msgid "The menu entry is incomplete."
 msgstr "L'entrée du menu est incomplète."
 
+msgid "This package has no visible menu entry: it cannot be started from the menu."
+msgstr "Ce paquet n'a pas d'entrée de menu visible : il ne peut pas être lancé depuis le menu."
+
 msgid "No free fallback container name."
 msgstr "Aucun nom de conteneur de secours libre."
 
