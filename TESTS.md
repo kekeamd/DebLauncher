@@ -45,7 +45,7 @@ Ces tests modifient des conteneurs, des applications et des fichiers dans le dos
 
 ### Outil d'aide pour les tests manuels H1 et H2
 
-Le script `tests/aide_tests_hote.py` aide à faire H1 et H2 sur l'hôte, sans interface. Il se lance depuis la racine du dépôt :
+Les scripts `tests/aide_tests_hote.py` et `tests/aide_test_h6.py` aident à faire H1, H2 et H6 sur l'hôte, sans interface. Le script `tests/aide_tests_hote.py` se lance depuis la racine du dépôt :
 
 ```bash
 python3 tests/aide_tests_hote.py verifier
