@@ -350,6 +350,99 @@ class OrphanLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(apps[0]["id"], "xterm")
         self.assertEqual(apps[0]["package_name"], "xterm")
 
+    def test_adopt_container_rejects_relative_desktop_path(self):
+        self.list_labeled("deblauncher-2")
+        self.set_container_info("deblauncher-2")
+        entries = [
+            scan_entry(
+                path="relatif.desktop",
+                container="deblauncher-2",
+                package="xterm",
+                version="398-1",
+                name="XTerm",
+                app_id="xterm",
+            )
+        ]
+        self.host.responses["scan-desktop-entries"] = {"entries": entries}
+        self.startup_with(base_state(containers=[make_container()]))
+        before = self.store.load().state
+        with self.assertRaises(ControllerError) as context:
+            self.controller.adopt_container("deblauncher-2")
+        self.assertEqual(context.exception.code, "invalid_desktop_entry")
+        self.assertEqual(self.store.load().state, before)
+
+    def test_adopt_container_falls_back_to_package_with_unbalanced_exec_quotes(self):
+        path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.xterm--debian-xterm.desktop"
+        )
+        command = (
+            RUN_SCRIPT
+            + ' --container deblauncher-2 --app-id xterm -- "xterm'
+        )
+        apps = self.adopt_xterm(command, path)
+        self.assertEqual(len(apps), 1)
+        self.assertEqual(apps[0]["id"], "xterm")
+        self.assertEqual(apps[0]["package_name"], "xterm")
+
+    def test_adopt_container_falls_back_to_package_with_invalid_app_id(self):
+        path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.xterm--debian-xterm.desktop"
+        )
+        command = (
+            RUN_SCRIPT
+            + ' --container deblauncher-2 --app-id "X Term" -- xterm %U'
+        )
+        apps = self.adopt_xterm(command, path)
+        self.assertEqual(len(apps), 1)
+        self.assertEqual(apps[0]["id"], "xterm")
+        self.assertEqual(apps[0]["package_name"], "xterm")
+
+    def test_adopt_container_deduplicates_app_ids(self):
+        first_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.xterm--debian-xterm.desktop"
+        )
+        second_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.xterm-utils--debian-xterm-utils.desktop"
+        )
+        command = (
+            RUN_SCRIPT
+            + " --container deblauncher-2 --app-id xterm -- xterm %U"
+        )
+        self.list_labeled("deblauncher-2")
+        self.set_container_info("deblauncher-2")
+        entries = [
+            scan_entry(
+                path=first_path,
+                container="deblauncher-2",
+                package="xterm",
+                version="398-1",
+                name="XTerm",
+                exec_value=command,
+            ),
+            scan_entry(
+                path=second_path,
+                container="deblauncher-2",
+                package="xterm-utils",
+                version="398-1",
+                name="XTerm Utils",
+                exec_value=command,
+            ),
+        ]
+        self.host.responses["scan-desktop-entries"] = {"entries": entries}
+        self.startup_with(base_state(containers=[make_container()]))
+        result = self.controller.adopt_container("deblauncher-2")
+        self.assertEqual(
+            [app["id"] for app in result["apps"]], ["xterm", "xterm-2"]
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [app["id"] for app in saved["apps"]], ["xterm", "xterm-2"]
+        )
+
     def test_adopt_container_refuses_orphan_not_in_startup_list(self):
         self.startup_with(base_state())
         self.set_container_info("deblauncher-2")

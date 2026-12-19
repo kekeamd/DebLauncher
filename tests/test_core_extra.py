@@ -442,6 +442,73 @@ class StateExtraTest(unittest.TestCase):
             with open(store.backup_path, encoding="utf-8") as handle:
                 self.assertEqual(json.load(handle), newer)
 
+    def test_store_structurally_invalid_state_falls_back(self):
+        for field, value in (("containers", {}), ("apps", {})):
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as directory:
+                    store = state.StateStore(directory)
+                    invalid = state.default_state()
+                    invalid[field] = value
+                    with open(store.state_path, "w", encoding="utf-8") as handle:
+                        json.dump(invalid, handle)
+                    self.assertFalse(os.path.exists(store.backup_path))
+                    outcome = store.load()
+                    self.assertEqual(outcome.status, "empty_lost")
+                    self.assertEqual(outcome.state, state.default_state())
+                    self.assertFalse(outcome.readonly)
+                    self.assertFalse(os.path.exists(store.backup_path))
+
+    def test_validate_state_explicit_errors_for_lists_and_primary(self):
+        cases = [
+            ("containers", {}, "containers doit être une liste."),
+            ("apps", {}, "apps doit être une liste."),
+        ]
+        for field, value, message in cases:
+            with self.subTest(field=field):
+                bad = state.default_state()
+                bad[field] = value
+                with self.assertRaises(state.StateError) as context:
+                    state.validate_state(bad)
+                self.assertEqual(str(context.exception), message)
+        for second, expected in (
+            (primary(), "Nom de conteneur en double : deblauncher"),
+            (
+                {
+                    "name": "deblauncher-2",
+                    "primary": True,
+                    "image": "debian:stable",
+                    "order": 1,
+                },
+                "Le conteneur principal doit s'appeler deblauncher.",
+            ),
+        ):
+            with self.subTest(second=second["name"]):
+                bad = state_with_app()
+                bad["containers"].append(second)
+                with self.assertRaises(state.StateError) as context:
+                    state.validate_state(bad)
+                self.assertEqual(str(context.exception), expected)
+
+    def test_store_corrupted_state_migrates_valid_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = state.StateStore(directory)
+            with open(store.state_path, "w", encoding="utf-8") as handle:
+                handle.write("{")
+            old = {"schema_version": 0, "apps": [], "containers": []}
+            with open(store.backup_path, "w", encoding="utf-8") as handle:
+                json.dump(old, handle)
+            outcome = store.load()
+            self.assertEqual(outcome.status, "migrated")
+            self.assertEqual(
+                outcome.state["schema_version"], STATE_SCHEMA_VERSION
+            )
+            self.assertIn("settings", outcome.state)
+            self.assertEqual(outcome.state["pending_operation"], None)
+            with open(store.state_path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertEqual(saved["schema_version"], STATE_SCHEMA_VERSION)
+            self.assertIn("settings", saved)
+
     def test_store_older_schema_migration(self):
         with tempfile.TemporaryDirectory() as directory:
             store = state.StateStore(directory)
