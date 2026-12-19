@@ -7,6 +7,7 @@ vérifie l'état restant sans dépendre de deblauncher-host.
 """
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ DATA_DIR = Path.home() / ".var" / "app" / APP_ID
 STATE_PATH = DATA_DIR / "state.json"
 PHOTO_PATH = Path.home() / ".cache" / "deblauncher-tests" / "h6-photo.json"
 TIMER_GLOB = "deblauncher-idle-*"
+SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 
 
 def _run(argv, timeout=60, text=True):
@@ -53,6 +55,81 @@ def _write_photo(photo):
         json.dumps(photo, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+
+
+def _state_module():
+    source = str(SRC_DIR)
+    if source not in sys.path:
+        sys.path.insert(0, source)
+    from deblauncher.core import state as state_module
+    return state_module
+
+
+def _write_test_state(container, package, version, architecture, menu):
+    """Écrit state.json comme l'application après une installation."""
+    state_module = _state_module()
+    store = state_module.StateStore(str(DATA_DIR))
+    existed = STATE_PATH.is_file()
+    if existed:
+        try:
+            outcome = store.load()
+            state = outcome.state
+        except (OSError, ValueError, state_module.StateError) as error:
+            raise SystemExit(
+                "state.json illisible : %s. Lancer « Supprimer tout » dans "
+                "l'application ou supprimer %s avant H6." % (error, STATE_PATH)
+            )
+        if not isinstance(state, dict) or outcome.status == "readonly_newer":
+            raise SystemExit(
+                "state.json utilise un schéma non pris en charge par H6."
+            )
+    else:
+        state = state_module.default_state()
+    containers = state.get("containers")
+    apps = state.get("apps")
+    if not isinstance(containers, list) or not isinstance(apps, list):
+        raise SystemExit("state.json est invalide : supprimer %s avant H6." % STATE_PATH)
+    if not any(
+        isinstance(item, dict) and item.get("name") == container
+        for item in containers
+    ):
+        containers.append(
+            {
+                "name": container,
+                "primary": container == CONTAINER,
+                "image": IMAGE,
+                "order": len(containers),
+            }
+        )
+    display_name = menu.get("display_name") or package
+    hints = []
+    for hint in list(menu.get("hints") or []) + [package, str(display_name)]:
+        if isinstance(hint, str) and hint and hint not in hints:
+            hints.append(hint)
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    apps.append(
+        {
+            "id": package,
+            "display_name": str(display_name),
+            "package_name": package,
+            "version": version,
+            "architecture": architecture,
+            "container_name": container,
+            "status": "ok",
+            "repair_reason": "",
+            "desktop_entry_paths": [str(path) for path in menu.get("desktop_paths", [])],
+            "icon_paths": [str(path) for path in menu.get("icon_paths", [])],
+            "data_name_hints": hints,
+            "installed_at": timestamp,
+            "updated_at": timestamp,
+        }
+    )
+    try:
+        store.save(state)
+    except (OSError, ValueError, state_module.StateError) as error:
+        raise SystemExit("Impossible d'écrire state.json : %s" % error)
+    print("state.json enregistré : %s" % STATE_PATH)
+    return existed
 
 
 def _desktop_try_exec(path, fallback=""):
@@ -226,19 +303,22 @@ def command_preparer(_args):
     version_result = _run(
         [
             "distrobox", "enter", CONTAINER, "--",
-            "dpkg-query", "-W", "-f", "${Version}", "xterm",
+            "dpkg-query", "-W", "-f", "${Version} ${Architecture}", "xterm",
         ],
         timeout=60,
     )
+    fields = version_result.stdout.split() if version_result else []
     if (
         version_result is None
         or version_result.returncode != 0
-        or not version_result.stdout.strip()
+        or len(fields) < 2
     ):
         detail = (version_result.stderr or "")[-400:] if version_result else ""
-        raise SystemExit("Impossible de lire la version de xterm : %s" % detail)
-    version = version_result.stdout.strip()
-    print("Version de xterm : %s" % version)
+        raise SystemExit(
+            "Impossible de lire la version de xterm : %s" % detail
+        )
+    version, architecture = fields[0], fields[1]
+    print("Version de xterm : %s (%s)" % (version, architecture))
 
     menu = hote._host_call(
         host,
@@ -263,6 +343,10 @@ def command_preparer(_args):
     if not desktop_paths:
         raise SystemExit("Aucune entrée de menu n'a été créée pour xterm.")
     try_exec = _desktop_try_exec(desktop_paths[0], str(run))
+    state_existed = _write_test_state(
+        CONTAINER, "xterm", version, architecture, menu
+    )
+    state_sha256 = hashlib.sha256(STATE_PATH.read_bytes()).hexdigest()
 
     timer = hote._host_call(
         host,
@@ -280,6 +364,9 @@ def command_preparer(_args):
         "icon_paths": icon_paths,
         "try_exec": try_exec,
         "data_dir": str(DATA_DIR),
+        "state_path": str(STATE_PATH),
+        "state_existed": state_existed,
+        "state_sha256": state_sha256,
         "container": CONTAINER,
         "timer_deadline": time.strftime(
             "%Y-%m-%d %H:%M:%S", time.localtime(deadline)
@@ -392,11 +479,80 @@ def command_apres_reinstallation(_args):
             executable,
             try_exec or "valeur vide",
         )
-    checks.check("state.json présent", (data_dir / "state.json").is_file())
+    state_path = data_dir / "state.json"
+    expected = photo.get("state_sha256")
+    if isinstance(expected, str) and expected:
+        try:
+            digest = hashlib.sha256(state_path.read_bytes()).hexdigest()
+        except OSError:
+            digest = None
+        checks.check(
+            "state.json intact",
+            digest == expected,
+            "empreinte inchangée" if digest == expected else "absent ou modifié",
+        )
+    else:
+        checks.check("state.json présent", state_path.is_file())
     print("Rappel : vérifier que XTerm réapparaît dans le menu et se lance.")
     failures = checks.summary()
     if failures:
         raise SystemExit(1)
+
+
+def _clean_test_state(photo):
+    """Retire de state.json les entrées créées par H6."""
+    if not STATE_PATH.is_file():
+        print("state.json : déjà absent.")
+        return
+    state_module = _state_module()
+    store = state_module.StateStore(str(DATA_DIR))
+    try:
+        state = store.load().state
+    except (OSError, ValueError, state_module.StateError) as error:
+        print("state.json illisible : conservé (%s)." % error)
+        return
+    if not isinstance(state, dict):
+        print("state.json : contenu inattendu, conservé.")
+        return
+    changed = False
+    apps = state.get("apps")
+    if isinstance(apps, list):
+        kept = [
+            app for app in apps
+            if not (isinstance(app, dict) and app.get("id") == "xterm")
+        ]
+        if len(kept) != len(apps):
+            state["apps"] = kept
+            changed = True
+    containers = state.get("containers")
+    if isinstance(containers, list):
+        kept = [
+            item for item in containers
+            if not (isinstance(item, dict) and item.get("name") == CONTAINER)
+        ]
+        if len(kept) != len(containers):
+            state["containers"] = kept
+            changed = True
+    if not changed:
+        print("state.json : aucune entrée du test.")
+        return
+    existed = photo.get("state_existed") if isinstance(photo, dict) else None
+    if existed is False and not state.get("apps") and not state.get("containers"):
+        try:
+            STATE_PATH.unlink()
+            backup = STATE_PATH.with_name("state.json.bak")
+            if backup.exists():
+                backup.unlink()
+            print("state.json de test supprimé : %s" % STATE_PATH)
+        except OSError as error:
+            print("Suppression impossible de state.json : %s" % error)
+        return
+    try:
+        store.save(state)
+    except (OSError, ValueError, state_module.StateError) as error:
+        print("Écriture impossible de state.json : %s" % error)
+        return
+    print("state.json : entrées du test supprimées.")
 
 
 def command_nettoyer(_args):
@@ -466,6 +622,8 @@ def command_nettoyer(_args):
                 "Suppression du conteneur en échec (code %s) : %s"
                 % (removed.returncode, (removed.stderr or "").strip())
             )
+
+    _clean_test_state(photo)
 
     if PHOTO_PATH.exists():
         try:
