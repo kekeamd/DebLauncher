@@ -2,6 +2,7 @@
 """Boîtes de dialogue de DebLauncher reliées au contrôleur."""
 
 from gettext import gettext as _
+import weakref
 
 import gi
 
@@ -15,12 +16,20 @@ from deblauncher import ui_model  # noqa: E402
 from deblauncher.core.constants import MAX_IDLE_SECONDS, MIN_IDLE_SECONDS  # noqa: E402
 
 
+_GROUP_ROWS = weakref.WeakKeyDictionary()
+
+
 def _clear_group(group):
-    """Retire toutes les lignes d'un groupe de préférences."""
-    child = group.get_first_child()
-    while child is not None:
-        group.remove(child)
-        child = group.get_first_child()
+    """Retire les lignes ajoutées par DebLauncher à un groupe de préférences."""
+    for row in _GROUP_ROWS.get(group, ()):
+        group.remove(row)
+    _GROUP_ROWS[group] = []
+
+
+def _add_group_row(group, row):
+    group.add(row)
+    _GROUP_ROWS.setdefault(group, []).append(row)
+    return row
 
 
 def _add_action_row(group, title, subtitle="", prefix=None, suffix=None):
@@ -29,8 +38,7 @@ def _add_action_row(group, title, subtitle="", prefix=None, suffix=None):
         row.add_prefix(prefix)
     if suffix is not None:
         row.add_suffix(suffix)
-    group.add(row)
-    return row
+    return _add_group_row(group, row)
 
 
 def _fill_dependency_group(group, rows):
@@ -430,7 +438,7 @@ class OrphanContainersDialog(Adw.Dialog):
                     ),
                 )
                 row.add_suffix(button)
-            self.containers_group.add(row)
+            _add_group_row(self.containers_group, row)
         self.connect("closed", self._on_closed)
 
     def _choose(self, name, action):

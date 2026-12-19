@@ -90,6 +90,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         self._readonly = False
         self._busy = False
         self._action_buttons = []
+        self._app_rows = []
         self._actions = {}
         self._install_window_actions()
         if self.controller is not None and report is not None:
@@ -121,13 +122,14 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         if self.controller is None:
             return
         apps = self.controller.list_apps()
-        child = self.app_list_group.get_first_child()
-        while child is not None:
-            self.app_list_group.remove(child)
-            child = self.app_list_group.get_first_child()
+        for row in self._app_rows:
+            self.app_list_group.remove(row)
+        self._app_rows = []
         self._action_buttons = []
         for app in apps:
-            self.app_list_group.add(self._build_app_row(ui_model.app_row_model(app)))
+            row = self._build_app_row(ui_model.app_row_model(app))
+            self.app_list_group.add(row)
+            self._app_rows.append(row)
         has_apps = bool(apps)
         self.list_page.set_visible(has_apps)
         self.empty_page.set_visible(not has_apps)
