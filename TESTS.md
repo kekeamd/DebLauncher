@@ -2,123 +2,87 @@
 
 # Tests de DebLauncher
 
-Ce document sépare deux niveaux de vérification :
+## 1. Vue d'ensemble
 
-1. les tests automatisés, exécutés avec un faux hôte ou des simulations ;
-2. les tests réels à faire sur une machine Bazzite ou Fedora avec Flatpak, Distrobox, Podman et une session systemd utilisateur.
+Les tests se font dans cet ordre. Les numéros H ne se suivent pas : ils sont rangés selon que le test demande ou non l'interface.
 
-## 1. Tests automatisés
+| Ordre | Test | Ce qui est vérifié | Outil | Durée approx. |
+|---|---|---|---|---|
+| 1 | Tests automatiques | Socle, contrôleur, scripts hôte, cohérence des fichiers | `python3 tests/run_tests.py` | 10 s |
+| 2 | H1 | Chemin stable vu depuis le Flatpak | `python3 tests/aide_tests_hote.py verifier` | 1 min |
+| 3 | H2 | Minuterie d'inactivité et arrêt du conteneur | `python3 tests/aide_tests_hote.py` | 5 min |
+| 4 | H6 | Désinstallation directe du Flatpak | `python3 tests/aide_test_h6.py` | 10 min |
+| 5 | H7 | Ouverture de chaque écran de l'interface | `python3 tests/aide_test_interface.py` | 1 min |
+| 6 | H1 (suite), H3, H4, H5 | Comportement réel de l'application | `python3 tests/aide_parcours_interface.py demarrer` | 30 à 45 min |
 
-### Commande
+Les tests H1 (suite), H3, H4 et H5 modifient des conteneurs, des applications et des fichiers dans le dossier personnel. Utiliser de préférence un compte de test ou un `.deb` sans enjeu.
 
-Les commandes pour lancer les tests sont dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md#lancer-les-tests). Le lanceur `tests/run_tests.py` refuse les tests sautés, les échecs attendus et les erreurs. Le nombre de tests passés s'affiche à la fin de la commande.
+## 2. Tests automatiques
 
-### Ce qui est vérifié
+**Commande**
 
-- Le socle : comparaison des versions Debian, état local atomique, verrous et références d'activité, analyse des simulations APT, fichiers `.desktop` et pont vers l'hôte.
-- Le contrôleur : démarrage, reprise d'un journal interrompu, installation, mise à jour, réparation de lanceur, désinstallation, suppression totale, conflits de conteneurs, espace disque, conteneurs orphelins et conteneurs de secours.
-- Les scripts hôte `deblauncher-host` et `deblauncher-run` : validation des arguments, commandes Distrobox, Podman et APT, amorçage de la minuterie, verrouillage et notifications.
-- Les tests de cohérence : ressources, traductions, empaquetage et squelette de l'interface.
+```bash
+python3 tests/run_tests.py
+```
 
-### Ce qui n'est pas couvert par ces tests
+La commande est aussi décrite dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md#lancer-les-tests). Le lanceur refuse les tests sautés, les échecs attendus et les erreurs. Le nombre de tests passés s'affiche à la fin.
 
-Ces tests utilisent un faux hôte et des simulations. Ils ne remplacent pas les vérifications sur une vraie machine. En particulier, ils ne peuvent pas vérifier :
+**Ce qui est couvert**
 
-- l'exécution réelle de `flatpak-spawn --host` depuis le bac à sable Flatpak ;
-- le lien stable `active/files` d'une vraie installation Flatpak ;
-- la création et l'utilisation réelle de conteneurs Distrobox et Podman ;
-- les installations et désinstallations réelles avec APT et dpkg ;
-- le fonctionnement réel de `systemd-run --user` et de la minuterie ;
-- l'affichage réel de l'interface GTK dans le Flatpak.
+- Le socle : versions Debian, état local atomique, verrous et références d'activité, simulations APT, fichiers `.desktop`, pont vers l'hôte.
+- Le contrôleur : démarrage, reprise d'un journal interrompu, installation, mise à jour, réparation, désinstallation, suppression totale, conflits, espace disque, orphelins et conteneurs de secours.
+- Les scripts hôte `deblauncher-host` et `deblauncher-run` : arguments, commandes Distrobox, Podman et APT, minuterie, verrouillage et notifications.
+- La cohérence : ressources, traductions, empaquetage et squelette de l'interface.
 
-## 2. Tests à faire par l'humain sur une machine réelle
+Ces tests utilisent un faux hôte et des simulations. Ils ne remplacent pas les vérifications sur une vraie machine : `flatpak-spawn --host`, le lien stable `active/files`, les vrais conteneurs, APT, `systemd-run --user` et l'interface GTK réelle ne sont pas vérifiés ici.
 
-Ces tests modifient des conteneurs, des applications et des fichiers dans le dossier personnel. Utiliser de préférence un compte de test ou un `.deb` sans enjeu.
+**Règle**
 
-### Vue d'ensemble
+Aucun test n'est ignoré. Un test sauté, un échec attendu ou une erreur fait échouer la commande.
 
-| Test | Ce qu'il vérifie | Interface nécessaire | Outil d'aide |
-|---|---|---|---|
-| H1 | Chemin stable vu depuis le Flatpak | Non | `aide_tests_hote.py verifier` |
-| H2 | Minuterie d'inactivité et arrêt du conteneur | Non | `aide_tests_hote.py` |
-| H7 | Ouverture de chaque écran de l'interface | Oui (section 3) | aide_test_interface.py |
-| H6 | Désinstallation directe du Flatpak | Non | `aide_test_h6.py` |
-| H1 (suite), H3, H4, H5 | Comportement réel de l'application | Oui (section 3) | — |
+## 3. Préparer la machine
 
-Les numéros ne se suivent pas : ils sont rangés selon que le test demande ou non l'interface.
+**Prérequis**
 
-### Prérequis
-
-- Suivre [HOWTOCOMPILE.md](HOWTOCOMPILE.md) pour installer les outils et compiler le Flatpak.
 - Une machine Bazzite ou Fedora immuable, avec une session graphique et une session systemd utilisateur.
 - `distrobox`, `podman`, `python3` et `systemd-run` disponibles sur l'hôte.
+- `sudo -n true` doit réussir dans le conteneur créé par Distrobox.
 - Le Flatpak compilé et installé.
 
-### Outils d'aide aux tests manuels
+**Compiler et installer**
 
-Des scripts aident à faire les tests manuels sur l'hôte. Ils se lancent depuis la racine du dépôt.
+Suivre [HOWTOCOMPILE.md](HOWTOCOMPILE.md) pour installer les outils et compiler le Flatpak.
 
-#### `tests/aide_tests_hote.py` (H1 et H2)
+**Outils d'aide**
+
+| Outil | Tests | Commande de départ |
+|---|---|---|
+| `tests/aide_tests_hote.py` | H1 et H2 | `python3 tests/aide_tests_hote.py verifier` |
+| `tests/aide_test_h6.py` | H6 | `python3 tests/aide_test_h6.py preparer` |
+| `tests/aide_test_interface.py` | H7 | `python3 tests/aide_test_interface.py` |
+| `tests/aide_parcours_interface.py` | H1 (suite), H3, H4, H5 | `python3 tests/aide_parcours_interface.py demarrer` |
+
+## 4. Tests sans l'interface
+
+### H1 — Hôte et lanceur
+
+**But**
+
+Vérifier que le bac à sable Flatpak voit le chemin stable `active/files/bin` et ses deux scripts.
+
+**Commande**
 
 ```bash
 python3 tests/aide_tests_hote.py verifier
 ```
 
-Commandes principales :
-
-- `verifier` : vérifie le chemin stable `active/files/bin` et les scripts depuis l'hôte et depuis le Flatpak (H1).
-- `etat` : affiche l'état du conteneur `deblauncher`, le processus de test, la présence de `tail` dans le conteneur, les minuteries et le journal.
-- `preparer` : crée et démarre le conteneur `deblauncher`. Il démarre le conteneur via `start-container`, comme l'application ; le premier démarrage peut prendre plusieurs minutes. Il lance ensuite un processus détaché `tail -f /dev/null` dans le conteneur.
-- `armer 30` : arme une minuterie d'inactivité de 30 s.
-- `double` : arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
-- `attendre 35` : attend le délai indiqué, puis affiche l'état.
-- `verrou 60` : tient le verrou du conteneur pendant 60 s (à faire après `arreter-processus`) ; lancer `armer 30` dans un autre terminal pendant ce temps pour vérifier le réarmement.
-- `arreter-processus` : arrête le processus `tail` lancé par `preparer`, y compris celui qui tourne dans le conteneur.
-- `nettoyer` : annule la minuterie, arrête le processus de test et détruit le conteneur `deblauncher`.
-
-Exemple de déroulé pour H2 :
-
-```bash
-python3 tests/aide_tests_hote.py verifier
-python3 tests/aide_tests_hote.py preparer
-python3 tests/aide_tests_hote.py armer 30
-python3 tests/aide_tests_hote.py attendre 35      # conteneur démarré, une seule minuterie, raison "processes"
-python3 tests/aide_tests_hote.py double           # une seule minuterie, celle de 30 s
-python3 tests/aide_tests_hote.py arreter-processus
-python3 tests/aide_tests_hote.py attendre 40      # conteneur arrêté, raison "stopped"
-python3 tests/aide_tests_hote.py preparer         # redémarre le conteneur et relance tail
-python3 tests/aide_tests_hote.py arreter-processus
-python3 tests/aide_tests_hote.py verrou 60        # dans un 2e terminal : armer 30
-python3 tests/aide_tests_hote.py etat             # conteneur démarré, raison "locked"
-python3 tests/aide_tests_hote.py nettoyer
-```
-
-L'essai du verrou se fait conteneur démarré **et** sans `tail`, sinon il ne prouve rien.
-
-Si l'on interrompt le script avec Ctrl+C, le conteneur ou le processus de test peut rester actif. Lancer alors `python3 tests/aide_tests_hote.py nettoyer`.
-
-#### `tests/aide_test_h6.py` (H6)
-
-Ses commandes et son déroulé sont décrits dans la section H6.
-
-#### `tests/aide_test_interface.py` (H7)
-
-```bash
-python3 tests/aide_test_interface.py
-python3 tests/aide_test_interface.py --lent
-```
-
-L'outil relance le script dans le Flatpak installé et ouvre chaque écran de l'interface avec des données d'exemple, sans appeler l'hôte ni Podman. L'option `--lent` garde chaque écran affiché 1 s au lieu de 0,3 s.
-
-### H1 — Chemin stable vu depuis le bac à sable Flatpak
-
-1. Ouvrir un shell dans le Flatpak :
+Le même contrôle se fait à la main dans un shell du Flatpak :
 
 ```bash
 flatpak run --command=sh io.github.kekeamd.DebLauncher
 ```
 
-2. Dans ce shell :
+Puis, dans ce shell :
 
 ```bash
 APP_PATH=$(sed -n 's/^app-path=//p' /.flatpak-info)
@@ -128,34 +92,71 @@ readlink -f "$DEPLOY/active"
 ls -l "$DEPLOY/active/files/bin/deblauncher-host" "$DEPLOY/active/files/bin/deblauncher-run"
 ```
 
-3. Résultat attendu : `active` est visible, pointe vers le dossier du commit de `APP_PATH`, et les deux scripts sont exécutables.
-4. **Si `ls` répond « No such file or directory »**, le problème V1 est confirmé : le bac à sable ne voit pas ce dossier, et DebLauncher bloquera son ouverture. Le signaler.
+**Résultat attendu**
 
-Le même contrôle est fait automatiquement par `python3 tests/aide_tests_hote.py verifier`.
+- `active` est visible, pointe vers le dossier du commit de `APP_PATH`, et les deux scripts sont exécutables.
+- Si `ls` répond « No such file or directory », le problème V1 est confirmé : le bac à sable ne voit pas ce dossier. Le signaler.
+- La commande `python3 tests/aide_tests_hote.py verifier` doit afficher `Vérification H1 OK.`
 
-### H2 — Réarmement de la minuterie depuis le service en cours
+### H2 — Arrêt automatique
 
-Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
+**But**
+
+Vérifier le réarmement de la minuterie d'inactivité depuis le service en cours, l'unicité de la minuterie, l'arrêt du conteneur et le verrou.
+
+**Commande**
+
+Le parcours complet avec l'outil :
 
 ```bash
-HOST="$(dirname "$(flatpak info --show-location io.github.kekeamd.DebLauncher)")/active/files/bin/deblauncher-host"
-echo '{"name": "deblauncher", "image": "debian:stable"}' | "$HOST" create-container
-echo '{"name": "deblauncher"}' | "$HOST" start-container
-distrobox enter deblauncher -- tail -f /dev/null &
-echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
+python3 tests/aide_tests_hote.py verifier
+python3 tests/aide_tests_hote.py preparer
+python3 tests/aide_tests_hote.py armer 30
+python3 tests/aide_tests_hote.py attendre 35
+python3 tests/aide_tests_hote.py double
+python3 tests/aide_tests_hote.py arreter-processus
+python3 tests/aide_tests_hote.py attendre 40
+python3 tests/aide_tests_hote.py preparer
+python3 tests/aide_tests_hote.py arreter-processus
+python3 tests/aide_tests_hote.py verrou 60
+python3 tests/aide_tests_hote.py etat
+python3 tests/aide_tests_hote.py nettoyer
 ```
 
-Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox) : attendre qu'il rende la main. Une fois le conteneur démarré, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe (configuré par la Distrobox). Sinon, l'application ne pourra installer aucun paquet : le signaler.
+Pendant `verrou 60`, lancer dans un deuxième terminal :
 
-- Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
-- Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.
-- Arrêter le processus de test avec `python3 tests/aide_tests_hote.py arreter-processus`, vérifier avec `etat` qu'aucun `tail` ne tourne dans le conteneur, puis attendre l'échéance suivante (jusqu'à 120 s par défaut) : le conteneur s'arrête.
-- Essai avec le verrou du conteneur tenu : redémarrer le conteneur (`start-container`), réarmer, puis lancer `flock ~/.var/app/io.github.kekeamd.DebLauncher/locks/container-deblauncher.lock sleep 60` pendant l'échéance. La minuterie se réarme et le conteneur n'est pas arrêté.
-- Nettoyage final : `echo '{"name": "deblauncher"}' | "$HOST" destroy-container`.
+```bash
+python3 tests/aide_tests_hote.py armer 30
+```
+
+Les commandes manuelles équivalentes sont en annexe A.
+
+**Commandes de l'outil**
+
+- `preparer` crée et démarre le conteneur `deblauncher` via `start-container`, comme l'application. Le premier démarrage peut prendre plusieurs minutes. Il lance ensuite un processus détaché `tail -f /dev/null` dans le conteneur.
+- `armer 30` arme une minuterie d'inactivité de 30 s.
+- `double` arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
+- `attendre 35` attend le délai indiqué, puis affiche l'état.
+- `verrou 60` tient le verrou du conteneur pendant 60 s (à faire après `arreter-processus`).
+- `arreter-processus` arrête le processus `tail`, y compris celui qui tourne dans le conteneur.
+- `etat` affiche le conteneur, le processus de test, la présence de `tail`, les minuteries et le journal.
+- `nettoyer` annule la minuterie, arrête le processus de test et détruit le conteneur `deblauncher`.
+
+**Résultat attendu**
+
+- Après 30 s, le conteneur tourne toujours et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
+- Après `double`, une seule minuterie reste : celle de 30 s.
+- Après l'arrêt du processus de test et l'échéance, le conteneur s'arrête (`raison "stopped"`).
+- Avec le verrou tenu, la minuterie se réarme et le conteneur n'est pas arrêté (`raison "locked"`). L'essai du verrou se fait conteneur démarré **et** sans `tail`, sinon il ne prouve rien.
+- Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox). Une fois le conteneur démarré, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe. Sinon, l'application ne pourra installer aucun paquet : le signaler.
+
+Si le script est interrompu avec Ctrl+C, le conteneur ou le processus de test peut rester actif. Lancer alors `python3 tests/aide_tests_hote.py nettoyer`.
 
 ### H6 — Désinstallation du Flatpak
 
-But : vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatpak **directement**, sans passer par « Supprimer tout » dans l'application.
+**But**
+
+Vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatpak **directement**, sans passer par « Supprimer tout » dans l'application.
 
 ⚠️ Ce test désinstalle le Flatpak et supprime ses données. Le faire sur un compte de test, ou après « Supprimer tout ». Lancer `python3 tests/aide_tests_hote.py nettoyer` avant (H2 crée aussi le conteneur `deblauncher`).
 
@@ -177,11 +178,12 @@ flatpak uninstall --user io.github.kekeamd.DebLauncher
 python3 tests/aide_test_h6.py apres sans-donnees
 ```
 
-Résultat attendu :
-- le Flatpak n'est plus installé ;
-- les fichiers `.desktop` des entrées de test (XTerm et UXTerm) sont toujours dans `~/.local/share/applications/`, mais leur `TryExec` pointe vers un fichier absent ;
-- `~/.var/app/io.github.kekeamd.DebLauncher/state.json` est toujours là ;
-- le conteneur `deblauncher` existe toujours, avec son étiquette, et `xterm` y est toujours installé.
+**Résultat attendu**
+
+- Le Flatpak n'est plus installé.
+- Les fichiers `.desktop` des entrées de test (XTerm et UXTerm) sont toujours dans `~/.local/share/applications/`, mais leur `TryExec` pointe vers un fichier absent.
+- `~/.var/app/io.github.kekeamd.DebLauncher/state.json` est toujours là.
+- Le conteneur `deblauncher` existe toujours, avec son étiquette, et `xterm` y est toujours installé.
 
 Se déconnecter puis se reconnecter (ou, sur KDE, lancer `kbuildsycoca6 --noincremental`) : **les entrées de test (XTerm et UXTerm) n'apparaissent plus dans le menu**.
 
@@ -195,7 +197,9 @@ Réinstaller le Flatpak comme dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md), puis :
 python3 tests/aide_test_h6.py apres-reinstallation
 ```
 
-Résultat attendu : les `TryExec` des `.desktop` des entrées de test pointent de nouveau vers un fichier exécutable, et `state.json` est intact (même contenu qu'avant la désinstallation). Après déconnexion et reconnexion (ou `kbuildsycoca6`), les entrées de test (XTerm et UXTerm) réapparaissent dans le menu et se lancent. Une fois le Flatpak réinstallé, `apres sans-donnees` échoue normalement (Flatpak présent, `TryExec` exécutable) : ne pas le relancer à cette étape.
+**Résultat attendu**
+
+Les `TryExec` des `.desktop` des entrées de test pointent de nouveau vers un fichier exécutable, et `state.json` est intact (même contenu qu'avant la désinstallation). Après déconnexion et reconnexion (ou `kbuildsycoca6`), les entrées de test (XTerm et UXTerm) réapparaissent dans le menu et se lancent. Une fois le Flatpak réinstallé, `apres sans-donnees` échoue normalement (Flatpak présent, `TryExec` exécutable) : ne pas le relancer à cette étape.
 
 #### Étape C — Désinstaller en supprimant les données
 
@@ -207,10 +211,11 @@ flatpak uninstall --user --delete-data io.github.kekeamd.DebLauncher
 python3 tests/aide_test_h6.py apres avec-donnees
 ```
 
-Résultat attendu :
-- le dossier `~/.var/app/io.github.kekeamd.DebLauncher/` n'existe plus (état, icônes, verrous) ;
-- les `.desktop` des entrées de test (XTerm et UXTerm) sont toujours sur le disque, mais masqués (même vérification qu'en A) ;
-- le conteneur `deblauncher` existe toujours, avec `xterm` : rien n'est supprimé dans les conteneurs sans accord ;
+**Résultat attendu**
+
+- Le dossier `~/.var/app/io.github.kekeamd.DebLauncher/` n'existe plus (état, icônes, verrous).
+- Les `.desktop` des entrées de test (XTerm et UXTerm) sont toujours sur le disque, mais masqués (même vérification qu'en A).
+- Le conteneur `deblauncher` existe toujours, avec `xterm` : rien n'est supprimé dans les conteneurs sans accord.
 - `podman ps -a --filter label=io.github.kekeamd.DebLauncher=1` le liste.
 
 #### Nettoyage
@@ -221,53 +226,125 @@ python3 tests/aide_test_h6.py nettoyer
 
 L'outil supprime les entrées de menu de test, retire les entrées du test dans `state.json`, arrête les minuteries restantes et supprime le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
 
-## 3. Tests de l'interface reliée au contrôleur
+## 5. Tests avec l'interface
 
-Ces tests vérifient le comportement réel de l'interface reliée au contrôleur. Ils demandent une machine avec GTK4, Libadwaita, Flatpak, Distrobox, Podman et une session systemd utilisateur.
+Ces tests demandent une machine avec GTK4, Libadwaita, Flatpak, Distrobox, Podman et une session systemd utilisateur.
 
-### H7 — Test fumée de l'interface
+### H7 — Test de fumée de l'interface
 
-À lancer avant les autres tests de la section 3, et après chaque modification de l'interface.
+À lancer avant les autres tests de la section 5, et après chaque modification de l'interface.
+
+**Commande**
 
 ```bash
 python3 tests/aide_test_interface.py
 ```
 
-L'outil ouvre chaque écran dans le Flatpak installé et vérifie qu'aucun message GTK d'avertissement ou d'erreur, et aucune exception, n'apparaissent. Résultat attendu : un bilan sans échec. En cas d'échec, envoyer la sortie complète.
+L'option `--lent` garde chaque écran affiché 1 s au lieu de 0,3 s :
 
-### H1 (suite) — Appel réel du pont et écran d'erreur
+```bash
+python3 tests/aide_test_interface.py --lent
+```
 
-1. Vérifier que le pont peut appeler l'hôte par `flatpak-spawn --host`, par exemple avec une commande de prérequis ou un lancement réel depuis l'application.
-2. Résultat attendu : le chemin stable est valide, les deux scripts sont exécutables et l'ouverture n'est pas bloquée. Une erreur doit s'afficher clairement si le lien `active` est cassé ou ne pointe pas vers le commit courant.
+**But**
 
-### H3 — Prérequis et démarrage réel
+L'outil relance le script dans le Flatpak installé et ouvre chaque écran de l'interface avec des données d'exemple, sans appeler l'hôte ni Podman.
 
-1. Lancer l'application Flatpak sur une machine où tous les outils sont présents.
-2. Vérifier que l'écran de démarrage ne bloque pas et que l'état local est lu ou créé dans `~/.var/app/io.github.kekeamd.DebLauncher/`.
-3. Retirer temporairement un prérequis, par exemple en masquant `systemd-run --user` ou en utilisant un environnement sans session systemd utilisateur.
-4. Relancer l'application.
-5. Résultat attendu : un écran explique ce qui manque et comment le corriger, et aucune action n'est proposée.
+**Résultat attendu**
 
-### H4 — Cycle de vie réel des conteneurs et des applications
+Un bilan sans échec : aucun message GTK d'avertissement ou d'erreur, et aucune exception. En cas d'échec, envoyer la sortie complète.
 
-- [ ] Installer un `.deb` simple dans le conteneur principal `deblauncher`. Vérifier l'entrée dans le menu, l'icône et le lancement.
-- [ ] Installer un `.deb` en conflit avec le premier. Vérifier la création d'un conteneur de secours `deblauncher-2` après accord, ou le refus sans création.
-- [ ] Installer un paquet sans entrée de menu. Vérifier l'avertissement, l'accord explicite et l'absence de lancement depuis DebLauncher.
-- [ ] Mettre à jour une application avec un `.deb` plus récent. Vérifier que l'ancienne version reste intacte si l'installation échoue.
-- [ ] Réinstaller une application à réparer avec la même version, puis tenter une version plus ancienne pour vérifier le refus.
-- [ ] Régénérer le lanceur après un changement de chemin, sans `.deb`, puis vérifier que le lancement fonctionne.
-- [ ] Désinstaller une application en conservant ses données, puis une autre en cochant la suppression des données. Vérifier les dossiers proposés et leur suppression.
-- [ ] Supprimer DebLauncher et tout ce qu'il a créé depuis l'application. Vérifier les conteneurs, entrées de menu, icônes et données restants.
-- [ ] Rendre un conteneur étiqueté non suivi (sauvegarder puis retirer `~/.var/app/io.github.kekeamd.DebLauncher/state.json`), relancer DebLauncher, puis choisir Adopter, Supprimer ou Ignorer et vérifier le résultat.
-- [ ] Vérifier qu'un conteneur de secours vide est supprimé tout de suite, sauf s'il est encore utilisé ; dans ce cas, vérifier que la suppression est retentée à la reprise.
-- [ ] Interrompre une opération en cours, puis relancer DebLauncher. Vérifier l'annulation ou la reprise annoncée par le journal et l'absence de doublon.
-- [ ] Pendant une installation, fermer la fenêtre → elle reste ouverte et un message demande d'attendre.
+### H1 (suite), H3, H4, H5 — parcours guidé
 
-### H5 — Minuterie, lancement et arrêt d'un conteneur
+L'outil indique quoi faire dans l'interface, vérifie l'état de la machine, pose des questions oui/non et écrit un rapport.
 
-- [ ] Lancer une application depuis le menu. Vérifier que le conteneur démarre seulement à ce moment.
-- [ ] Fermer l'application et attendre la fin de la durée d'inactivité. Vérifier que le conteneur s'arrête.
-- [ ] Lancer une application pendant la minuterie. Vérifier que la minuterie est annulée.
-- [ ] Lancer une application pendant un arrêt. Vérifier qu'elle attend la libération du verrou puis redémarre le conteneur.
-- [ ] Vérifier qu'aucun conteneur ne démarre à l'ouverture de la session.
-- [ ] Vérifier que `flatpak update` ne casse pas les entrées de menu existantes.
+**Commande**
+
+```bash
+python3 tests/aide_parcours_interface.py demarrer
+```
+
+Autres commandes :
+
+- Reprendre à une étape : `python3 tests/aide_parcours_interface.py demarrer --depuis H4.6`
+- Voir la liste des étapes : `python3 tests/aide_parcours_interface.py liste`
+- Voir l'état actuel : `python3 tests/aide_parcours_interface.py etat`
+- Nettoyer ce que les tests ont laissé : `python3 tests/aide_parcours_interface.py nettoyer`
+
+Avant de commencer, l'outil vérifie que le Flatpak est installé et génère les paquets `.deb` de test dans `~/.cache/deblauncher-tests/debs/`. DebLauncher doit être fermé. Le parcours dure environ 30 à 45 minutes.
+
+Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour passer ou sur `q` pour quitter. Si une vérification automatique échoue, choisir `r` pour la refaire, `c` pour continuer ou `q` pour quitter.
+
+**Étapes**
+
+| Numéro | Titre | Ce qui est vérifié |
+|---|---|---|
+| H1.1 | Premier lancement | État local vide, aucun conteneur démarré, fenêtre principale et page sans application |
+| H3.1 | Aucun conteneur au démarrage | Aucun conteneur DebLauncher en état `running` |
+| H4.1 | Installer une première application | Installation de `dl-test-app` 1.0, xterm, menu, icône et lanceur |
+| H4.2 | Lancement depuis le menu | Icône et lancement réel depuis le menu |
+| H4.3 | Plusieurs entrées | Deux entrées visibles pour `dl-test-multi`, entrée `NoDisplay` ignorée |
+| H4.4 | Entrée cachée seulement | Avertissement pour `dl-test-cache`, aucune entrée de menu |
+| H4.5 | Paquet sans entrée de menu | Confirmation demandée pour `dl-test-cli`, aucune entrée de menu |
+| H4.6 | Conflit vers un deuxième conteneur | Création de `deblauncher-2` pour `dl-test-conflit` |
+| H4.7 | Mise à jour | Version 2.0 dans l'état et le conteneur, une seule entrée |
+| H4.8 | Mise à jour qui échoue | Version 2.0 conservée, message d'erreur, état vide |
+| H4.9 | Réinstallation et version plus ancienne | Même version proposée, version 0.9 refusée |
+| H4.10 | Lanceur déplacé | Réparation du lanceur après changement du chemin |
+| H4.11 | Désinstaller en gardant les données | Application et paquet retirés, dossier de données conservé |
+| H4.12 | Désinstaller avec les données | Dossier de données supprimé, conteneur conservé |
+| H4.13 | Dernière application d'un conteneur | Conteneur `deblauncher-2` supprimé |
+| H4.14 | Conteneurs orphelins | Adoption de `deblauncher`, applications récupérées sans doublon |
+| H4.15 | Interruption pendant une installation | Reprise après arrêt forcé, sans doublon |
+| H4.16 | Fermeture pendant une opération | Fermeture refusée tant que l'opération tourne |
+| H5.1 | Délai court | Délai d'arrêt réglé à 30 s |
+| H5.2 | Démarrage par le menu | Conteneur démarré au lancement depuis le menu |
+| H5.3 | Arrêt après fermeture | Minuterie créée puis conteneur arrêté |
+| H5.4 | Relance avant le délai | Minuterie annulée, conteneur toujours démarré |
+| H5.5 | Verrou occupé | Lancement en attente de la libération du verrou |
+| H5.6 | Déconnexion | Aucun conteneur démarré, aucune minuterie après reconnexion |
+| H5.7 | Mise à jour de DebLauncher | Entrées de menu intactes après réinstallation du Flatpak |
+| H4.17 | Supprimer tout | Conteneurs, entrées, icônes et minuteries supprimés |
+
+**Résultat attendu**
+
+À la fin, l'outil affiche `N étapes OK, M en échec` et le chemin du rapport :
+
+```bash
+~/.cache/deblauncher-tests/rapport-parcours.md
+```
+
+Le rapport contient la date, puis chaque étape avec ses vérifications et les commentaires. En cas d'échec, envoyer ce rapport et la sortie complète de l'outil.
+
+## Annexes
+
+### A. Commandes manuelles de H2
+
+Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
+
+```bash
+HOST="$(dirname "$(flatpak info --show-location io.github.kekeamd.DebLauncher)")/active/files/bin/deblauncher-host"
+echo '{"name": "deblauncher", "image": "debian:stable"}' | "$HOST" create-container
+echo '{"name": "deblauncher"}' | "$HOST" start-container
+distrobox enter deblauncher -- tail -f /dev/null &
+echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
+```
+
+Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox) : attendre qu'il rende la main. Une fois le conteneur démarré, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe (configuré par la Distrobox). Sinon, l'application ne pourra installer aucun paquet : le signaler.
+
+- Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
+- Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.
+- Arrêter le processus de test avec `python3 tests/aide_tests_hote.py arreter-processus`, vérifier avec `etat` qu'aucun `tail` ne tourne dans le conteneur, puis attendre l'échéance suivante (jusqu'à 120 s par défaut) : le conteneur s'arrête.
+- Essai avec le verrou du conteneur tenu : redémarrer le conteneur (`start-container`), réarmer, puis lancer `flock ~/.var/app/io.github.kekeamd.DebLauncher/locks/container-deblauncher.lock sleep 60` pendant l'échéance. La minuterie se réarme et le conteneur n'est pas arrêté.
+- Nettoyage final :
+
+```bash
+echo '{"name": "deblauncher"}' | "$HOST" destroy-container
+```
+
+### B. En cas de problème
+
+- **L'outil est bloqué** : appuyer sur Ctrl+C, puis lancer `python3 tests/aide_parcours_interface.py nettoyer`.
+- **L'application n'apparaît pas dans le menu** : lancer `kbuildsycoca6` (ou `kbuildsycoca6 --noincremental` sur KDE), ou se déconnecter puis se reconnecter.
+- **Une entrée « Terminal » Distrobox en trop** : elle vient d'un ancien conteneur créé sans `--no-entry`. Supprimer ce conteneur.
+- **Repartir de zéro** : lancer `nettoyer` avec les outils, puis réinstaller le Flatpak. Ajouter `--delete-data` à `flatpak uninstall` pour effacer aussi `state.json`.
