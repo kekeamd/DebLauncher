@@ -1,6 +1,7 @@
 # Fichier réalisé avec une assistance IA.
 """Tests des commandes hôte : données, bureau, menus et minuteries."""
 import contextlib
+import errno
 import fcntl
 import importlib.machinery
 import importlib.util
@@ -10,6 +11,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -44,6 +46,10 @@ from test_host_commands import (  # noqa: E402
     load_host,
     proc,
 )
+
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+from deblauncher.core.locks import process_start_time  # noqa: E402
 
 
 class DataAndReferenceTest(HostTestCase):
@@ -247,6 +253,23 @@ class DataAndReferenceTest(HostTestCase):
         finally:
             os.close(fd)
 
+    def test_process_start_time_parity_and_invalid_inputs(self):
+        pid = os.getpid()
+        host_value = self.module._process_start_time(pid)
+        core_value = process_start_time(pid)
+        self.assertIsNotNone(host_value)
+        self.assertTrue(host_value)
+        self.assertEqual(host_value, core_value)
+        for bad in ("abc", -1):
+            with self.subTest(pid=bad):
+                self.assertIsNone(self.module._process_start_time(bad))
+        with mock.patch("builtins.open", side_effect=OSError("refus")):
+            self.assertIsNone(self.module._process_start_time(pid))
+        with mock.patch("builtins.open", mock.mock_open(read_data="123 (x) S 1\n")):
+            self.assertIsNone(self.module._process_start_time(pid))
+        with mock.patch("builtins.open", mock.mock_open(read_data="123 x S 1\n")):
+            self.assertIsNone(self.module._process_start_time(pid))
+
 
 class DesktopCommandsTest(HostTestCase):
     def setUp(self):
@@ -347,6 +370,40 @@ class DesktopCommandsTest(HostTestCase):
         os.unlink(mimeapps)
         os.makedirs(mimeapps)
         self.assert_host_error("association_failed", self.module.op_set_deb_association, {"enabled": True})
+
+    def test_set_deb_association_inserts_line_and_section(self):
+        mimeapps = os.path.join(self.home, ".config", "mimeapps.list")
+        os.makedirs(os.path.dirname(mimeapps), exist_ok=True)
+        # Scénario A : section existante sans ligne .deb.
+        with open(mimeapps, "w", encoding="utf-8") as handle:
+            handle.write("[Default Applications]\ntext/plain=other.desktop\n")
+        self.assertTrue(self.module.op_set_deb_association({"enabled": True})["enabled"])
+        with open(mimeapps, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(text.count("text/plain=other.desktop"), 1)
+        self.assertEqual(text.count(MIME), 1)
+        section_lines = []
+        section = ""
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                section = stripped
+                continue
+            if section == "[Default Applications]" and stripped:
+                section_lines.append(stripped)
+        self.assertIn("text/plain=other.desktop", section_lines)
+        self.assertIn(MIME, section_lines)
+        self.assertEqual(section_lines.count("text/plain=other.desktop"), 1)
+        self.assertEqual(section_lines.count(MIME), 1)
+        # Scénario B : fichier sans section [Default Applications].
+        with open(mimeapps, "w", encoding="utf-8") as handle:
+            handle.write("[Added Associations]\ntext/plain=other.desktop\n")
+        self.assertTrue(self.module.op_set_deb_association({"enabled": True})["enabled"])
+        with open(mimeapps, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("text/plain=other.desktop", text)
+        self.assertIn("\n\n[Default Applications]\n" + MIME, text)
+        self.assertEqual(text.count(MIME), 1)
 
     def test_remove_managed_file_desktop_and_icons(self):
         desktop = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp.desktop")
@@ -706,6 +763,44 @@ class MenuEntryTest(HostTestCase):
             [os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--entry1.desktop")],
         )
 
+    def test_install_menu_entry_rejects_invalid_stable_run_path(self):
+        for bad in ("deblauncher-run", "/opt/bin/deblauncher-run\nx"):
+            with self.subTest(stable_run_path=bad):
+                with mock.patch.object(self.module, "_require_owned") as require, \
+                     mock.patch.object(self.module, "_enter") as enter:
+                    error = self.assert_host_error(
+                        "invalid_argument",
+                        self.module.op_install_menu_entry,
+                        self.payload(stable_run_path=bad),
+                    )
+                self.assertTrue(error.message)
+                require.assert_not_called()
+                enter.assert_not_called()
+
+    def test_install_menu_entry_accepts_dot_slash_package_paths(self):
+        desktop = b"[Desktop Entry]\nType=Application\nName=GIMP\nExec=gimp\n"
+        cat_paths = []
+
+        def fake_enter(container, args, timeout=300, binary=False):
+            if args[:2] == ["dpkg", "-L"]:
+                return proc(0, "./usr/share/applications/gimp.desktop\n", "")
+            if args[0] == "cat":
+                cat_paths.append(args[1])
+                if args[1] == "/usr/share/applications/gimp.desktop":
+                    return proc(0, desktop, b"") if binary else proc(0, "", "")
+            return proc(1, b"", b"absent")
+
+        with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
+            result = self.module.op_install_menu_entry(self.payload())
+        target = os.path.join(
+            self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp.desktop"
+        )
+        self.assertTrue(result["has_menu_entry"])
+        self.assertEqual(result["desktop_paths"], [target])
+        self.assertIn("/usr/share/applications/gimp.desktop", cat_paths)
+        self.assertNotIn("./usr/share/applications/gimp.desktop", cat_paths)
+        self.assertTrue(os.path.isfile(target))
+
     def test_install_menu_entry_second_write_failure_removes_first(self):
         files = [
             "/usr/share/applications/a.desktop",
@@ -1032,6 +1127,76 @@ class TimerAndHelperTest(HostTestCase):
              mock.patch.object(self.module, "_run") as run:
             self.assertFalse(self.module._container_has_processes("deblauncher"))
         run.assert_not_called()
+
+    def test_acquire_lock_retries_then_times_out(self):
+        path = os.path.join(self.temp.name, "verrou.lock")
+        first = self.module._acquire_lock(path, 0.0)
+        self.assertIsNotNone(first)
+        try:
+            with mock.patch.object(
+                self.module.time, "sleep", wraps=time.sleep
+            ) as sleep:
+                second = self.module._acquire_lock(path, 0.15)
+            self.assertIsNone(second)
+            self.assertGreaterEqual(sleep.call_count, 1)
+        finally:
+            self.module._release_lock(first)
+
+    def test_acquire_lock_closes_fd_on_unexpected_flock_error(self):
+        path = os.path.join(self.temp.name, "verrou.lock")
+        error = OSError(errno.EBADF, "mauvais descripteur")
+        with mock.patch.object(self.module.os, "open", return_value=4242), \
+             mock.patch.object(self.module.fcntl, "flock", side_effect=error), \
+             mock.patch.object(self.module.os, "close") as close:
+            with self.assertRaises(OSError) as context:
+                self.module._acquire_lock(path, 0.1)
+        self.assertIs(context.exception, error)
+        close.assert_called_once_with(4242)
+
+    def test_container_has_processes_invalid_pid_and_missing_cgroup(self):
+        container_id = "c" * 64
+        running = {
+            "exists": True,
+            "running": True,
+            "has_label": True,
+            "created": "",
+            "size": None,
+        }
+
+        def has_processes(proc_root, inspect_result):
+            with mock.patch.object(self.module, "_container_info", return_value=running), \
+                 mock.patch.object(self.module, "_run", return_value=inspect_result):
+                return self.module._container_has_processes("deblauncher", proc_root)
+
+        with tempfile.TemporaryDirectory() as proc_root:
+            self.assertTrue(
+                has_processes(proc_root, proc(0, "%s abc\n" % container_id, ""))
+            )
+            self.assertTrue(
+                has_processes(proc_root, proc(0, "%s 0\n" % container_id, ""))
+            )
+            os.makedirs(os.path.join(proc_root, "999999"))
+            self.assertTrue(
+                has_processes(proc_root, proc(0, "%s 999999\n" % container_id, ""))
+            )
+
+        with tempfile.TemporaryDirectory() as proc_root:
+            scope = "0::/libpod-%s.scope" % container_id
+            self._fake_proc_entry(proc_root, 100, "gimp", scope)
+            self._fake_proc_entry(proc_root, 101, "x", scope)
+            os.unlink(os.path.join(proc_root, "101", "comm"))
+            self._fake_proc_entry(proc_root, 102, "y", scope)
+            os.unlink(os.path.join(proc_root, "102", "cgroup"))
+            self.assertEqual(
+                self.module._container_process_names(container_id, 103, proc_root),
+                {"gimp"},
+            )
+            self.assertEqual(
+                self.module._container_process_names(
+                    container_id, 103, os.path.join(proc_root, "absent")
+                ),
+                set(),
+            )
 
     def test_run_environment_and_errors(self):
         with mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "ok", "")) as run:
