@@ -127,15 +127,71 @@ Le premier `start-container` peut prendre plusieurs minutes (initialisation de l
 
 ### H6 — Désinstallation du Flatpak
 
-1. Désinstaller le Flatpak avec l'option de suppression des données.
-2. Vérifier que les entrées de menu disparaissent.
-3. Vérifier que les conteneurs `deblauncher*` ne sont pas supprimés automatiquement et qu'ils peuvent être listés par :
+But : vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatpak **directement**, sans passer par « Supprimer tout » dans l'application.
+
+⚠️ Ce test désinstalle le Flatpak et supprime ses données. Le faire sur un compte de test, ou après « Supprimer tout ». Lancer `python3 tests/aide_tests_hote.py nettoyer` avant (H2 crée aussi le conteneur `deblauncher`).
+
+#### Préparation
 
 ```bash
-podman ps -a --filter label=io.github.kekeamd.DebLauncher=1
+python3 tests/aide_test_h6.py preparer
 ```
 
-Résultat attendu : les entrées de menu disparaissent, les conteneurs restent visibles et aucune donnée n'est supprimée sans accord.
+L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. Vérifier dans le menu que **XTerm** apparaît.
+
+#### Étape A — Désinstaller en gardant les données
+
+```bash
+flatpak uninstall --user io.github.kekeamd.DebLauncher
+```
+
+```bash
+python3 tests/aide_test_h6.py apres sans-donnees
+```
+
+Résultat attendu :
+- le Flatpak n'est plus installé ;
+- le fichier `.desktop` de XTerm est toujours dans `~/.local/share/applications/`, mais son `TryExec` pointe vers un fichier absent ;
+- `~/.var/app/io.github.kekeamd.DebLauncher/state.json` est toujours là ;
+- le conteneur `deblauncher` existe toujours, avec son étiquette, et `xterm` y est toujours installé.
+
+Se déconnecter puis se reconnecter (ou, sur KDE, lancer `kbuildsycoca6 --noincremental`) : **XTerm n'apparaît plus dans le menu**.
+
+Après l'échéance de la minuterie (3 min après `preparer`), relancer `python3 tests/aide_test_h6.py apres sans-donnees` : le journal montre que la minuterie a échoué parce que le script n'existe plus. C'est attendu : rien n'est cassé, le conteneur reste simplement démarré.
+
+#### Étape B — Réinstaller
+
+Réinstaller le Flatpak comme dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md), puis :
+
+```bash
+python3 tests/aide_test_h6.py apres-reinstallation
+```
+
+Résultat attendu : le `TryExec` du `.desktop` de XTerm pointe de nouveau vers un fichier exécutable, et `state.json` est intact. Après déconnexion et reconnexion (ou `kbuildsycoca6`), XTerm réapparaît dans le menu et se lance.
+
+#### Étape C — Désinstaller en supprimant les données
+
+```bash
+flatpak uninstall --user --delete-data io.github.kekeamd.DebLauncher
+```
+
+```bash
+python3 tests/aide_test_h6.py apres avec-donnees
+```
+
+Résultat attendu :
+- le dossier `~/.var/app/io.github.kekeamd.DebLauncher/` n'existe plus (état, icônes, verrous) ;
+- le `.desktop` de XTerm est toujours sur le disque, mais masqué (même vérification qu'en A) ;
+- le conteneur `deblauncher` existe toujours, avec `xterm` : rien n'est supprimé dans les conteneurs sans accord ;
+- `podman ps -a --filter label=io.github.kekeamd.DebLauncher=1` le liste.
+
+#### Nettoyage
+
+```bash
+python3 tests/aide_test_h6.py nettoyer
+```
+
+L'outil supprime l'entrée de menu de test, les minuteries restantes et le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
 
 ## 3. Tests à faire après le branchement de l'interface
 
