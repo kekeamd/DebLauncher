@@ -52,28 +52,34 @@ python3 tests/aide_tests_hote.py verifier
 
 Commandes principales :
 
-- `verifier` : vérifie le chemin stable `active/files/bin` et les scripts (H1).
-- `etat` : affiche l'état du conteneur `deblauncher`, le processus de test et les minuteries.
+- `verifier` : vérifie le chemin stable `active/files/bin` et les scripts depuis l'hôte et depuis le Flatpak (H1).
+- `etat` : affiche l'état du conteneur `deblauncher`, le processus de test, la présence de `tail` dans le conteneur, les minuteries et le journal.
 - `preparer` : crée et démarre le conteneur `deblauncher` (avec `podman start` si possible, sinon via `start-container` de l'hôte), puis lance un processus détaché `tail -f /dev/null` dans le conteneur.
 - `armer 30` : arme une minuterie d'inactivité de 30 s.
 - `double` : arme successivement 300 s puis 30 s pour vérifier qu'une seule minuterie reste.
 - `attendre 35` : attend le délai indiqué, puis affiche l'état.
-- `verrou 60` : tient le verrou du conteneur pendant 60 s ; lancer `armer 30` dans un autre terminal pendant ce temps pour vérifier le réarmement.
-- `arreter-processus` : arrête le processus `tail` lancé par `preparer`.
+- `verrou 60` : tient le verrou du conteneur pendant 60 s (à faire après `arreter-processus`) ; lancer `armer 30` dans un autre terminal pendant ce temps pour vérifier le réarmement.
+- `arreter-processus` : arrête le processus `tail` lancé par `preparer`, y compris celui qui tourne dans le conteneur.
 - `nettoyer` : annule la minuterie, arrête le processus de test et détruit le conteneur `deblauncher`.
 
 Exemple de déroulé pour H2 :
 
 ```bash
+python3 tests/aide_tests_hote.py verifier
 python3 tests/aide_tests_hote.py preparer
 python3 tests/aide_tests_hote.py armer 30
-python3 tests/aide_tests_hote.py attendre 35
+python3 tests/aide_tests_hote.py attendre 35      # conteneur démarré, une seule minuterie, raison "processes"
+python3 tests/aide_tests_hote.py double           # une seule minuterie, celle de 30 s
 python3 tests/aide_tests_hote.py arreter-processus
-python3 tests/aide_tests_hote.py attendre 140
+python3 tests/aide_tests_hote.py attendre 40      # conteneur arrêté, raison "stopped"
+python3 tests/aide_tests_hote.py preparer         # redémarre le conteneur et relance tail
+python3 tests/aide_tests_hote.py arreter-processus
+python3 tests/aide_tests_hote.py verrou 60        # dans un 2e terminal : armer 30
+python3 tests/aide_tests_hote.py etat             # conteneur démarré, raison "locked"
 python3 tests/aide_tests_hote.py nettoyer
 ```
 
-Après l'arrêt du processus de test, adapter le dernier `attendre` au délai d'inactivité réglé (120 s par défaut).
+L'essai du verrou se fait conteneur démarré **et** sans `tail`, sinon il ne prouve rien.
 
 Si l'on interrompt le script avec Ctrl+C, le conteneur ou le processus de test peut rester actif. Lancer alors `python3 tests/aide_tests_hote.py nettoyer`.
 
@@ -112,7 +118,7 @@ echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
 
 - Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
 - Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.
-- Arrêter le `tail` (`kill %1`), puis attendre l'échéance suivante : le conteneur s'arrête.
+- Arrêter le processus de test avec `python3 tests/aide_tests_hote.py arreter-processus`, puis vérifier avec `etat` qu'aucun `tail` ne tourne dans le conteneur.
 - Essai avec le verrou du conteneur tenu : redémarrer le conteneur (`start-container`), réarmer, puis lancer `flock ~/.var/app/io.github.kekeamd.DebLauncher/locks/container-deblauncher.lock sleep 60` pendant l'échéance. La minuterie se réarme et le conteneur n'est pas arrêté.
 - Nettoyage final : `echo '{"name": "deblauncher"}' | "$HOST" destroy-container`.
 

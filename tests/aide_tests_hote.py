@@ -84,6 +84,87 @@ def _host_call(host, command, payload=None, timeout=1800):
     return data.get("result")
 
 
+def _container_tail_pids():
+    try:
+        completed = subprocess.run(
+            ["podman", "inspect", "--format", "{{.Id}}", CONTAINER],
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    container_id = (completed.stdout or "").strip()
+    if completed.returncode != 0 or not container_id:
+        return []
+    pids = []
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        folder = os.path.join("/proc", entry)
+        try:
+            with open(os.path.join(folder, "cgroup"), encoding="utf-8") as handle:
+                cgroup = handle.read()
+            if container_id not in cgroup:
+                continue
+            with open(os.path.join(folder, "comm"), encoding="utf-8") as handle:
+                comm = handle.read().strip()
+        except OSError:
+            continue
+        if comm == "tail":
+            pids.append(int(entry))
+    return sorted(pids)
+
+
+def _stop_container_tails():
+    pids = _container_tail_pids()
+    if not pids:
+        print("Processus tail arrêtés dans le conteneur : 0.")
+        return
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        if not any(_pid_alive(pid) for pid in pids):
+            break
+        time.sleep(0.1)
+    for pid in pids:
+        if _pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+    print("Processus tail arrêtés dans le conteneur : %d." % len(pids))
+
+
+def _print_journal():
+    try:
+        completed = subprocess.run(
+            [
+                "journalctl", "--user", "-u", TIMER_GLOB,
+                "-o", "cat", "-n", "5", "--no-pager",
+            ],
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        print("Journal : journal indisponible")
+        return
+    if completed.returncode != 0:
+        print("Journal : journal indisponible")
+        return
+    print("Journal :")
+    print(completed.stdout.strip() or "(aucune entrée)")
+
+
 def _print_timers():
     try:
         completed = subprocess.run(
@@ -158,6 +239,7 @@ def _stop_tail():
     pid = _read_tail_pid()
     if pid is None:
         print("Aucun processus de test enregistré.")
+        _stop_container_tails()
         return
     if _pid_alive(pid):
         try:
@@ -179,6 +261,7 @@ def _stop_tail():
         _pid_path().unlink()
     except OSError:
         pass
+    _stop_container_tails()
 
 
 def _print_container_state(host):
@@ -196,6 +279,8 @@ def _print_container_state(host):
             info.get("has_label"),
         )
     )
+    tails = _container_tail_pids()
+    print("tail dans le conteneur : %s" % ("oui" if tails else "non"))
 
 
 def command_verifier(_args):
@@ -207,6 +292,38 @@ def command_verifier(_args):
     print("deblauncher-run exécutable : %s" % os.access(run, os.X_OK))
     if not (os.access(host, os.X_OK) and os.access(run, os.X_OK)):
         raise SystemExit("Un script hôte n'est pas exécutable.")
+    script = (
+        "APP_PATH=$(sed -n 's/^app-path=//p' /.flatpak-info)\n"
+        "DEPLOY=$(dirname \"$(dirname \"$APP_PATH\")\")\n"
+        "echo \"APP_PATH=$APP_PATH\"\n"
+        "echo \"DEPLOY=$DEPLOY\"\n"
+        "test -n \"$APP_PATH\" "
+        "&& test -x \"$DEPLOY/active/files/bin/deblauncher-host\" "
+        "&& test -x \"$DEPLOY/active/files/bin/deblauncher-run\"\n"
+    )
+    try:
+        completed = subprocess.run(
+            [
+                "flatpak", "run", "--command=sh", APP_ID,
+                "-c", script,
+            ],
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise SystemExit(
+            "H1 échoue : le Flatpak ne voit pas le chemin stable (problème V1)."
+        )
+    if completed.stdout.strip():
+        print(completed.stdout.strip())
+    if completed.returncode != 0:
+        detail = (completed.stderr or "").strip()
+        if detail:
+            print(detail)
+        raise SystemExit(
+            "H1 échoue : le Flatpak ne voit pas le chemin stable (problème V1)."
+        )
     print("Vérification H1 OK.")
 
 
@@ -220,6 +337,7 @@ def command_etat(_args):
     else:
         print("Processus de test : PID %d, actif=%s" % (pid, _pid_alive(pid)))
     _print_timers()
+    _print_journal()
 
 
 def _start_container(host):
@@ -323,8 +441,8 @@ def command_verrou(args):
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         print(
-            "Verrou tenu pendant %d s. Dans un autre terminal : "
-            "python3 tests/aide_tests_hote.py armer 30"
+            "Verrou tenu pendant %d s (à faire après arreter-processus). "
+            "Dans un autre terminal : python3 tests/aide_tests_hote.py armer 30"
             % args.seconds
         )
         sys.stdout.flush()
@@ -394,7 +512,8 @@ def build_parser():
     )
     attendre.add_argument("seconds", type=int, help="durée en secondes")
     verrou = subparsers.add_parser(
-        "verrou", help="tient le verrou du conteneur pendant un délai"
+        "verrou",
+        help="tient le verrou du conteneur pendant un délai (à faire après arreter-processus)",
     )
     verrou.add_argument("seconds", type=int, nargs="?", default=60)
     subparsers.add_parser(
