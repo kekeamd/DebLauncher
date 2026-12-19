@@ -425,7 +425,7 @@ class MenuEntryTest(HostTestCase):
     def test_install_menu_entry_success_with_icon_and_keys(self):
         desktop = (
             "[Desktop Entry]\nName=GIMP\nIcon=gimp\nStartupWMClass=Gimp\n"
-            "Exec=gimp %U\nTryExec=gimp\n"
+            "Exec=gimp %U\nTryExec=gimp\nActions=new;\n"
             "[Desktop Action new]\nExec=gimp --new\n"
         )
         files = [
@@ -452,7 +452,8 @@ class MenuEntryTest(HostTestCase):
         self.assertIn("X-DebLauncher-Package=gimp\n", text)
         self.assertIn("X-DebLauncher-Version=2.10\n", text)
         self.assertIn("Icon=" + icon + "\n", text)
-        self.assertIn("[Desktop Action new]\nExec=gimp --new\n", text)
+        self.assertNotIn("[Desktop Action", text)
+        self.assertNotIn("Actions=", text)
         with open(icon, "rb") as handle:
             self.assertEqual(handle.read(), b"PNG")
         self.assertEqual([name for name in os.listdir(self.app_dir) if name.endswith(".tmp")], [])
@@ -618,6 +619,27 @@ class MenuEntryTest(HostTestCase):
             self.assertEqual(handle.read(), b"SVG")
         with open(main_icon, "rb") as handle:
             self.assertEqual(handle.read(), b"PNG")
+
+    def test_install_menu_entry_strips_desktop_actions(self):
+        desktop = (
+            "[Desktop Entry]\nType=Application\nName=GIMP\nExec=gimp %U\n"
+            "Actions=new;open;\n\n"
+            "[Desktop Action new]\nName=New\nExec=gimp --new\n\n"
+            "[Desktop Action open]\nName=Open\nExec=gimp --open\n"
+        )
+        files = ["/usr/share/applications/gimp-file.desktop"]
+        result = self._run_menu(files, desktop.encode())
+        with open(result["desktop_paths"][0], encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertNotIn("[Desktop Action", text)
+        self.assertNotIn("Actions=", text)
+        self.assertNotIn("gimp --new", text)
+        self.assertNotIn("gimp --open", text)
+        self.assertIn("Name=GIMP\n", text)
+        self.assertIn(
+            "Exec=%s --container deblauncher --app-id gimp_app -- gimp %%U\n" % RUN,
+            text,
+        )
 
     def test_install_menu_entry_ignores_nodisplay_hidden_and_non_application(self):
         files = [
@@ -1069,6 +1091,11 @@ class TimerAndHelperTest(HostTestCase):
             {"Exec": "new"},
         )
         self.assertIn("Exec=new\n[Desktop Action new]\nExec=new", preserved)
+        stripped = self.module._strip_desktop_actions(
+            "[Desktop Entry]\nName=A\nActions=new;\nExec=old\n"
+            "[Desktop Action new]\nExec=new\n"
+        )
+        self.assertEqual(stripped, "[Desktop Entry]\nName=A\nExec=old\n")
 
 
 class PackageStatusNotInstalledTest(HostTestCase):

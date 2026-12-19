@@ -1091,6 +1091,27 @@ def op_remove_managed_file(payload):
     return {"removed": True, "already_absent": False}
 
 
+def _strip_desktop_actions(text):
+    """Retire la clé Actions et les sections [Desktop Action …] d'un .desktop."""
+    output = []
+    in_actions = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_actions = stripped.startswith("[Desktop Action")
+            if in_actions:
+                continue
+            output.append(line)
+            continue
+        if in_actions:
+            continue
+        if "=" in stripped and not stripped.startswith("#"):
+            if stripped.split("=", 1)[0].strip() == "Actions":
+                continue
+        output.append(line)
+    return "\n".join(output).rstrip("\n") + "\n"
+
+
 def _pick_icon_file(files, icon_value):
     candidates = []
     for entry in files:
@@ -1215,7 +1236,9 @@ def op_install_menu_entry(payload):
         }
         if icon_path:
             replacements["Icon"] = icon_path
-        desktop_text = _rewrite_desktop_entry(original_text, replacements)
+        desktop_text = _strip_desktop_actions(
+            _rewrite_desktop_entry(original_text, replacements)
+        )
         desktop_path = os.path.join(
             applications_dir,
             "io.github.kekeamd.DebLauncher.%s--%s.desktop" % (app_id, desktop_id),

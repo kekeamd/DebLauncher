@@ -400,6 +400,7 @@ class HostScriptTest(HostScriptBase):
             self.assertEqual(handle.read(), b"\x89PNG-icone")
         self.assertIn("gimp", result["hints"])
         self.assertIn("GIMP", result["hints"])
+        self.assertNotIn("[Desktop Action", content)
 
     def test_simulate_install_and_apt_failure(self):
         path = os.path.join(self.data, "work", "gimp.deb")
