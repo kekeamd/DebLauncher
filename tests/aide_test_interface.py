@@ -451,7 +451,11 @@ def _run_inside(lent):
         def visit(widget, in_header=False):
             if isinstance(widget, Adw.HeaderBar):
                 in_header = True
-            if in_header and isinstance(widget, Gtk.Button):
+            if (
+                in_header
+                and isinstance(widget, Gtk.Button)
+                and widget.get_label()
+            ):
                 buttons.append(widget)
             child = widget.get_first_child()
             while child is not None:
@@ -726,6 +730,7 @@ def _run_inside(lent):
     )
 
     def on_activate(app):
+        app.hold()
         GLib.idle_add(run_activation, app)
         return None
 
@@ -734,6 +739,7 @@ def _run_inside(lent):
             run_all()
         finally:
             app.quit()
+            app.release()
         return False
 
     application.connect("activate", on_activate)
