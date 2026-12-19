@@ -155,7 +155,7 @@ But : vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatp
 python3 tests/aide_test_h6.py preparer
 ```
 
-L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), enregistre cette installation dans `state.json` comme le ferait l'application, arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. L'outil affiche le nom de l'entrée dans le menu : le paquet `xterm` fournit deux entrées (XTerm et UXTerm) et DebLauncher prend la première, en général **UXTerm**. Vérifier que ce nom apparaît dans le menu.
+L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), enregistre cette installation dans `state.json` comme le ferait l'application, arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. L'outil affiche le nom de l'entrée dans le menu : le paquet `xterm` fournit deux entrées (XTerm et UXTerm) et DebLauncher prend la première, en général **UXTerm**. Vérifier que ce nom apparaît dans le menu. Aucune entrée « Terminal entering deblauncher » ne doit apparaître dans le menu : DebLauncher crée ses conteneurs sans raccourci Distrobox.
 
 #### Étape A — Désinstaller en gardant les données
 

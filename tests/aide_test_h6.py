@@ -614,15 +614,34 @@ def command_nettoyer(_args):
             % container
         )
     else:
-        removed = _run(["podman", "rm", "-f", container], timeout=120)
-        if removed is None:
-            print("Suppression du conteneur impossible.")
-        elif removed.returncode == 0:
+        removed = _run(
+            ["distrobox", "rm", "--force", "--yes", container],
+            timeout=120,
+        )
+        if removed is not None and removed.returncode == 0:
             print("Conteneur supprimé : %s" % container)
         else:
+            if removed is not None:
+                detail = (removed.stderr or removed.stdout or "").strip()
+                print(
+                    "distrobox rm a échoué (code %s)%s"
+                    % (removed.returncode, " : " + detail if detail else "")
+                )
+            else:
+                print("distrobox introuvable.")
+            fallback = _run(["podman", "rm", "-f", container], timeout=120)
+            if fallback is None:
+                print("Suppression du conteneur impossible.")
+            elif fallback.returncode == 0:
+                print("Conteneur supprimé : %s" % container)
+            else:
+                print(
+                    "Suppression du conteneur en échec (code %s) : %s"
+                    % (fallback.returncode, (fallback.stderr or "").strip())
+                )
             print(
-                "Suppression du conteneur en échec (code %s) : %s"
-                % (removed.returncode, (removed.stderr or "").strip())
+                "Supprimer à la main ~/.local/share/applications/%s.desktop "
+                "s'il existe." % container
             )
 
     _clean_test_state(photo)
