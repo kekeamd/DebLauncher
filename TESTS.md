@@ -35,17 +35,29 @@ Ces tests utilisent un faux hôte et des simulations. Ils ne remplacent pas les 
 
 Ces tests modifient des conteneurs, des applications et des fichiers dans le dossier personnel. Utiliser de préférence un compte de test ou un `.deb` sans enjeu.
 
+### Vue d'ensemble
+
+| Test | Ce qu'il vérifie | Interface nécessaire | Outil d'aide |
+|---|---|---|---|
+| H1 | Chemin stable vu depuis le Flatpak | Non | `aide_tests_hote.py verifier` |
+| H2 | Minuterie d'inactivité et arrêt du conteneur | Non | `aide_tests_hote.py` |
+| H6 | Désinstallation directe du Flatpak | Non | `aide_test_h6.py` |
+| H1 (suite), H3, H4, H5 | Comportement réel de l'application | Oui (section 3) | — |
+
+Les numéros ne se suivent pas : ils sont rangés selon que le test demande ou non l'interface.
+
 ### Prérequis
 
 - Suivre [HOWTOCOMPILE.md](HOWTOCOMPILE.md) pour installer les outils et compiler le Flatpak.
 - Une machine Bazzite ou Fedora immuable, avec une session graphique et une session systemd utilisateur.
 - `distrobox`, `podman`, `python3` et `systemd-run` disponibles sur l'hôte.
 - Le Flatpak compilé et installé.
-- Dans un conteneur DebLauncher, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe (configuré par la Distrobox).
 
-### Outil d'aide pour les tests manuels H1 et H2
+### Outils d'aide aux tests manuels
 
-Les scripts `tests/aide_tests_hote.py` et `tests/aide_test_h6.py` aident à faire H1, H2 et H6 sur l'hôte, sans interface. Le script `tests/aide_tests_hote.py` se lance depuis la racine du dépôt :
+Deux scripts aident à faire les tests H1, H2 et H6 sur l'hôte, sans interface. Ils se lancent depuis la racine du dépôt.
+
+#### `tests/aide_tests_hote.py` (H1 et H2)
 
 ```bash
 python3 tests/aide_tests_hote.py verifier
@@ -84,6 +96,10 @@ L'essai du verrou se fait conteneur démarré **et** sans `tail`, sinon il ne pr
 
 Si l'on interrompt le script avec Ctrl+C, le conteneur ou le processus de test peut rester actif. Lancer alors `python3 tests/aide_tests_hote.py nettoyer`.
 
+#### `tests/aide_test_h6.py` (H6)
+
+Ses commandes et son déroulé sont décrits dans la section H6.
+
 ### H1 — Chemin stable vu depuis le bac à sable Flatpak
 
 1. Ouvrir un shell dans le Flatpak :
@@ -105,6 +121,8 @@ ls -l "$DEPLOY/active/files/bin/deblauncher-host" "$DEPLOY/active/files/bin/debl
 3. Résultat attendu : `active` est visible, pointe vers le dossier du commit de `APP_PATH`, et les deux scripts sont exécutables.
 4. **Si `ls` répond « No such file or directory »**, le problème V1 est confirmé : le bac à sable ne voit pas ce dossier, et DebLauncher bloquera son ouverture. Le signaler.
 
+Le même contrôle est fait automatiquement par `python3 tests/aide_tests_hote.py verifier`.
+
 ### H2 — Réarmement de la minuterie depuis le service en cours
 
 Sans interface, rien ne crée le conteneur étiqueté ni n'arme la minuterie. Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
@@ -117,11 +135,11 @@ distrobox enter deblauncher -- tail -f /dev/null &
 echo '{"container": "deblauncher", "seconds": 30}' | "$HOST" arm-idle-timer
 ```
 
-Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox) : attendre qu'il rende la main.
+Le premier `start-container` peut prendre plusieurs minutes (initialisation de la Distrobox) : attendre qu'il rende la main. Une fois le conteneur démarré, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe (configuré par la Distrobox). Sinon, l'application ne pourra installer aucun paquet : le signaler.
 
 - Après 30 s : le conteneur tourne toujours, et `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` montre une seule minuterie, nouvelle. C'est la preuve que le réarmement fonctionne depuis le service en cours.
 - Armer deux fois de suite (`arm-idle-timer` avec `"seconds": 300`, puis avec `"seconds": 30`) : `systemctl --user list-timers 'deblauncher-idle-deblauncher--*'` ne montre qu'une minuterie, celle de 30 s.
-- Arrêter le processus de test avec `python3 tests/aide_tests_hote.py arreter-processus`, puis vérifier avec `etat` qu'aucun `tail` ne tourne dans le conteneur.
+- Arrêter le processus de test avec `python3 tests/aide_tests_hote.py arreter-processus`, vérifier avec `etat` qu'aucun `tail` ne tourne dans le conteneur, puis attendre l'échéance suivante (jusqu'à 120 s par défaut) : le conteneur s'arrête.
 - Essai avec le verrou du conteneur tenu : redémarrer le conteneur (`start-container`), réarmer, puis lancer `flock ~/.var/app/io.github.kekeamd.DebLauncher/locks/container-deblauncher.lock sleep 60` pendant l'échéance. La minuterie se réarme et le conteneur n'est pas arrêté.
 - Nettoyage final : `echo '{"name": "deblauncher"}' | "$HOST" destroy-container`.
 
