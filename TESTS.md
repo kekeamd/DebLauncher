@@ -289,14 +289,15 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 | H4.6 | Conflit vers un deuxième conteneur | Création de `deblauncher-2` pour `dl-test-conflit` |
 | H4.7 | Mise à jour | Version 2.0 dans l'état et le conteneur, une seule entrée |
 | H4.8 | Mise à jour qui échoue | Version 2.0 conservée, message d'erreur, état vide |
-| H4.9 | Réinstallation et version plus ancienne | Même version proposée, version 0.9 refusée |
+| H4.9 | Même version et version plus ancienne refusées | Même version et version 0.9 refusées |
 | H4.10 | Lanceur déplacé | Réparation du lanceur après changement du chemin |
 | H4.11 | Désinstaller en gardant les données | Application et paquet retirés, dossier de données conservé |
-| H4.12 | Désinstaller avec les données | Dossier de données supprimé, conteneur conservé |
-| H4.13 | Dernière application d'un conteneur | Conteneur `deblauncher-2` supprimé |
-| H4.14 | Conteneurs orphelins | Adoption de `deblauncher`, applications récupérées sans doublon |
-| H4.15 | Interruption pendant une installation | Reprise après arrêt forcé, sans doublon |
-| H4.16 | Fermeture pendant une opération | Fermeture refusée tant que l'opération tourne |
+| H4.12 | Conteneurs orphelins | Adoption des deux conteneurs, applications avec entrée récupérées |
+| H4.13 | Réinstaller une application récupérée | Réinstallation de DL Test App 2.0 depuis l'état à réparer |
+| H4.14 | Désinstaller avec les données | Dossier de données supprimé, conteneur conservé |
+| H4.15 | Dernière application d'un conteneur | Conteneur `deblauncher-2` supprimé |
+| H4.16 | Interruption pendant une installation | Reprise après arrêt forcé, sans doublon |
+| H4.17 | Fermeture pendant une opération | Fermeture refusée tant que l'opération tourne |
 | H5.1 | Délai court | Délai d'arrêt réglé à 30 s |
 | H5.2 | Démarrage par le menu | Conteneur démarré au lancement depuis le menu |
 | H5.3 | Arrêt après fermeture | Minuterie créée puis conteneur arrêté |
@@ -304,7 +305,7 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 | H5.5 | Verrou occupé | Lancement en attente de la libération du verrou |
 | H5.6 | Déconnexion | Aucun conteneur démarré, aucune minuterie après reconnexion |
 | H5.7 | Mise à jour de DebLauncher | Entrées de menu intactes après réinstallation du Flatpak |
-| H4.17 | Supprimer tout | Conteneurs, entrées, icônes et minuteries supprimés |
+| H4.18 | Supprimer tout | Conteneurs, entrées, icônes et minuteries supprimés |
 
 **Résultat attendu**
 
