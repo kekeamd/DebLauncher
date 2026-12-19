@@ -41,6 +41,7 @@ Ces tests modifient des conteneurs, des applications et des fichiers dans le dos
 - Une machine Bazzite ou Fedora immuable, avec une session graphique et une session systemd utilisateur.
 - `distrobox`, `podman`, `python3` et `systemd-run` disponibles sur l'hôte.
 - Le Flatpak compilé et installé.
+- Dans un conteneur DebLauncher, `distrobox enter deblauncher -- sudo -n true` doit réussir sans mot de passe (configuré par la Distrobox).
 
 ### Outil d'aide pour les tests manuels H1 et H2
 

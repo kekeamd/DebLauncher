@@ -405,15 +405,18 @@ class HostScriptTest(HostScriptBase):
         path = os.path.join(self.data, "work", "gimp.deb")
         with open(path, "wb") as handle:
             handle.write(b"deb")
+        apt_env = ["env", "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive"]
+        root_update = ["sudo", "-n"] + apt_env + ["apt-get", "update"]
 
         def responder(argv, binary):
             if argv[:2] == ["podman", "inspect"]:
                 return self.owned_container_response(argv, binary)
             if argv[:4] == ["distrobox", "enter", "deblauncher", "--"]:
                 command = argv[4:]
-                if command == ["apt-get", "update"]:
+                if command == root_update:
                     return proc(0, "Hit:1 http://deb.debian.org\n", "")
-                if command[:3] == ["apt-get", "--simulate", "install"]:
+                simulate = apt_env + ["apt-get", "--simulate", "install"]
+                if command[:len(simulate)] == simulate:
                     self.assertIn(path, command)
                     return proc(0, "Inst gimp (2.10.36-2 amd64 [121.5 MB])\n", "")
             raise AssertionError("commande inattendue : %r" % (argv,))
@@ -429,7 +432,7 @@ class HostScriptTest(HostScriptBase):
         def failing_update(argv, binary):
             if argv[:2] == ["podman", "inspect"]:
                 return self.owned_container_response(argv, binary)
-            if argv[:4] == ["distrobox", "enter", "deblauncher", "--"] and argv[4:] == ["apt-get", "update"]:
+            if argv[:4] == ["distrobox", "enter", "deblauncher", "--"] and argv[4:] == root_update:
                 return proc(100, "", "E: Failed to fetch\n")
             raise AssertionError("commande inattendue : %r" % (argv,))
 

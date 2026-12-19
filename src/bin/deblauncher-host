@@ -34,6 +34,7 @@ DESKTOP_KEYS = (
     "X-DebLauncher-Version",
 )
 DEBIAN_IMAGE = "debian:stable"
+_APT_ENV = ["env", "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive"]
 DEFAULT_IDLE_SECONDS = 120
 MIN_IDLE_SECONDS = 30
 MAX_IDLE_SECONDS = 3600
@@ -244,6 +245,14 @@ def _require_owned(name):
 
 def _enter(container, args, timeout=300, binary=False):
     return _run(["distrobox", "enter", container, "--"] + list(args), timeout=timeout, binary=binary)
+
+
+def _enter_root(container, args, timeout=300):
+    return _enter(
+        container,
+        ["sudo", "-n"] + _APT_ENV + list(args),
+        timeout=timeout,
+    )
 
 
 def _parse_desktop_keys(text):
@@ -563,7 +572,7 @@ def op_simulate_install(payload):
     path = _validate_work_path(_payload_string(payload, "path"))
     reinstall = _payload_bool(payload, "reinstall", False)
     _require_owned(container)
-    update = _enter(container, ["apt-get", "update"], timeout=600)
+    update = _enter_root(container, ["apt-get", "update"], timeout=600)
     update_result = _result(update)
     if update.returncode != 0:
         return {"update": update_result, "simulate": None}
@@ -571,7 +580,7 @@ def op_simulate_install(payload):
     if reinstall:
         args.append("--reinstall")
     args.append(path)
-    simulate = _enter(container, args, timeout=300)
+    simulate = _enter(container, _APT_ENV + args, timeout=300)
     return {"update": update_result, "simulate": _result(simulate)}
 
 
@@ -585,10 +594,10 @@ def op_install_deb(payload):
     if reinstall:
         args.append("--reinstall")
     args.append(path)
-    install = _enter(container, args, timeout=900)
+    install = _enter_root(container, args, timeout=900)
     result = {"install": _result(install), "mark_manual": None}
     if install.returncode == 0:
-        manual = _enter(container, ["apt-mark", "manual", package], timeout=60)
+        manual = _enter_root(container, ["apt-mark", "manual", package], timeout=60)
         result["mark_manual"] = _result(manual)
     return result
 
@@ -599,7 +608,8 @@ def op_simulate_uninstall(payload):
     _require_owned(container)
     completed = _enter(
         container,
-        ["apt-get", "--simulate", "remove", "--purge", "--auto-remove", package],
+        _APT_ENV
+        + ["apt-get", "--simulate", "remove", "--purge", "--auto-remove", package],
         timeout=300,
     )
     return {"simulate": _result(completed)}
@@ -609,11 +619,11 @@ def op_uninstall_package(payload):
     container = _validate_container(_payload_string(payload, "container"))
     package = _validate_package(_payload_string(payload, "package"))
     _require_owned(container)
-    remove = _enter(container, ["apt-get", "remove", "--purge", "-y", package], timeout=600)
+    remove = _enter_root(container, ["apt-get", "remove", "--purge", "-y", package], timeout=600)
     result = {"remove": _result(remove), "autoremove": None, "clean": None}
     if remove.returncode == 0:
-        autoremove = _enter(container, ["apt-get", "autoremove", "--purge", "-y"], timeout=600)
-        clean = _enter(container, ["apt-get", "clean"], timeout=120)
+        autoremove = _enter_root(container, ["apt-get", "autoremove", "--purge", "-y"], timeout=600)
+        clean = _enter_root(container, ["apt-get", "clean"], timeout=120)
         result["autoremove"] = _result(autoremove)
         result["clean"] = _result(clean)
     return result
@@ -652,8 +662,8 @@ def op_repair_dpkg(payload):
     container = _validate_container(_payload_string(payload, "container"))
     package = _validate_package(_payload_string(payload, "package"))
     _require_owned(container)
-    configure = _enter(container, ["dpkg", "--configure", "-a"], timeout=600)
-    fix = _enter(container, ["apt-get", "-f", "install", "-y"], timeout=600)
+    configure = _enter_root(container, ["dpkg", "--configure", "-a"], timeout=600)
+    fix = _enter_root(container, ["apt-get", "-f", "install", "-y"], timeout=600)
     return {
         "configure": _result(configure),
         "fix": _result(fix),
@@ -713,7 +723,7 @@ def op_check_disk_space(_payload):
 def op_apt_clean(payload):
     container = _validate_container(_payload_string(payload, "container"))
     _require_owned(container)
-    return {"clean": _result(_enter(container, ["apt-get", "clean"], timeout=120))}
+    return {"clean": _result(_enter_root(container, ["apt-get", "clean"], timeout=120))}
 
 
 def op_remove_temp_deb(payload):

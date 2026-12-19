@@ -19,6 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST_SCRIPT = os.path.join(ROOT, "src", "bin", "deblauncher-host")
 RUN = "/opt/deblauncher/active/files/bin/deblauncher-run"
 MIME = "application/vnd.debian.binary-package=io.github.kekeamd.DebLauncher.desktop"
+APT_ENV = ["env", "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive"]
+ROOT_APT = ["sudo", "-n"] + APT_ENV
 
 
 def load_host(name="deblauncher_host_commands"):
@@ -579,7 +581,8 @@ class PackageCommandsTest(HostTestCase):
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "simulation", "")]) as enter:
             result = self.module.op_simulate_install({"container": "deblauncher", "path": self.deb, "reinstall": True})
         self.assertEqual(result["simulate"]["stdout"], "simulation")
-        self.assertEqual(enter.call_args_list[1][0][1], ["apt-get", "--simulate", "install", "--reinstall", self.deb])
+        self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["apt-get", "update"])
+        self.assertEqual(enter.call_args_list[1][0][1], APT_ENV + ["apt-get", "--simulate", "install", "--reinstall", self.deb])
         self.assert_host_error("invalid_argument", self.module.op_simulate_install, {"container": "deblauncher", "path": self.deb, "reinstall": 1})
         self.assert_host_error("invalid_path", self.module.op_simulate_install, {"container": "deblauncher", "path": "/tmp/evil.deb"})
         with mock.patch.object(
@@ -593,8 +596,8 @@ class PackageCommandsTest(HostTestCase):
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "", "")]) as enter:
             result = self.module.op_install_deb({"container": "deblauncher", "path": self.deb, "package": "gimp", "reinstall": True})
         self.assertIsNotNone(result["mark_manual"])
-        self.assertEqual(enter.call_args_list[0][0][1], ["apt-get", "install", "-y", "--reinstall", self.deb])
-        self.assertEqual(enter.call_args_list[1][0][1], ["apt-mark", "manual", "gimp"])
+        self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["apt-get", "install", "-y", "--reinstall", self.deb])
+        self.assertEqual(enter.call_args_list[1][0][1], ROOT_APT + ["apt-mark", "manual", "gimp"])
         with mock.patch.object(self.module, "_enter", side_effect=[proc(1, "", "échec")]) as enter:
             result = self.module.op_install_deb({"container": "deblauncher", "path": self.deb, "package": "gimp"})
         self.assertIsNone(result["mark_manual"])
@@ -610,7 +613,7 @@ class PackageCommandsTest(HostTestCase):
         with mock.patch.object(self.module, "_enter", return_value=proc(0, "ok", "")) as enter:
             result = self.module.op_simulate_uninstall({"container": "deblauncher", "package": "gimp"})
         self.assertEqual(result["simulate"]["stdout"], "ok")
-        self.assertEqual(enter.call_args[0][1], ["apt-get", "--simulate", "remove", "--purge", "--auto-remove", "gimp"])
+        self.assertEqual(enter.call_args[0][1], APT_ENV + ["apt-get", "--simulate", "remove", "--purge", "--auto-remove", "gimp"])
         self.assert_host_error("invalid_package", self.module.op_simulate_uninstall, {"container": "deblauncher", "package": "Gimp"})
 
     def test_uninstall_package_success_and_failure(self):
@@ -618,8 +621,9 @@ class PackageCommandsTest(HostTestCase):
             result = self.module.op_uninstall_package({"container": "deblauncher", "package": "gimp"})
         self.assertEqual(result["autoremove"]["stdout"], "auto")
         self.assertEqual(result["clean"]["stdout"], "clean")
-        self.assertEqual(enter.call_args_list[1][0][1], ["apt-get", "autoremove", "--purge", "-y"])
-        self.assertEqual(enter.call_args_list[2][0][1], ["apt-get", "clean"])
+        self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["apt-get", "remove", "--purge", "-y", "gimp"])
+        self.assertEqual(enter.call_args_list[1][0][1], ROOT_APT + ["apt-get", "autoremove", "--purge", "-y"])
+        self.assertEqual(enter.call_args_list[2][0][1], ROOT_APT + ["apt-get", "clean"])
         with mock.patch.object(self.module, "_enter", return_value=proc(1, "", "échec")) as enter:
             result = self.module.op_uninstall_package({"container": "deblauncher", "package": "gimp"})
         self.assertIsNone(result["autoremove"])
@@ -652,15 +656,60 @@ class PackageCommandsTest(HostTestCase):
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "", ""), status]) as enter:
             result = self.module.op_repair_dpkg({"container": "deblauncher", "package": "gimp"})
         self.assertEqual(result["status"]["version"], "1.0")
-        self.assertEqual(enter.call_args_list[0][0][1], ["dpkg", "--configure", "-a"])
-        self.assertEqual(enter.call_args_list[1][0][1], ["apt-get", "-f", "install", "-y"])
+        self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["dpkg", "--configure", "-a"])
+        self.assertEqual(enter.call_args_list[1][0][1], ROOT_APT + ["apt-get", "-f", "install", "-y"])
         with mock.patch.object(self.module, "_enter", return_value=proc(0, "/usr/a\n\n/usr/b\n", "")):
             self.assertEqual(self.module.op_package_files({"container": "deblauncher", "package": "gimp"}), {"files": ["/usr/a", "/usr/b"]})
         with mock.patch.object(self.module, "_enter", return_value=proc(1, "", "échec")):
             self.assert_host_error("package_files_failed", self.module.op_package_files, {"container": "deblauncher", "package": "gimp"})
         with mock.patch.object(self.module, "_enter", return_value=proc(0, "nettoyé", "")) as enter:
             self.assertEqual(self.module.op_apt_clean({"container": "deblauncher"})["clean"]["stdout"], "nettoyé")
-        self.assertEqual(enter.call_args[0][1], ["apt-get", "clean"])
+        self.assertEqual(enter.call_args[0][1], ROOT_APT + ["apt-get", "clean"])
+
+    def test_read_only_commands_do_not_use_sudo(self):
+        os.makedirs(self.app_dir, exist_ok=True)
+        calls = []
+
+        def fake_enter(container, args, timeout=300, binary=False):
+            calls.append(list(args))
+            if args[:2] == ["dpkg-deb", "-f"]:
+                return proc(0, "Package: gimp\nVersion: 1.0\nArchitecture: amd64\n", "")
+            if args[:2] == ["dpkg", "-L"]:
+                return proc(0, "/usr/share/applications/gimp.desktop\n", "")
+            if args[0] == "cat":
+                return proc(0, b"[Desktop Entry]\nName=GIMP\nExec=gimp\n", "")
+            if args[0] == "dpkg-query":
+                return proc(0, "install ok installed\t1.0\tamd64\n", "")
+            if args[:2] == ["dpkg", "--print-architecture"]:
+                return proc(0, "amd64\n", "")
+            return proc(0, "", "")
+
+        owned = {"exists": True, "running": False, "has_label": True}
+        with mock.patch.object(self.module, "_enter", side_effect=fake_enter), \
+             mock.patch.object(self.module, "_require_owned", return_value=owned):
+            self.module.op_read_deb_metadata({"container": "deblauncher", "path": self.deb})
+            self.module.op_package_status({"container": "deblauncher", "package": "gimp"})
+            self.module.op_package_files({"container": "deblauncher", "package": "gimp"})
+            self.module.op_container_architecture({"name": "deblauncher"})
+            self.module.op_start_container({"name": "deblauncher"})
+            self.module.op_install_menu_entry({
+                "container": "deblauncher",
+                "package": "gimp",
+                "version": "1.0",
+                "app_id": "gimp",
+                "stable_run_path": RUN,
+            })
+
+        for command in calls:
+            self.assertNotIn("sudo", command)
+        self.assertIn(["dpkg-deb", "-f", self.deb], calls)
+        self.assertIn(["dpkg-deb", "-I", self.deb], calls)
+        self.assertIn(["dpkg-deb", "-c", self.deb], calls)
+        self.assertIn(["dpkg-query", "-W", "-f", "${Status}\t${Version}\t${Architecture}\n", "gimp"], calls)
+        self.assertIn(["dpkg", "-L", "gimp"], calls)
+        self.assertIn(["dpkg", "--print-architecture"], calls)
+        self.assertIn(["true"], calls)
+        self.assertTrue(any(command[0] == "cat" for command in calls))
 
     def test_remove_temp_deb_cases(self):
         self.assertTrue(self.module.op_remove_temp_deb({"path": self.deb})["removed"])
