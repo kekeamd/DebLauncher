@@ -8,6 +8,7 @@ flatpak-spawn, ni Podman.
 """
 
 import argparse
+import ctypes
 from pathlib import Path
 import subprocess
 import sys
@@ -80,23 +81,49 @@ def _install_error_capture():
     """Capture les messages GLib et les exceptions Python des rappels."""
     from gi.repository import GLib
 
+    def field_text(value, length=None):
+        """Décode un champ GLib en texte, même si sa valeur est un pointeur."""
+        if isinstance(value, str):
+            return value
+        if isinstance(value, (bytes, bytearray)):
+            data = bytes(value)
+            if isinstance(length, int) and 0 <= length <= len(data):
+                data = data[:length]
+            return data.split(b"\0", 1)[0].decode("utf-8", "replace")
+        if isinstance(value, int) and value:
+            try:
+                if isinstance(length, int) and length > 0:
+                    data = ctypes.string_at(value, length)
+                else:
+                    data = ctypes.string_at(value)
+            except Exception:
+                return ""
+            return data.split(b"\0", 1)[0].decode("utf-8", "replace")
+        if value is None:
+            return ""
+        return str(value)
+
     def message_from_fields(fields):
+        if isinstance(fields, dict):
+            for key, value in fields.items():
+                if field_text(key) == "MESSAGE":
+                    return field_text(value)
+            return str(fields)
         try:
-            message = fields.get("MESSAGE", "")
-            if message:
-                return str(message)
-        except Exception:
-            pass
-        for item in fields or []:
-            key = getattr(item, "key", None)
-            value = getattr(item, "value", None)
-            if key is None and isinstance(item, (tuple, list)) and len(item) >= 2:
+            items = list(fields or [])
+        except TypeError:
+            return field_text(fields)
+        for item in items:
+            if isinstance(item, (tuple, list)) and len(item) >= 2:
                 key, value = item[0], item[1]
-            if key == "MESSAGE":
-                if isinstance(value, bytes):
-                    return value.decode("utf-8", "replace")
-                return str(value)
-        return str(fields)
+                length = item[2] if len(item) > 2 else None
+            else:
+                key = getattr(item, "key", None)
+                value = getattr(item, "value", None)
+                length = getattr(item, "length", None)
+            if field_text(key) == "MESSAGE":
+                return field_text(value, length)
+        return field_text(fields)
 
     def log_writer(log_level, fields, *_args):
         try:
