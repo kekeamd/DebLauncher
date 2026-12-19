@@ -370,6 +370,7 @@ def command_preparer(_args):
         "state_existed": state_existed,
         "state_sha256": state_sha256,
         "container": CONTAINER,
+        "display_name": display_name,
         "timer_deadline": time.strftime(
             "%Y-%m-%d %H:%M:%S", time.localtime(deadline)
         ),
@@ -393,6 +394,7 @@ def command_apres(args):
         desktop_paths = []
     data_dir = Path(photo.get("data_dir") or DATA_DIR)
     container = str(photo.get("container") or CONTAINER)
+    display_name = str(photo.get("display_name") or "XTerm")
 
     flatpak = _run(["flatpak", "info", APP_ID], timeout=30)
     checks.check(
@@ -446,7 +448,7 @@ def command_apres(args):
     _print_timers_and_journal()
     print(
         "Se déconnecter/reconnecter (ou kbuildsycoca6 sur KDE), puis vérifier "
-        "que XTerm n'est plus dans le menu."
+        "que %s n'est plus dans le menu." % display_name
     )
     failures = checks.summary()
     if failures:
@@ -465,6 +467,7 @@ def command_apres_reinstallation(_args):
     if not isinstance(desktop_paths, list):
         desktop_paths = []
     data_dir = Path(photo.get("data_dir") or DATA_DIR)
+    display_name = str(photo.get("display_name") or "XTerm")
 
     flatpak = _run(["flatpak", "info", APP_ID], timeout=30)
     checks.check(
@@ -495,7 +498,10 @@ def command_apres_reinstallation(_args):
         )
     else:
         checks.check("state.json présent", state_path.is_file())
-    print("Rappel : vérifier que XTerm réapparaît dans le menu et se lance.")
+    print(
+        "Rappel : vérifier que %s réapparaît dans le menu et se lance."
+        % display_name
+    )
     failures = checks.summary()
     if failures:
         raise SystemExit(1)
