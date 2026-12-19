@@ -4,6 +4,7 @@
 import copy
 from gettext import gettext as _
 import os
+import shlex
 
 from deblauncher.controller_common import (
     APP_ID_RE,
@@ -39,6 +40,28 @@ from deblauncher.core.desktop import (
 from deblauncher.core.host_bridge import HostBridgeError
 from deblauncher.core.state import StateError, clamp_idle_seconds
 from deblauncher.core.versions import VersionError, validate_package_name, validate_version
+
+
+def _app_id_from_exec(exec_value, package):
+    """Lit l'identifiant d'application dans la commande d'une entrée de menu."""
+    if not isinstance(exec_value, str):
+        return package
+    try:
+        words = shlex.split(exec_value)
+    except ValueError:
+        return package
+    before = []
+    for word in words:
+        if word == "--":
+            break
+        before.append(word)
+    for index, word in enumerate(before):
+        if word == "--app-id":
+            if index + 1 >= len(before):
+                return package
+            candidate = before[index + 1]
+            return candidate if APP_ID_RE.fullmatch(candidate) else package
+    return package
 
 
 class AppsMixin:
@@ -86,12 +109,7 @@ class AppsMixin:
                 if not isinstance(path, str) or not os.path.isabs(path):
                     raise ControllerError("invalid_desktop_entry", _("Invalid menu entry path."))
                 if package not in grouped:
-                    basename = os.path.basename(path)
-                    prefix = "io.github.kekeamd.DebLauncher."
-                    candidate = ""
-                    if basename.startswith(prefix) and basename.endswith(".desktop"):
-                        candidate = basename[len(prefix):-len(".desktop")]
-                    app_id = candidate if APP_ID_RE.fullmatch(candidate) else package
+                    app_id = _app_id_from_exec(entry.get("exec"), package)
                     if APP_ID_RE.fullmatch(app_id) is None:
                         app_id = "app-%s" % len(self.state.get("apps", []))
                     display_name = entry.get("name") or package
