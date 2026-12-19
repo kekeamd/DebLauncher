@@ -268,6 +268,31 @@ class GuiSkeletonTest(unittest.TestCase):
         )
         self.assertEqual(menu_actions, declared_actions)
 
+    def test_blueprint_handlers_are_template_callbacks(self):
+        """Chaque rappel d'un Blueprint porte le décorateur de modèle GTK."""
+        sources = [read(path).splitlines() for path in python_source_files()]
+        missing = []
+        for path in blueprint_files():
+            for name in HANDLER_RE.findall(read(path)):
+                found = False
+                for lines in sources:
+                    for first, second in zip(lines, lines[1:]):
+                        if (
+                            first.strip() == "@Gtk.Template.Callback()"
+                            and second.strip().startswith("def %s(" % name)
+                        ):
+                            found = True
+                            break
+                    if found:
+                        break
+                if not found:
+                    missing.append("%s:%s" % (os.path.basename(path), name))
+        self.assertEqual(
+            missing,
+            [],
+            "rappel sans @Gtk.Template.Callback() : %s" % ", ".join(missing),
+        )
+
     def test_french_translations_are_complete(self):
         """Chaque texte traduisible a une traduction française unique et non vide."""
         msgids = []
