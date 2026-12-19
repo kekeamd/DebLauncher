@@ -381,7 +381,7 @@ class HostScriptTest(HostScriptBase):
         self.assertTrue(result["has_menu_entry"])
         expected_desktop = os.path.join(
             self.home, ".local", "share", "applications",
-            "io.github.kekeamd.DebLauncher.gimp.desktop",
+            "io.github.kekeamd.DebLauncher.gimp--gimp.desktop",
         )
         self.assertEqual(result["desktop_paths"], [expected_desktop])
         with open(expected_desktop, encoding="utf-8") as handle:
@@ -393,7 +393,7 @@ class HostScriptTest(HostScriptBase):
             stable_run + " --container deblauncher --app-id gimp -- gimp %U",
         )
         self.assertEqual(keys["X-DebLauncher-Version"], "2.10.36-2")
-        expected_icon = os.path.join(self.data, "icons", "gimp.png")
+        expected_icon = os.path.join(self.data, "icons", "gimp--gimp.png")
         self.assertEqual(result["icon_paths"], [expected_icon])
         self.assertEqual(keys["Icon"], expected_icon)
         with open(expected_icon, "rb") as handle:

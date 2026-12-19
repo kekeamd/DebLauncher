@@ -437,8 +437,8 @@ class MenuEntryTest(HostTestCase):
         fake_enter = self.enter_mock(files, desktop.encode("utf-8"), b"PNG")
         with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
             result = self.module.op_install_menu_entry(self.payload())
-        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app.desktop")
-        icon = os.path.join(self.data, "icons", "gimp_app.png")
+        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop")
+        icon = os.path.join(self.data, "icons", "gimp_app--gimp-file.png")
         self.assertTrue(result["has_menu_entry"])
         self.assertEqual(result["desktop_paths"], [target])
         self.assertEqual(result["icon_paths"], [icon])
@@ -485,10 +485,10 @@ class MenuEntryTest(HostTestCase):
             "/usr/share/icons/a/gimp.svg",
         ]
         result, seen = self.icon_result(files)
-        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app.svg")])
+        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app--gimp-file.svg")])
         self.assertEqual(seen[-1], "/usr/share/icons/a/gimp.svg")
         result, seen = self.icon_result([files[0], "/usr/share/icons/z/gimp.xpm"])
-        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app.xpm")])
+        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app--gimp-file.xpm")])
         self.assertTrue(seen[-1].endswith(".xpm"))
         shorter = [
             files[0],
@@ -496,7 +496,7 @@ class MenuEntryTest(HostTestCase):
             "/usr/share/icons/a/gimp.png",
         ]
         result, seen = self.icon_result(shorter)
-        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app.png")])
+        self.assertEqual(result["icon_paths"], [os.path.join(self.data, "icons", "gimp_app--gimp-file.png")])
         self.assertEqual(seen[-1], "/usr/share/icons/a/gimp.png")
 
     def test_install_menu_entry_existing_icon_kept_when_new_read_fails(self):
@@ -513,7 +513,7 @@ class MenuEntryTest(HostTestCase):
         self.assertEqual(result["icon_paths"], [])
         with open(existing, "rb") as handle:
             self.assertEqual(handle.read(), b"OLD")
-        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app.desktop")
+        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop")
         with open(target, encoding="utf-8") as handle:
             self.assertIn("Icon=gimp\n", handle.read())
 
@@ -545,7 +545,7 @@ class MenuEntryTest(HostTestCase):
             self.assert_host_error("menu_failed", self.module.op_install_menu_entry, self.payload())
 
     def test_install_menu_entry_symlink_target_rejected(self):
-        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app.desktop")
+        target = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop")
         os.symlink(os.path.join(self.temp.name, "cible"), target)
         desktop = "[Desktop Entry]\nName=GIMP\nExec=gimp\n"
         files = ["/usr/share/applications/gimp-file.desktop"]
@@ -560,23 +560,168 @@ class MenuEntryTest(HostTestCase):
         self.assertEqual(result["icon_paths"], [])
         self.assertEqual(result["hints"], ["gimp", "gimp-file"])
 
-    def test_install_menu_entry_multiple_desktops_uses_first(self):
+    def test_install_menu_entry_creates_one_entry_per_desktop(self):
         files = [
-            "/usr/share/applications/premier.desktop",
-            "/usr/share/applications/second.desktop",
+            "/usr/share/applications/gimp.desktop",
+            "/usr/share/applications/gimp-photo.desktop",
+            "/usr/share/icons/hicolor/48x48/apps/gimp.png",
+            "/usr/share/icons/hicolor/48x48/apps/gimp-photo.svg",
         ]
-        seen = []
+        contents = {
+            "/usr/share/applications/gimp.desktop": (
+                "[Desktop Entry]\nType=Application\nName=GIMP\nIcon=gimp\nExec=gimp %U\n"
+            ).encode("utf-8"),
+            "/usr/share/applications/gimp-photo.desktop": (
+                "[Desktop Entry]\nType=Application\nName=GIMP Photo\nIcon=gimp-photo\nExec=gimp --photo\n"
+            ).encode("utf-8"),
+            "/usr/share/icons/hicolor/48x48/apps/gimp.png": b"PNG",
+            "/usr/share/icons/hicolor/48x48/apps/gimp-photo.svg": b"SVG",
+        }
 
         def fake_enter(container, args, timeout=300, binary=False):
             if args[:2] == ["dpkg", "-L"]:
                 return proc(0, "\n".join(files) + "\n", "")
-            seen.append(args[1])
-            return proc(0, b"[Desktop Entry]\nName=Premier\nExec=premier\n", b"") if binary else proc(0, "", "")
+            if args[0] == "cat" and args[1] in contents:
+                if binary:
+                    return proc(0, contents[args[1]], b"")
+                return proc(0, contents[args[1]].decode("utf-8"), "")
+            return proc(1, b"", b"absent")
 
         with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
             result = self.module.op_install_menu_entry(self.payload())
-        self.assertEqual(seen, ["/usr/share/applications/premier.desktop"])
-        self.assertEqual(result["display_name"], "Premier")
+        photo_path = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp-photo.desktop")
+        main_path = os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--gimp.desktop")
+        photo_icon = os.path.join(self.data, "icons", "gimp_app--gimp-photo.svg")
+        main_icon = os.path.join(self.data, "icons", "gimp_app--gimp.png")
+        self.assertTrue(result["has_menu_entry"])
+        self.assertEqual(result["desktop_paths"], [photo_path, main_path])
+        self.assertEqual(result["icon_paths"], [photo_icon, main_icon])
+        self.assertEqual(result["display_name"], "GIMP")
+        self.assertEqual(
+            result["hints"], ["gimp", "GIMP Photo", "gimp-photo", "GIMP"]
+        )
+        with open(photo_path, encoding="utf-8") as handle:
+            photo_text = handle.read()
+        with open(main_path, encoding="utf-8") as handle:
+            main_text = handle.read()
+        self.assertIn(
+            "Exec=%s --container deblauncher --app-id gimp_app -- gimp --photo\n" % RUN,
+            photo_text,
+        )
+        self.assertIn("Icon=" + photo_icon + "\n", photo_text)
+        self.assertIn(
+            "Exec=%s --container deblauncher --app-id gimp_app -- gimp %%U\n" % RUN,
+            main_text,
+        )
+        self.assertIn("Icon=" + main_icon + "\n", main_text)
+        with open(photo_icon, "rb") as handle:
+            self.assertEqual(handle.read(), b"SVG")
+        with open(main_icon, "rb") as handle:
+            self.assertEqual(handle.read(), b"PNG")
+
+    def test_install_menu_entry_ignores_nodisplay_hidden_and_non_application(self):
+        files = [
+            "/usr/share/applications/a.desktop",
+            "/usr/share/applications/b.desktop",
+            "/usr/share/applications/c.desktop",
+            "/usr/share/applications/d.desktop",
+        ]
+        contents = {
+            "/usr/share/applications/a.desktop": "[Desktop Entry]\nType=Application\nName=A\nNoDisplay=true\nExec=a\n",
+            "/usr/share/applications/b.desktop": "[Desktop Entry]\nType=Application\nName=B\nHidden=true\nExec=b\n",
+            "/usr/share/applications/c.desktop": "[Desktop Entry]\nType=Link\nName=C\nExec=c\n",
+            "/usr/share/applications/d.desktop": "[Desktop Entry]\nType=Application\nName=D\nExec=d\n",
+        }
+
+        def fake_enter(container, args, timeout=300, binary=False):
+            if args[:2] == ["dpkg", "-L"]:
+                return proc(0, "\n".join(files) + "\n", "")
+            if args[0] == "cat" and args[1] in contents:
+                return proc(0, contents[args[1]].encode("utf-8"), b"") if binary else proc(0, "", "")
+            return proc(1, b"", b"absent")
+
+        with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
+            result = self.module.op_install_menu_entry(self.payload())
+        self.assertEqual(
+            result["desktop_paths"],
+            [os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--d.desktop")],
+        )
+        self.assertEqual(result["display_name"], "D")
+        self.assertEqual(result["icon_paths"], [])
+
+    def test_install_menu_entry_all_desktops_ignored_fails(self):
+        files = ["/usr/share/applications/a.desktop"]
+        for text in (
+            "[Desktop Entry]\nName=A\nNoDisplay=true\nExec=a\n",
+            "[Desktop Entry]\nName=A\nHidden=true\nExec=a\n",
+            "[Desktop Entry]\nType=Link\nName=A\nExec=a\n",
+        ):
+            with self.subTest(text=text):
+                def fake_enter(container, args, timeout=300, binary=False, desktop=text):
+                    if args[:2] == ["dpkg", "-L"]:
+                        return proc(0, "\n".join(files) + "\n", "")
+                    return proc(0, desktop.encode("utf-8"), b"")
+
+                with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
+                    self.assert_host_error(
+                        "menu_failed", self.module.op_install_menu_entry, self.payload()
+                    )
+
+    def test_install_menu_entry_invalid_desktop_id_uses_entry_number(self):
+        files = ["/usr/share/applications/mon app.desktop"]
+        desktop = "[Desktop Entry]\nType=Application\nName=App\nExec=app\n"
+
+        def fake_enter(container, args, timeout=300, binary=False):
+            if args[:2] == ["dpkg", "-L"]:
+                return proc(0, "\n".join(files) + "\n", "")
+            return proc(0, desktop.encode("utf-8"), b"") if binary else proc(0, "", "")
+
+        with mock.patch.object(self.module, "_enter", side_effect=fake_enter):
+            result = self.module.op_install_menu_entry(self.payload())
+        self.assertEqual(
+            result["desktop_paths"],
+            [os.path.join(self.app_dir, "io.github.kekeamd.DebLauncher.gimp_app--entry1.desktop")],
+        )
+
+    def test_install_menu_entry_second_write_failure_removes_first(self):
+        files = [
+            "/usr/share/applications/a.desktop",
+            "/usr/share/applications/b.desktop",
+        ]
+        contents = {
+            "/usr/share/applications/a.desktop": b"[Desktop Entry]\nType=Application\nName=A\nExec=a\n",
+            "/usr/share/applications/b.desktop": b"[Desktop Entry]\nType=Application\nName=B\nExec=b\n",
+        }
+
+        def fake_enter(container, args, timeout=300, binary=False):
+            if args[:2] == ["dpkg", "-L"]:
+                return proc(0, "\n".join(files) + "\n", "")
+            if args[0] == "cat" and args[1] in contents:
+                return proc(0, contents[args[1]], b"") if binary else proc(0, "", "")
+            return proc(1, b"", b"absent")
+
+        original_write = self.module._atomic_write_bytes
+        writes = []
+
+        def write_or_fail(path, data, mode=0o644):
+            if path.endswith(".desktop"):
+                writes.append(path)
+                if len(writes) == 2:
+                    raise OSError("refus")
+            return original_write(path, data, mode=mode)
+
+        with mock.patch.object(self.module, "_enter", side_effect=fake_enter), \
+             mock.patch.object(
+                 self.module, "_atomic_write_bytes", side_effect=write_or_fail
+             ):
+            with self.assertRaises(self.module.HostError) as context:
+                self.module.op_install_menu_entry(self.payload())
+        self.assertEqual(context.exception.code, "menu_failed")
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(
+            [name for name in os.listdir(self.app_dir) if name.endswith(".desktop")],
+            [],
+        )
 
 
 class TimerAndHelperTest(HostTestCase):

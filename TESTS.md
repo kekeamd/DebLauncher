@@ -155,7 +155,7 @@ But : vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatp
 python3 tests/aide_test_h6.py preparer
 ```
 
-L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), enregistre cette installation dans `state.json` comme le ferait l'application, arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. L'outil affiche le nom de l'entrée dans le menu : le paquet `xterm` fournit deux entrées (XTerm et UXTerm) et DebLauncher prend la première, en général **UXTerm**. Vérifier que ce nom apparaît dans le menu. Aucune entrée « Terminal entering deblauncher » ne doit apparaître dans le menu : DebLauncher crée ses conteneurs sans raccourci Distrobox.
+L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée ses entrées de menu avec la commande de l'application (`install-menu-entry`), enregistre cette installation dans `state.json` comme le ferait l'application, arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. L'outil affiche les noms des entrées dans le menu : le paquet `xterm` fournit deux entrées : DebLauncher crée les deux. Vérifier que **XTerm** et **UXTerm** apparaissent dans le menu. Aucune entrée « Terminal entering deblauncher » ne doit apparaître dans le menu : DebLauncher crée ses conteneurs sans raccourci Distrobox.
 
 #### Étape A — Désinstaller en gardant les données
 
@@ -169,11 +169,11 @@ python3 tests/aide_test_h6.py apres sans-donnees
 
 Résultat attendu :
 - le Flatpak n'est plus installé ;
-- le fichier `.desktop` de l'entrée de test (UXTerm) est toujours dans `~/.local/share/applications/`, mais son `TryExec` pointe vers un fichier absent ;
+- les fichiers `.desktop` des entrées de test (XTerm et UXTerm) sont toujours dans `~/.local/share/applications/`, mais leur `TryExec` pointe vers un fichier absent ;
 - `~/.var/app/io.github.kekeamd.DebLauncher/state.json` est toujours là ;
 - le conteneur `deblauncher` existe toujours, avec son étiquette, et `xterm` y est toujours installé.
 
-Se déconnecter puis se reconnecter (ou, sur KDE, lancer `kbuildsycoca6 --noincremental`) : **l'entrée de test (UXTerm) n'apparaît plus dans le menu**.
+Se déconnecter puis se reconnecter (ou, sur KDE, lancer `kbuildsycoca6 --noincremental`) : **les entrées de test (XTerm et UXTerm) n'apparaissent plus dans le menu**.
 
 Après l'échéance de la minuterie (3 min après `preparer`), relancer `python3 tests/aide_test_h6.py apres sans-donnees` : le journal montre que la minuterie a échoué parce que le script n'existe plus. C'est attendu : rien n'est cassé, le conteneur reste simplement démarré.
 
@@ -185,7 +185,7 @@ Réinstaller le Flatpak comme dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md), puis :
 python3 tests/aide_test_h6.py apres-reinstallation
 ```
 
-Résultat attendu : le `TryExec` du `.desktop` de l'entrée de test pointe de nouveau vers un fichier exécutable, et `state.json` est intact (même contenu qu'avant la désinstallation). Après déconnexion et reconnexion (ou `kbuildsycoca6`), l'entrée de test (UXTerm) réapparaît dans le menu et se lance. Une fois le Flatpak réinstallé, `apres sans-donnees` échoue normalement (Flatpak présent, `TryExec` exécutable) : ne pas le relancer à cette étape.
+Résultat attendu : les `TryExec` des `.desktop` des entrées de test pointent de nouveau vers un fichier exécutable, et `state.json` est intact (même contenu qu'avant la désinstallation). Après déconnexion et reconnexion (ou `kbuildsycoca6`), les entrées de test (XTerm et UXTerm) réapparaissent dans le menu et se lancent. Une fois le Flatpak réinstallé, `apres sans-donnees` échoue normalement (Flatpak présent, `TryExec` exécutable) : ne pas le relancer à cette étape.
 
 #### Étape C — Désinstaller en supprimant les données
 
@@ -199,7 +199,7 @@ python3 tests/aide_test_h6.py apres avec-donnees
 
 Résultat attendu :
 - le dossier `~/.var/app/io.github.kekeamd.DebLauncher/` n'existe plus (état, icônes, verrous) ;
-- le `.desktop` de l'entrée de test (UXTerm) est toujours sur le disque, mais masqué (même vérification qu'en A) ;
+- les `.desktop` des entrées de test (XTerm et UXTerm) sont toujours sur le disque, mais masqués (même vérification qu'en A) ;
 - le conteneur `deblauncher` existe toujours, avec `xterm` : rien n'est supprimé dans les conteneurs sans accord ;
 - `podman ps -a --filter label=io.github.kekeamd.DebLauncher=1` le liste.
 
@@ -209,7 +209,7 @@ Résultat attendu :
 python3 tests/aide_test_h6.py nettoyer
 ```
 
-L'outil supprime l'entrée de menu de test, retire les entrées du test dans `state.json`, arrête les minuteries restantes et supprime le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
+L'outil supprime les entrées de menu de test, retire les entrées du test dans `state.json`, arrête les minuteries restantes et supprime le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
 
 ## 3. Tests à faire après le branchement de l'interface
 

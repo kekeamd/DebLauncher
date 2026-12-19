@@ -57,6 +57,49 @@ def _write_photo(photo):
     )
 
 
+def _desktop_entry_name(path):
+    """Lit la clé Name de [Desktop Entry] dans un fichier .desktop."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    in_entry = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            in_entry = line == "[Desktop Entry]"
+            continue
+        if in_entry and "=" in line:
+            key, value = line.split("=", 1)
+            if key.strip() == "Name":
+                return value.strip()
+    return ""
+
+
+def _entry_names(desktop_paths, fallback):
+    """Liste les noms affichés des entrées de menu, sans doublon."""
+    names = []
+    for desktop_path in desktop_paths:
+        if not isinstance(desktop_path, str):
+            continue
+        name = _desktop_entry_name(desktop_path) or fallback
+        if name and name not in names:
+            names.append(name)
+    if not names and fallback:
+        names.append(fallback)
+    return names
+
+
+def _join_names(names):
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " et " + names[-1]
+
+
 def _state_module():
     source = str(SRC_DIR)
     if source not in sys.path:
@@ -377,7 +420,12 @@ def command_preparer(_args):
     }
     _write_photo(photo)
     print("Photo enregistrée : %s" % PHOTO_PATH)
-    print("Vérifier dans le menu que %s apparaît." % display_name)
+    names = _entry_names(desktop_paths, display_name)
+    names_text = _join_names(names)
+    if len(names) > 1:
+        print("Vérifier dans le menu que %s apparaissent." % names_text)
+    else:
+        print("Vérifier dans le menu que %s apparaît." % names_text)
     print("Déplacement actif : %s" % active)
 
 
@@ -394,7 +442,8 @@ def command_apres(args):
         desktop_paths = []
     data_dir = Path(photo.get("data_dir") or DATA_DIR)
     container = str(photo.get("container") or CONTAINER)
-    display_name = str(photo.get("display_name") or "XTerm")
+    fallback_name = str(photo.get("display_name") or "XTerm")
+    names = _entry_names(desktop_paths, fallback_name)
 
     flatpak = _run(["flatpak", "info", APP_ID], timeout=30)
     checks.check(
@@ -446,10 +495,17 @@ def command_apres(args):
         checks.check("xterm est installé dans le conteneur", False, "conteneur absent")
 
     _print_timers_and_journal()
-    print(
-        "Se déconnecter/reconnecter (ou kbuildsycoca6 sur KDE), puis vérifier "
-        "que %s n'est plus dans le menu." % display_name
-    )
+    names_text = _join_names(names)
+    if len(names) > 1:
+        print(
+            "Se déconnecter/reconnecter (ou kbuildsycoca6 sur KDE), puis vérifier "
+            "que %s ne sont plus dans le menu." % names_text
+        )
+    else:
+        print(
+            "Se déconnecter/reconnecter (ou kbuildsycoca6 sur KDE), puis vérifier "
+            "que %s n'est plus dans le menu." % names_text
+        )
     failures = checks.summary()
     if failures:
         raise SystemExit(1)
@@ -467,7 +523,8 @@ def command_apres_reinstallation(_args):
     if not isinstance(desktop_paths, list):
         desktop_paths = []
     data_dir = Path(photo.get("data_dir") or DATA_DIR)
-    display_name = str(photo.get("display_name") or "XTerm")
+    fallback_name = str(photo.get("display_name") or "XTerm")
+    names = _entry_names(desktop_paths, fallback_name)
 
     flatpak = _run(["flatpak", "info", APP_ID], timeout=30)
     checks.check(
@@ -498,10 +555,17 @@ def command_apres_reinstallation(_args):
         )
     else:
         checks.check("state.json présent", state_path.is_file())
-    print(
-        "Rappel : vérifier que %s réapparaît dans le menu et se lance."
-        % display_name
-    )
+    names_text = _join_names(names)
+    if len(names) > 1:
+        print(
+            "Rappel : vérifier que %s réapparaissent dans le menu et se lancent."
+            % names_text
+        )
+    else:
+        print(
+            "Rappel : vérifier que %s réapparaît dans le menu et se lance."
+            % names_text
+        )
     failures = checks.summary()
     if failures:
         raise SystemExit(1)

@@ -63,7 +63,7 @@ class HostFixesTest(HostTestCase):
              mock.patch.object(self.module, "_enter", side_effect=fake_enter):
             return self.module.op_install_menu_entry(self.payload())
 
-    def test_install_menu_entry_replaces_old_icon_extension(self):
+    def test_install_menu_entry_keeps_existing_icon_files(self):
         icons = os.path.join(self.data, "icons")
         os.makedirs(icons, exist_ok=True)
         old_icon = os.path.join(icons, "gimp_app.png")
@@ -74,41 +74,25 @@ class HostFixesTest(HostTestCase):
             "/usr/share/icons/hicolor/48x48/apps/gimp.svg",
         ]
         result = self.icon_result(files)
-        new_icon = os.path.join(icons, "gimp_app.svg")
+        new_icon = os.path.join(icons, "gimp_app--gimp-file.svg")
         self.assertEqual(result["icon_paths"], [new_icon])
-        self.assertFalse(os.path.exists(old_icon))
+        self.assertTrue(os.path.exists(old_icon))
+        with open(old_icon, "rb") as handle:
+            self.assertEqual(handle.read(), b"OLD")
         with open(new_icon, "rb") as handle:
             self.assertEqual(handle.read(), b"ICON")
 
-    def test_install_menu_entry_desktop_write_failure_leaves_no_icon(self):
+    def test_install_menu_entry_desktop_write_failure_removes_written_icon(self):
         files = [
             "/usr/share/applications/gimp-file.desktop",
             "/usr/share/icons/hicolor/48x48/apps/gimp.png",
         ]
-        with mock.patch.object(self.module, "_require_owned"), \
-             mock.patch.object(
-                 self.module, "_atomic_write_bytes", side_effect=OSError("refus")
-             ):
-            with self.assertRaises(self.module.HostError) as context:
-                self.icon_result(files)
-        self.assertEqual(context.exception.code, "menu_failed")
-        self.assertFalse(
-            os.path.exists(os.path.join(self.data, "icons", "gimp_app.png"))
-        )
-
-    def test_install_menu_entry_icon_write_failure_removes_desktop(self):
-        files = [
-            "/usr/share/applications/gimp-file.desktop",
-            "/usr/share/icons/hicolor/48x48/apps/gimp.png",
-        ]
-        written = []
         original_write = self.module._atomic_write_bytes
 
         def write_or_fail(path, data, mode=0o644):
             if path.endswith(".desktop"):
-                written.append(path)
-                return original_write(path, data, mode=mode)
-            raise OSError("refus icône")
+                raise OSError("refus")
+            return original_write(path, data, mode=mode)
 
         with mock.patch.object(
             self.module, "_atomic_write_bytes", side_effect=write_or_fail
@@ -116,20 +100,45 @@ class HostFixesTest(HostTestCase):
             with self.assertRaises(self.module.HostError) as context:
                 self.icon_result(files)
         self.assertEqual(context.exception.code, "menu_failed")
-        self.assertTrue(written)
-        plugins_dir = os.path.join(
+        self.assertFalse(
+            os.path.exists(os.path.join(self.data, "icons", "gimp_app--gimp-file.png"))
+        )
+        applications_dir = os.path.join(
             self.home, ".local", "share", "applications"
         )
         self.assertFalse(
             os.path.exists(
                 os.path.join(
-                    plugins_dir,
-                    "io.github.kekeamd.DebLauncher.gimp_app.desktop",
+                    applications_dir,
+                    "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop",
+                )
+            )
+        )
+
+    def test_install_menu_entry_icon_write_failure_leaves_nothing(self):
+        files = [
+            "/usr/share/applications/gimp-file.desktop",
+            "/usr/share/icons/hicolor/48x48/apps/gimp.png",
+        ]
+        with mock.patch.object(
+            self.module, "_atomic_write_bytes", side_effect=OSError("refus icône")
+        ):
+            with self.assertRaises(self.module.HostError) as context:
+                self.icon_result(files)
+        self.assertEqual(context.exception.code, "menu_failed")
+        applications_dir = os.path.join(
+            self.home, ".local", "share", "applications"
+        )
+        self.assertFalse(
+            os.path.exists(
+                os.path.join(
+                    applications_dir,
+                    "io.github.kekeamd.DebLauncher.gimp_app--gimp-file.desktop",
                 )
             )
         )
         self.assertFalse(
-            os.path.exists(os.path.join(self.data, "icons", "gimp_app.png"))
+            os.path.exists(os.path.join(self.data, "icons", "gimp_app--gimp-file.png"))
         )
 
 
