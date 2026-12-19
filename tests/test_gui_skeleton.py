@@ -21,6 +21,14 @@ AI_HEADER = "Fichier réalisé avec une assistance IA."
 TEMPLATE_RE = re.compile(r"^template \$(\w+) : ([\w.]+) \{", re.MULTILINE)
 HANDLER_RE = re.compile(r"=> \$(\w+)\(\)")
 ACTION_RE = re.compile(r'action: "win\.(\w+)"')
+BLUEPRINT_OBJECT_RE = re.compile(
+    r"^[ \t]*(?:[A-Za-z_][\w-]*:[ \t]*)?[A-Z][\w.]*[ \t]+([A-Za-z_]\w*)[ \t]*\{",
+    re.MULTILINE,
+)
+TEMPLATE_CHILD_RE = re.compile(
+    r"^[ \t]*(\w+)[ \t]*=[ \t]*Gtk\.Template\.Child\(\)[ \t]*$",
+    re.MULTILINE,
+)
 MSGID_RE = re.compile(r'_\("((?:[^"\\]|\\.)*)"\)')
 
 PY_MSGID_RE = MSGID_RE
@@ -130,6 +138,8 @@ def python_classes():
                 if isinstance(stmt, ast.FunctionDef)
             }
             source = read(path)
+            lines = source.splitlines()
+            class_source = "\n".join(lines[node.lineno - 1:node.end_lineno])
             match = re.search(
                 r'@Gtk\.Template\(resource_path=config\.RESOURCE_UI_PATH \+ "/([^"]+)"\)\s+class '
                 + node.name
@@ -141,6 +151,7 @@ def python_classes():
                 "file": os.path.relpath(path, ROOT),
                 "methods": methods,
                 "resource": resource,
+                "source": class_source,
             }
     return classes
 
@@ -268,25 +279,47 @@ class GuiSkeletonTest(unittest.TestCase):
         )
         self.assertEqual(menu_actions, declared_actions)
 
-    def test_blueprint_handlers_are_template_callbacks(self):
-        """Chaque rappel d'un Blueprint porte le décorateur de modèle GTK."""
-        sources = [read(path).splitlines() for path in python_source_files()]
+    def test_template_children_exist_in_blueprint(self):
+        """Chaque élément récupéré par Gtk.Template.Child() existe dans son Blueprint."""
+        declarations = template_declarations()
         missing = []
-        for path in blueprint_files():
-            for name in HANDLER_RE.findall(read(path)):
-                found = False
-                for lines in sources:
-                    for first, second in zip(lines, lines[1:]):
-                        if (
-                            first.strip() == "@Gtk.Template.Callback()"
-                            and second.strip().startswith("def %s(" % name)
-                        ):
-                            found = True
-                            break
-                    if found:
-                        break
+        for gtype, cls in python_classes().items():
+            resource = cls["resource"]
+            if not resource or not resource.endswith(".ui"):
+                continue
+            blp_name = resource[:-len(".ui")] + ".blp"
+            info = declarations.get(blp_name)
+            identifiers = (
+                set(BLUEPRINT_OBJECT_RE.findall(info["text"]))
+                if info is not None
+                else set()
+            )
+            for child in TEMPLATE_CHILD_RE.findall(cls["source"]):
+                if child not in identifiers:
+                    missing.append("%s:%s" % (blp_name, child))
+        self.assertEqual(
+            missing,
+            [],
+            "élément absent du Blueprint : %s" % ", ".join(missing),
+        )
+
+    def test_blueprint_handlers_are_template_callbacks(self):
+        """Chaque rappel d'un Blueprint est décoré dans la classe associée."""
+        declarations = template_declarations()
+        classes = python_classes()
+        missing = []
+        for blp_name, info in declarations.items():
+            gtype = info["gtype"]
+            cls = classes.get(gtype)
+            lines = cls["source"].splitlines() if cls is not None else []
+            for name in HANDLER_RE.findall(info["text"]):
+                found = any(
+                    first.strip() == "@Gtk.Template.Callback()"
+                    and second.strip().startswith("def %s(" % name)
+                    for first, second in zip(lines, lines[1:])
+                )
                 if not found:
-                    missing.append("%s:%s" % (os.path.basename(path), name))
+                    missing.append("%s:%s" % (blp_name, name))
         self.assertEqual(
             missing,
             [],
