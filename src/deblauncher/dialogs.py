@@ -228,10 +228,12 @@ class InstallPlanDialog(Adw.Dialog):
         self._finished = True
         self._on_result(bool(value))
 
+    @Gtk.Template.Callback()
     def on_cancel_clicked(self, _button):
         self._finish(False)
         self.close()
 
+    @Gtk.Template.Callback()
     def on_confirm_clicked(self, _button):
         self._finish(True)
         self.close()
@@ -278,10 +280,12 @@ class UpdatePlanDialog(Adw.Dialog):
         self._finished = True
         self._on_result(bool(value))
 
+    @Gtk.Template.Callback()
     def on_cancel_clicked(self, _button):
         self._finish(False)
         self.close()
 
+    @Gtk.Template.Callback()
     def on_confirm_clicked(self, _button):
         self._finish(True)
         self.close()
@@ -329,10 +333,12 @@ class UninstallDialog(Adw.Dialog):
         self._finished = True
         self._on_result(value)
 
+    @Gtk.Template.Callback()
     def on_cancel_clicked(self, _button):
         self._finish(None)
         self.close()
 
+    @Gtk.Template.Callback()
     def on_confirm_clicked(self, _button):
         paths = [
             path for path, check in self._checks.items() if check.get_active()
@@ -381,10 +387,12 @@ class RemoveAllDialog(Adw.Dialog):
         self._finished = True
         self._on_result(value)
 
+    @Gtk.Template.Callback()
     def on_cancel_clicked(self, _button):
         self._finish(None)
         self.close()
 
+    @Gtk.Template.Callback()
     def on_confirm_clicked(self, _button):
         paths = [
             path for path, check in self._checks.items() if check.get_active()
@@ -456,6 +464,7 @@ class OrphanContainersDialog(Adw.Dialog):
         self._action_chosen = True
         self._on_action(None, "close")
 
+    @Gtk.Template.Callback()
     def on_close_clicked(self, _button):
         self._action_chosen = True
         self.close()

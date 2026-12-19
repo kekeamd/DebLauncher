@@ -91,6 +91,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         self._busy = False
         self._action_buttons = []
         self._app_rows = []
+        self._file_dialog = None
         self._actions = {}
         self._install_window_actions()
         if self.controller is not None and report is not None:
@@ -256,6 +257,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
 
     # Installation, mise à jour et réparation
 
+    @Gtk.Template.Callback()
     def on_install_clicked(self, _button):
         self._choose_install_file()
 
@@ -266,6 +268,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
 
     def _choose_deb_file(self, callback):
         dialog = Gtk.FileDialog()
+        self._file_dialog = dialog
         dialog.set_title(_("Choose a .deb package to install"))
         file_filter = Gtk.FileFilter()
         file_filter.set_name(_(".deb files"))
@@ -276,6 +279,7 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         dialog.set_default_filter(file_filter)
 
         def finished(source, result):
+            self._file_dialog = None
             try:
                 selected = source.open_finish(result)
             except GLib.Error:
