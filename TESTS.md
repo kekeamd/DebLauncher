@@ -41,6 +41,7 @@ Ces tests modifient des conteneurs, des applications et des fichiers dans le dos
 |---|---|---|---|
 | H1 | Chemin stable vu depuis le Flatpak | Non | `aide_tests_hote.py verifier` |
 | H2 | Minuterie d'inactivité et arrêt du conteneur | Non | `aide_tests_hote.py` |
+| H7 | Ouverture de chaque écran de l'interface | Oui (section 3) | aide_test_interface.py |
 | H6 | Désinstallation directe du Flatpak | Non | `aide_test_h6.py` |
 | H1 (suite), H3, H4, H5 | Comportement réel de l'application | Oui (section 3) | — |
 
@@ -55,7 +56,7 @@ Les numéros ne se suivent pas : ils sont rangés selon que le test demande ou n
 
 ### Outils d'aide aux tests manuels
 
-Deux scripts aident à faire les tests H1, H2 et H6 sur l'hôte, sans interface. Ils se lancent depuis la racine du dépôt.
+Des scripts aident à faire les tests manuels sur l'hôte. Ils se lancent depuis la racine du dépôt.
 
 #### `tests/aide_tests_hote.py` (H1 et H2)
 
@@ -99,6 +100,15 @@ Si l'on interrompt le script avec Ctrl+C, le conteneur ou le processus de test p
 #### `tests/aide_test_h6.py` (H6)
 
 Ses commandes et son déroulé sont décrits dans la section H6.
+
+#### `tests/aide_test_interface.py` (H7)
+
+```bash
+python3 tests/aide_test_interface.py
+python3 tests/aide_test_interface.py --lent
+```
+
+L'outil relance le script dans le Flatpak installé et ouvre chaque écran de l'interface avec des données d'exemple, sans appeler l'hôte ni Podman. L'option `--lent` garde chaque écran affiché 1 s au lieu de 0,3 s.
 
 ### H1 — Chemin stable vu depuis le bac à sable Flatpak
 
@@ -214,6 +224,16 @@ L'outil supprime les entrées de menu de test, retire les entrées du test dans 
 ## 3. Tests de l'interface reliée au contrôleur
 
 Ces tests vérifient le comportement réel de l'interface reliée au contrôleur. Ils demandent une machine avec GTK4, Libadwaita, Flatpak, Distrobox, Podman et une session systemd utilisateur.
+
+### H7 — Test fumée de l'interface
+
+À lancer avant les autres tests de la section 3, et après chaque modification de l'interface.
+
+```bash
+python3 tests/aide_test_interface.py
+```
+
+L'outil ouvre chaque écran dans le Flatpak installé et vérifie qu'aucun message GTK d'avertissement ou d'erreur, et aucune exception, n'apparaissent. Résultat attendu : un bilan sans échec. En cas d'échec, envoyer la sortie complète.
 
 ### H1 (suite) — Appel réel du pont et écran d'erreur
 
