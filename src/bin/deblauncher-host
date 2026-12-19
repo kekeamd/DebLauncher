@@ -424,6 +424,7 @@ def op_create_container(payload):
             "--name", name,
             "--image", image,
             "--yes",
+            "--no-entry",
             "--additional-flags", "--label %s=1" % CONTAINER_LABEL,
         ],
         timeout=900,

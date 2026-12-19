@@ -407,6 +407,8 @@ class ContainerCommandsTest(HostTestCase):
         self.assertEqual(result, {"name": "deblauncher", "image": "ubuntu:24.04", "created": True})
         argv = run.call_args[0][0]
         self.assertEqual(argv[:2], ["distrobox", "create"])
+        self.assertIn("--no-entry", argv)
+        self.assertLess(argv.index("--yes"), argv.index("--no-entry"))
         self.assertIn("--label io.github.kekeamd.DebLauncher=1", argv)
 
     def test_start_container_states_and_failure(self):
