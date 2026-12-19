@@ -42,7 +42,7 @@ Il n'existe pas encore de version installable de DebLauncher.
 - Suivre le thème clair ou sombre du système. Afficher l'interface en français ou en anglais selon la langue du système.
 - Proposer l'association des fichiers `.deb` avec DebLauncher après accord de l'utilisateur. Ce choix reste modifiable dans les réglages.
 
-La mise à jour automatique des applications n'est pas dans la v1. Elle est notée dans les [pistes futures](docs/ROADMAP.md).
+La mise à jour automatique des applications n'est pas dans la v1. Elle est notée dans les [pistes futures](ROADMAP.md).
 
 ## Principe de fonctionnement
 
@@ -74,7 +74,7 @@ Si le Flatpak est désinstallé en premier, les entrées de menu disparaissent s
 
 ## Sécurité
 
-Un conteneur Distrobox isole les paquets du système de base, mais pas les données de l'utilisateur : il partage le dossier personnel. N'installez que des `.deb` de sources de confiance. DebLauncher affiche ce qui sera installé et demande l'accord avant d'agir. Un indicateur de confiance pour les paquets est noté dans les [pistes futures](docs/ROADMAP.md).
+Un conteneur Distrobox isole les paquets du système de base, mais pas les données de l'utilisateur : il partage le dossier personnel. N'installez que des `.deb` de sources de confiance. DebLauncher affiche ce qui sera installé et demande l'accord avant d'agir. Un indicateur de confiance pour les paquets est noté dans les [pistes futures](ROADMAP.md).
 
 DebLauncher est un Flatpak et appelle l'hôte avec `flatpak-spawn --host`. Il demande pour cela la permission Flatpak `--talk-name=org.freedesktop.Flatpak`, qui donne à l'application un accès complet à l'hôte. Le bac à sable Flatpak ne protège donc pas l'utilisateur contre DebLauncher lui-même. Les portails ne permettent pas de lancer des commandes sur l'hôte : DebLauncher, BoxBuddy et Podman Desktop font le même choix.
 
@@ -87,7 +87,7 @@ Ces garde-fous protègent contre les erreurs et les entrées malveillantes venan
 - [Compiler, tester et lancer DebLauncher](HOWTOCOMPILE.md) : commandes de compilation, de test et de lancement.
 - [Aperçu des diagrammes](docs/diagrams/preview.md) : diagrammes Mermaid affichés par GitHub.
 - [Documentation des diagrammes](docs/diagrams/README.md) : rôle de `current/` et `initial/`, liste des diagrammes.
-- [Pistes futures](docs/ROADMAP.md) : évolutions hors v1.
+- [Pistes futures](ROADMAP.md) : évolutions hors v1.
 
 ## Prérequis prévus
 
