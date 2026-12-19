@@ -343,6 +343,8 @@ def command_preparer(_args):
     if not desktop_paths:
         raise SystemExit("Aucune entrée de menu n'a été créée pour xterm.")
     try_exec = _desktop_try_exec(desktop_paths[0], str(run))
+    display_name = menu.get("display_name") or "xterm"
+    print("Nom affiché dans le menu : %s" % display_name)
     state_existed = _write_test_state(
         CONTAINER, "xterm", version, architecture, menu
     )
@@ -374,7 +376,7 @@ def command_preparer(_args):
     }
     _write_photo(photo)
     print("Photo enregistrée : %s" % PHOTO_PATH)
-    print("Vérifier dans le menu que XTerm apparaît.")
+    print("Vérifier dans le menu que %s apparaît." % display_name)
     print("Déplacement actif : %s" % active)
 
 
