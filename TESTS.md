@@ -155,7 +155,7 @@ But : vérifier ce qui reste et ce qui disparaît quand on désinstalle le Flatp
 python3 tests/aide_test_h6.py preparer
 ```
 
-L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. Vérifier dans le menu que **XTerm** apparaît.
+L'outil crée le conteneur `deblauncher`, y installe `xterm`, crée son entrée de menu avec la commande de l'application (`install-menu-entry`), enregistre cette installation dans `state.json` comme le ferait l'application, arme une minuterie d'inactivité de 180 s, puis enregistre une photo de l'état. Vérifier dans le menu que **XTerm** apparaît.
 
 #### Étape A — Désinstaller en gardant les données
 
@@ -185,7 +185,7 @@ Réinstaller le Flatpak comme dans [HOWTOCOMPILE.md](HOWTOCOMPILE.md), puis :
 python3 tests/aide_test_h6.py apres-reinstallation
 ```
 
-Résultat attendu : le `TryExec` du `.desktop` de XTerm pointe de nouveau vers un fichier exécutable, et `state.json` est intact. Après déconnexion et reconnexion (ou `kbuildsycoca6`), XTerm réapparaît dans le menu et se lance.
+Résultat attendu : le `TryExec` du `.desktop` de XTerm pointe de nouveau vers un fichier exécutable, et `state.json` est intact (même contenu qu'avant la désinstallation). Après déconnexion et reconnexion (ou `kbuildsycoca6`), XTerm réapparaît dans le menu et se lance.
 
 #### Étape C — Désinstaller en supprimant les données
 
@@ -209,7 +209,7 @@ Résultat attendu :
 python3 tests/aide_test_h6.py nettoyer
 ```
 
-L'outil supprime l'entrée de menu de test, les minuteries restantes et le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
+L'outil supprime l'entrée de menu de test, retire les entrées du test dans `state.json`, arrête les minuteries restantes et supprime le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
 
 ## 3. Tests à faire après le branchement de l'interface
 
