@@ -491,6 +491,68 @@ class UpdateSectionMTest(InstallUpdateBase):
             "Impossible d'armer la minuterie.", result["warnings"]
         )
 
+    def test_update_rejects_invalid_metadata_fields(self):
+        app = self.gimp_app()
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        before = self.store.load().state
+        valid = {
+            "package": "gimp",
+            "version": "1.1-1",
+            "architecture": "amd64",
+            "has_install_scripts": False,
+            "has_menu_entry": True,
+        }
+        cases = (
+            {"package": "Gimp"},
+            {"version": "1.0 beta"},
+            {"architecture": "AMD 64"},
+        )
+        for override in cases:
+            with self.subTest(override=override):
+                metadata = dict(valid)
+                metadata.update(override)
+                self.host.responses["read-deb-metadata"] = metadata
+                self.host.calls.clear()
+                error = self.assert_controller_error(
+                    "invalid_deb",
+                    lambda: self.controller.update_app(
+                        "gimp", self.make_source(), FakePrompts()
+                    ),
+                )
+                self.assertEqual(error.code, "invalid_deb")
+                self.assertTrue(error.detail)
+                self.assertNotIn("install-deb", self.host.commands())
+                self.assertEqual(self.work_entries(), [])
+                self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+                saved = self.store.load().state
+                self.assertEqual(saved["apps"], before["apps"])
+                self.assertEqual(saved["containers"], before["containers"])
+                self.assertIsNone(saved["pending_operation"])
+
+    def test_update_rejects_invalid_container_architecture(self):
+        app = self.gimp_app()
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        self.host.responses["container-architecture"] = {
+            "architecture": "AMD 64"
+        }
+        error = self.assert_controller_error(
+            "architecture_mismatch",
+            lambda: self.controller.update_app(
+                "gimp", self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertTrue(error.detail)
+        self.assertNotIn("install-deb", self.host.commands())
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"][0]["version"], "1.0-1")
+        self.assertEqual(saved["apps"][0]["status"], STATUS_OK)
+        self.assertEqual(saved["apps"][0]["repair_reason"], "")
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+        self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+
 
 if __name__ == "__main__":
     unittest.main()

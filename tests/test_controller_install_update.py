@@ -1586,6 +1586,304 @@ class InstallSectionLTest(InstallUpdateBase):
             [{"container": PRIMARY_CONTAINER}],
         )
 
+    def test_install_fallback_refuses_tracked_container_without_label(self):
+        state = base_state(
+            containers=[
+                make_container(PRIMARY_CONTAINER, True, 0),
+                make_container("deblauncher-2", False, 1),
+            ]
+        )
+
+        def container_info(payload):
+            if payload["name"] == "deblauncher-2":
+                return {
+                    "exists": True,
+                    "running": True,
+                    "has_label": False,
+                    "created": "2026-12-17T10:00:00Z",
+                    "size": None,
+                }
+            return {
+                "exists": True,
+                "running": True,
+                "has_label": True,
+                "created": "2026-12-17T10:00:00Z",
+                "size": None,
+            }
+
+        self.startup_with(state)
+        configure_install_responses(self.host)
+        self.host.responses["container-info"] = container_info
+        self.host.responses["simulate-install"] = {
+            "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+            "simulate": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: Unmet dependencies.\n",
+            },
+        }
+        error = self.assert_controller_error(
+            "container_not_owned",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(error.code, "container_not_owned")
+        self.assertNotIn("install-deb", self.host.commands())
+        self.assertEqual(self.work_entries(), [])
+        self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER, "deblauncher-2"],
+        )
+
+    def test_install_fallback_starts_stopped_tracked_container(self):
+        state = base_state(
+            containers=[
+                make_container(PRIMARY_CONTAINER, True, 0),
+                make_container("deblauncher-2", False, 1),
+            ]
+        )
+
+        def container_info(payload):
+            if payload["name"] == "deblauncher-2":
+                return {
+                    "exists": True,
+                    "running": False,
+                    "has_label": True,
+                    "created": "2026-12-17T10:00:00Z",
+                    "size": None,
+                }
+            return {
+                "exists": True,
+                "running": True,
+                "has_label": True,
+                "created": "2026-12-17T10:00:00Z",
+                "size": None,
+            }
+
+        def simulate(payload):
+            if payload["container"] == PRIMARY_CONTAINER:
+                return {
+                    "update": {
+                        "returncode": 0,
+                        "stdout": "Hit:1\n",
+                        "stderr": "",
+                    },
+                    "simulate": {
+                        "returncode": 100,
+                        "stdout": "",
+                        "stderr": "E: Unmet dependencies.\n",
+                    },
+                }
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 0,
+                    "stdout": "Inst gimp (2.10.36-2 amd64 [121.5 MB])\n",
+                    "stderr": "",
+                },
+            }
+
+        self.startup_with(state)
+        configure_install_responses(self.host)
+        self.host.responses["container-info"] = container_info
+        self.host.responses["simulate-install"] = simulate
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(result["app"]["container_name"], "deblauncher-2")
+        self.assertNotIn("create-container", self.host.commands())
+        calls = self.host.calls
+        start_index = next(
+            index
+            for index, (command, payload) in enumerate(calls)
+            if command == "start-container"
+            and payload.get("name") == "deblauncher-2"
+        )
+        simulate_index = next(
+            index
+            for index, (command, payload) in enumerate(calls)
+            if command == "simulate-install"
+            and payload.get("container") == "deblauncher-2"
+        )
+        self.assertLess(start_index, simulate_index)
+        self.assertEqual(
+            self.store.load().state["apps"][0]["container_name"],
+            "deblauncher-2",
+        )
+
+    def test_install_rejects_invalid_metadata_fields(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        before = self.store.load().state
+        valid = {
+            "package": "gimp",
+            "version": "2.10.36-2",
+            "architecture": "amd64",
+            "has_install_scripts": False,
+            "has_menu_entry": True,
+        }
+        cases = (
+            {"package": "Gimp"},
+            {"version": "1.0 beta"},
+            {"architecture": "AMD 64"},
+        )
+        for override in cases:
+            with self.subTest(override=override):
+                metadata = dict(valid)
+                metadata.update(override)
+                self.host.responses["read-deb-metadata"] = metadata
+                self.host.calls.clear()
+                error = self.assert_controller_error(
+                    "invalid_deb",
+                    lambda: self.controller.install_deb(
+                        self.make_source(), FakePrompts()
+                    ),
+                )
+                self.assertEqual(error.code, "invalid_deb")
+                self.assertTrue(error.detail)
+                self.assertNotIn("install-deb", self.host.commands())
+                self.assertEqual(self.work_entries(), [])
+                self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+                saved = self.store.load().state
+                self.assertEqual(saved["apps"], before["apps"])
+                self.assertEqual(saved["containers"], before["containers"])
+                self.assertIsNone(saved["pending_operation"])
+
+    def test_install_rollback_tolerates_package_status_host_error(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["package-status"] = HostBridgeError(
+            "host_error", "panne"
+        )
+        error = self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(error.code, "install_failed")
+        self.assertNotIn("uninstall-package", self.host.commands())
+        self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+        self.assertEqual(self.work_entries(), [])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_install_rollback_tolerates_repair_dpkg_host_error(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["install-deb"] = install_error_payload()
+        self.host.responses["package-status"] = {
+            "returncode": 0,
+            "installed": True,
+            "status": "install ok half-installed",
+            "version": "2.10.36-2",
+            "architecture": "amd64",
+            "stderr": "",
+        }
+        self.host.responses["repair-dpkg"] = HostBridgeError(
+            "host_error", "panne"
+        )
+        self.host.responses["uninstall-package"] = {
+            "remove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "clean": {"returncode": 0, "stdout": "", "stderr": ""},
+        }
+        error = self.assert_controller_error(
+            "install_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(error.code, "install_failed")
+        self.assertTrue(self.host.calls_for("uninstall-package"))
+        self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+        self.assertEqual(self.work_entries(), [])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_install_rollback_keeps_journal_when_cleanup_commands_fail(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        created = {"done": False}
+
+        def container_info(payload):
+            return {
+                "exists": created["done"],
+                "running": created["done"],
+                "has_label": created["done"],
+                "created": (
+                    "2026-12-17T12:00:00Z" if created["done"] else ""
+                ),
+                "size": None,
+            }
+
+        def create_container(payload):
+            created["done"] = True
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        self.host.responses["container-info"] = container_info
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = lambda payload: {
+            "name": payload["name"],
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["uninstall-package"] = {
+            "remove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "autoremove": {"returncode": 0, "stdout": "", "stderr": ""},
+            "clean": {"returncode": 0, "stdout": "", "stderr": ""},
+        }
+        self.host.responses["remove-managed-file"] = HostBridgeError(
+            "remove_failed", "Impossible de supprimer le fichier."
+        )
+        self.host.responses["destroy-container"] = HostBridgeError(
+            "destroy_failed", "Impossible de supprimer le conteneur."
+        )
+        original_save = self.controller._save
+        failed = {"done": False}
+
+        def failing_save():
+            state = self.controller.state
+            if (
+                state.get("apps")
+                and state.get("pending_operation") is None
+                and not failed["done"]
+            ):
+                failed["done"] = True
+                raise OSError("disque plein")
+            return original_save()
+
+        self.controller._save = failing_save
+        error = self.assert_controller_error(
+            "state_write_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(error.code, "state_write_failed")
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["created_paths"], [DESKTOP_PATH, ICON_PATH])
+        self.assertEqual(pending["created_containers"], [PRIMARY_CONTAINER])
+        self.assertFalse(OperationLock(self.data_dir).is_locked_by_other())
+        self.assertEqual(self.work_entries(), [])
+
 
 FIXED_TIMESTAMP = TIMESTAMP_PREFIX + "+00:00"
 

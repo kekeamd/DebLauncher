@@ -1248,6 +1248,193 @@ class StartupLifecycleTest(ControllerLifecycleBase):
             [{"container": PRIMARY_CONTAINER}],
         )
 
+    def test_startup_resume_remove_all_keeps_journal_on_host_errors(self):
+        data_path = "/home/user/.config/gimp"
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_REMOVE_ALL,
+            containers_left=[PRIMARY_CONTAINER],
+            managed_files=[DESKTOP_PATH],
+            data_paths_to_delete=[data_path],
+        )
+        self.store.save(state)
+        self.host.responses["destroy-container"] = HostBridgeError(
+            "destroy_failed", "Impossible de supprimer le conteneur."
+        )
+        self.host.responses["remove-managed-file"] = HostBridgeError(
+            "remove_failed", "Impossible de supprimer le fichier."
+        )
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REMOVE_ALL)
+        self.assertEqual(pending["containers_left"], [PRIMARY_CONTAINER])
+        self.assertEqual(pending["managed_files"], [DESKTOP_PATH])
+        self.assertEqual(pending["data_paths_to_delete"], [])
+
+        self.host.responses["destroy-container"] = {
+            "removed": True,
+            "already_absent": False,
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REMOVE_ALL)
+        self.assertEqual(pending["containers_left"], [])
+        self.assertEqual(pending["managed_files"], [DESKTOP_PATH])
+        self.assertEqual(pending["data_paths_to_delete"], [])
+
+        self.host.responses["remove-managed-file"] = {
+            "removed": True,
+            "already_absent": False,
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["containers"], [])
+        self.assertEqual(saved["apps"], [])
+        self.assertIn(
+            {"path": DESKTOP_PATH}, self.host.calls_for("remove-managed-file")
+        )
+        self.assertIn(
+            {"path": data_path}, self.host.calls_for("delete-data-path")
+        )
+
+    def _launcher_repair_state(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            status=STATUS_NEEDS_REPAIR,
+            reason=REPAIR_LAUNCHER_PATH_CHANGED,
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_REPAIR_LAUNCHER, target_paths=[DESKTOP_PATH]
+        )
+        return state
+
+    def test_startup_resume_repair_launcher_unreadable_content_keeps_journal(self):
+        for response in (
+            HostBridgeError("invalid_path", "Le fichier .desktop est illisible."),
+            {"content": None},
+        ):
+            with self.subTest(response=response):
+                self.host.calls.clear()
+                self.store.save(self._launcher_repair_state())
+                self.host.responses["read-desktop-entry"] = response
+                report = self.controller.startup()
+                self.assertTrue(report.resumed_operation)
+                saved = self.store.load().state
+                pending = saved["pending_operation"]
+                self.assertIsNotNone(pending)
+                self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
+                self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+                self.assertEqual(
+                    saved["apps"][0]["repair_reason"],
+                    REPAIR_LAUNCHER_PATH_CHANGED,
+                )
+                self.assertNotIn("write-desktop-entry", self.host.commands())
+
+    def test_startup_resume_repair_launcher_invalid_run_script_keeps_journal(self):
+        self.store.save(self._launcher_repair_state())
+        self.host.run_script = "relatif/deblauncher-run"
+        self.host.responses["read-desktop-entry"] = {"content": ORIGINAL_DESKTOP}
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
+        )
+        self.assertNotIn("write-desktop-entry", self.host.commands())
+
+    def test_startup_resume_repair_launcher_write_error_keeps_journal(self):
+        self.store.save(self._launcher_repair_state())
+        self.host.responses["read-desktop-entry"] = {"content": ORIGINAL_DESKTOP}
+        self.host.responses["write-desktop-entry"] = HostBridgeError(
+            "menu_failed", "Impossible d'écrire le fichier .desktop."
+        )
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
+        )
+        self.assertTrue(self.host.calls_for("write-desktop-entry"))
+
+    def test_startup_unresolved_repair_launcher_marks_reason_and_reports(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            status=STATUS_OK,
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_REPAIR_LAUNCHER, target_paths=[DESKTOP_PATH]
+        )
+        self.store.save(state)
+        self.host.responses["read-desktop-entry"] = HostBridgeError(
+            "invalid_path", "Le fichier .desktop est illisible."
+        )
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        unresolved = report.unresolved_operation
+        self.assertIsNotNone(unresolved)
+        self.assertEqual(unresolved["type"], OP_REPAIR_LAUNCHER)
+        self.assertIn("An interrupted operation is still pending", unresolved["message"])
+        saved = self.store.load().state
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_REPAIR_LAUNCHER)
+
+    def test_startup_resume_update_marks_incomplete_when_installed_version_invalid(self):
+        app = make_app(
+            app_id="gimp",
+            package="gimp",
+            version="1.0-1",
+            desktop_paths=[DESKTOP_PATH],
+        )
+        state = base_state(apps=[app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UPDATE,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            previous_version="1.0-1",
+        )
+        self.store.save(state)
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(version="1.0 beta"),
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
+        self.assertEqual(
+            saved["apps"][0]["repair_reason"], REPAIR_UPDATE_INCOMPLETE
+        )
+        self.assertEqual(saved["apps"][0]["version"], "1.0-1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -788,6 +788,40 @@ class UninstallSectionNTest(ControllerTestBase):
             [{"container": PRIMARY_CONTAINER}],
         )
 
+    def test_uninstall_secondary_keeps_container_when_check_app_running_fails(self):
+        containers = [
+            make_container(PRIMARY_CONTAINER, True, 0),
+            make_container("deblauncher-2", False, 1),
+        ]
+        self.startup_with(
+            base_state(
+                apps=[self.gimp_app(container="deblauncher-2")],
+                containers=containers,
+            )
+        )
+        successful_uninstall_responses(self.host)
+
+        def check_running(payload):
+            if "app_id" in payload:
+                return {"running": False, "references": []}
+            raise HostBridgeError("host_error", "panne")
+
+        self.host.responses["check-app-running"] = check_running
+        result = self.controller.uninstall_app("gimp", [])
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        self.assertEqual(result["status"], "partial")
+        self.assertTrue(result["errors"])
+        self.assertIn("panne", result["warnings"])
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER, "deblauncher-2"],
+        )
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["containers_left"], ["deblauncher-2"])
+        self.assertEqual(saved["apps"], [])
+
     def test_uninstall_app_secondary_destroyed_is_not_armed(self):
         containers = [
             make_container(PRIMARY_CONTAINER, True, 0),
