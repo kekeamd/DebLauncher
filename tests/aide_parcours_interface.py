@@ -52,9 +52,10 @@ FICHIERS_DEB = {
 TITRES_ATTENDUS = [
     "H1.1", "H3.1",
     "H4.1", "H4.2", "H4.3", "H4.4", "H4.5", "H4.6", "H4.7", "H4.8",
-    "H4.9", "H4.10", "H4.11", "H4.12", "H4.13", "H4.14", "H4.15", "H4.16",
+    "H4.9", "H4.10", "H4.11", "H4.12", "H4.13", "H4.14", "H4.15",
+    "H4.16", "H4.17",
     "H5.1", "H5.2", "H5.3", "H5.4", "H5.5", "H5.6", "H5.7",
-    "H4.17",
+    "H4.18",
 ]
 
 
@@ -229,23 +230,63 @@ def _etat_conteneur(nom, conteneurs=None):
 
 
 def _version_paquet(conteneur, paquet):
-    """Renvoie (requete_ok, version). Une version vide signifie absent."""
-    resultat = _commande(
-        [
-            "podman", "exec", conteneur,
-            "dpkg-query", "-W", "-f", "${Version}", paquet,
-        ],
-        timeout=30,
-    )
-    if resultat is None:
+    """Renvoie (requete_ok, version). Une version vide signifie absent.
+
+    Si le conteneur est arrêté, le démarrer le temps de la requête puis
+    le remettre dans son état d'origine.
+    """
+    conteneurs = conteneurs_deblauncher()
+    if conteneurs is None:
         return False, "podman indisponible"
-    if resultat.returncode == 0:
-        return True, (resultat.stdout or "").strip()
-    sortie = ((resultat.stderr or "") + "\n" + (resultat.stdout or "")).lower()
-    if "no packages found" in sortie or "is not installed" in sortie:
-        return True, ""
-    detail = (resultat.stderr or resultat.stdout or "").strip()[-300:]
-    return False, detail or ("code %s" % resultat.returncode)
+    etat = _etat_conteneur(conteneur, conteneurs)
+    if etat is None:
+        return False, "conteneur %s absent" % conteneur
+    redemarre = False
+    if etat != "running":
+        demarrage = _commande(["podman", "start", conteneur], timeout=60)
+        if demarrage is None:
+            return False, "conteneur arrêté, démarrage impossible : podman indisponible"
+        if demarrage.returncode != 0:
+            detail = (
+                (demarrage.stderr or demarrage.stdout or "").strip()[-300:]
+                or "code %s" % demarrage.returncode
+            )
+            return (
+                False,
+                "conteneur arrêté, démarrage impossible : %s" % detail,
+            )
+        redemarre = True
+    try:
+        resultat = _commande(
+            [
+                "podman", "exec", conteneur,
+                "dpkg-query", "-W", "-f", "${Version}", paquet,
+            ],
+            timeout=30,
+        )
+        if resultat is None:
+            return False, "podman indisponible"
+        if resultat.returncode == 0:
+            return True, (resultat.stdout or "").strip()
+        sortie = ((resultat.stderr or "") + "\n" + (resultat.stdout or "")).lower()
+        if "no packages found" in sortie or "is not installed" in sortie:
+            return True, ""
+        detail = (resultat.stderr or resultat.stdout or "").strip()[-300:]
+        return False, detail or ("code %s" % resultat.returncode)
+    finally:
+        if redemarre:
+            _commande(["podman", "stop", conteneur], timeout=90)
+
+
+def instruction_h417(state):
+    """Texte de l'opération à faire en H4.17 selon l'état de DL Test App."""
+    app = app_par_paquet(state, "dl-test-app")
+    if app is None:
+        return "Installez dl-test-app_1.0_all.deb"
+    if _statut_ok(app):
+        return "Mettez-la à jour avec dl-test-app_2.0_all.deb"
+    version = str(app.get("version") or "1.0")
+    return "« Réinstaller » avec dl-test-app_%s_all.deb" % version
 
 
 def _minuteries():
@@ -870,6 +911,77 @@ def verif_h411(_ctx):
 
 def verif_h412(_ctx):
     state = lire_etat()
+    resultats = []
+    for paquet in ("dl-test-app", "dl-test-conflit"):
+        apps = _apps_paquet(state, paquet)
+        app = apps[0] if apps else None
+        resultats.append(_v(
+            "%s présent une seule fois" % paquet,
+            len(apps) == 1,
+            "%d occurrence(s)" % len(apps),
+        ))
+        resultats.append(_v(
+            "%s est needs_repair, raison recovered" % paquet,
+            app is not None
+            and app.get("status") == "needs_repair"
+            and app.get("repair_reason") == "recovered",
+            "statut=%s, raison=%s"
+            % (
+                app.get("status") if app else "absent",
+                app.get("repair_reason") if app else "-",
+            ),
+        ))
+    containers = state.get("containers") if isinstance(state, dict) else None
+    noms = {
+        item.get("name")
+        for item in (containers or [])
+        if isinstance(item, dict)
+    }
+    resultats.append(_v(
+        "conteneurs deblauncher et deblauncher-2 suivis",
+        state is not None
+        and "deblauncher" in noms
+        and "deblauncher-2" in noms,
+        ", ".join(sorted(str(nom) for nom in noms)) or "aucun",
+    ))
+    for paquet in ("dl-test-cache", "dl-test-cli"):
+        resultats.append(_v(
+            "%s absente de state.json" % paquet,
+            app_par_paquet(state, paquet) is None,
+        ))
+    return resultats
+
+
+def verif_h413_reinstalle(_ctx):
+    state = lire_etat()
+    app = app_par_paquet(state, "dl-test-app")
+    entrees = entrees_paquet("dl-test-app")
+    icone_ok, icone_detail = _icones(app)
+    return [
+        _v(
+            "application dl-test-app 2.0 installée",
+            app is not None
+            and app.get("version") == "2.0"
+            and _statut_ok(app),
+            "version=%s, statut=%s"
+            % (
+                app.get("version") if app else "absente",
+                app.get("status") if app else "-",
+            ),
+        ),
+        _v(
+            "entrée de menu valide",
+            len(entrees) == 1
+            and _try_exec_executable(entrees[0])
+            and _exec_valide(entrees[0], "deblauncher", "dl-test-app"),
+            "%d entrée(s)" % len(entrees),
+        ),
+        _v("icône présente", icone_ok, icone_detail),
+    ]
+
+
+def verif_h414(_ctx):
+    state = lire_etat()
     conteneurs = conteneurs_deblauncher()
     dossier = Path.home() / ".config" / "dl-test-app"
     return [
@@ -887,7 +999,7 @@ def verif_h412(_ctx):
     ]
 
 
-def verif_h413(_ctx):
+def verif_h415(_ctx):
     conteneurs = conteneurs_deblauncher()
     state = lire_etat()
     dans_etat = any(
@@ -905,43 +1017,42 @@ def verif_h413(_ctx):
     ]
 
 
-def verif_h414(_ctx):
-    state = lire_etat()
-    resultats = []
-    for paquet in ("dl-test-cache", "dl-test-cli"):
-        apps = _apps_paquet(state, paquet)
-        app = apps[0] if apps else None
-        resultats.append(_v(
-            "%s réapparaît une seule fois" % paquet,
-            len(apps) == 1,
-            "%d occurrence(s)" % len(apps),
-        ))
-        resultats.append(_v(
-            "%s est needs_repair, raison recovered" % paquet,
-            app is not None
-            and app.get("status") == "needs_repair"
-            and app.get("repair_reason") == "recovered",
-            "statut=%s, raison=%s"
-            % (
-                app.get("status") if app else "absent",
-                app.get("repair_reason") if app else "-",
-            ),
-        ))
-    resultats.append(_v(
-        "conteneur deblauncher suivi",
-        state is not None
-        and any(
-            isinstance(item, dict) and item.get("name") == "deblauncher"
-            for item in (state.get("containers") or [])
-        ),
-    ))
-    return resultats
-
-
-def verif_h415(_ctx):
+def verif_h416(_ctx):
     state = lire_etat()
     apps = _apps_paquet(state, "dl-test-app")
+    app = apps[0] if apps else None
     entrees = entrees_paquet("dl-test-app")
+    requete_ok, version = _version_paquet("deblauncher", "dl-test-app")
+    entree_valide = (
+        len(entrees) == 1
+        and _try_exec_executable(entrees[0])
+        and _exec_valide(entrees[0], "deblauncher", "dl-test-app")
+    )
+    if app is not None:
+        coherent = (
+            _statut_ok(app)
+            and requete_ok
+            and version != ""
+            and entree_valide
+        )
+        detail = (
+            "app présente : statut=%s, paquet=%s, entrées=%d"
+            % (
+                app.get("status"),
+                version if requete_ok else "requête impossible",
+                len(entrees),
+            )
+        )
+    else:
+        coherent = requete_ok and version == "" and len(entrees) == 0
+        detail = (
+            "app absente : paquet=%s, entrées=%d"
+            % (
+                (version if requete_ok else "requête impossible")
+                or "absent",
+                len(entrees),
+            )
+        )
     return [
         _v(
             "pending_operation vide après relancement",
@@ -957,6 +1068,32 @@ def verif_h415(_ctx):
             "pas d'entrée de menu en double",
             len(entrees) <= 1,
             "%d entrée(s)" % len(entrees),
+        ),
+        _v("état cohérent", coherent, detail),
+    ]
+
+
+def verif_h417(_ctx):
+    state = lire_etat()
+    app = app_par_paquet(state, "dl-test-app")
+    entrees = entrees_paquet("dl-test-app")
+    return [
+        _v(
+            "application dl-test-app installée",
+            _statut_ok(app),
+            "statut=%s" % (app.get("status") if app else "absente"),
+        ),
+        _v(
+            "une entrée de menu valide",
+            len(entrees) == 1
+            and _try_exec_executable(entrees[0])
+            and _exec_valide(entrees[0], "deblauncher", "dl-test-app"),
+            "%d entrée(s)" % len(entrees),
+        ),
+        _v(
+            "pending_operation vide",
+            _pending_vide(state),
+            str(state.get("pending_operation")) if state else "état illisible",
         ),
     ]
 
@@ -1134,7 +1271,7 @@ def verif_h57(_ctx):
     ]
 
 
-def verif_h417(_ctx):
+def verif_h418(_ctx):
     conteneurs = conteneurs_deblauncher()
     fichiers_desktop = sorted(APPLICATIONS_DIR.glob(DESKTOP_PATTERN))
     icones = _icones_restantes()
@@ -1207,7 +1344,7 @@ def apres_h410(_ctx, reponses):
             print("Restauration impossible du lanceur : %s" % erreur)
 
 
-def action_h414(_ctx):
+def action_h412(_ctx):
     if not STATE_PATH.is_file():
         print("state.json est déjà absent : rien à déplacer.")
     else:
@@ -1215,12 +1352,12 @@ def action_h414(_ctx):
         shutil.move(str(STATE_PATH), str(STATE_BACKUP_PATH))
         print("state.json déplacé vers %s" % STATE_BACKUP_PATH)
     _attendre_entree(
-        "Relancez DebLauncher, choisissez « Adopter » pour deblauncher, "
-        "puis appuyez sur Entrée."
+        "Relancez DebLauncher, choisissez « Adopter » pour les deux "
+        "conteneurs deblauncher et deblauncher-2, puis appuyez sur Entrée."
     )
 
 
-def action_h415(_ctx):
+def action_h416(_ctx):
     resultat = _commande(["flatpak", "kill", APP_ID], timeout=30)
     if resultat is None:
         print("Impossible de lancer « flatpak kill ».")
@@ -1235,6 +1372,15 @@ def action_h415(_ctx):
     _attendre_entree(
         "Relancez DebLauncher, attendez la fin de la reprise, "
         "puis appuyez sur Entrée."
+    )
+
+
+def action_avant_h417(_ctx):
+    state = lire_etat()
+    print("Action à faire : %s" % instruction_h417(state))
+    print(
+        "Pendant l'opération, essayez de fermer la fenêtre de DebLauncher, "
+        "puis attendez la fin de l'opération."
     )
 
 
@@ -1268,13 +1414,36 @@ def action_avant_h55(ctx):
         ctx["verrou"] = None
         return
     ctx["verrou"] = processus
+    ctx["verrou_debut"] = time.monotonic()
     time.sleep(0.5)
     print("Verrou du conteneur deblauncher pris pour 20 s.")
+
+
+def entree_h55(ctx):
+    processus = ctx.get("verrou")
+    debut = ctx.get("verrou_debut")
+    if processus is None or debut is None:
+        return
+    fin = debut + 20
+    while True:
+        restant = fin - time.monotonic()
+        if restant <= 0:
+            break
+        print("Verrou encore tenu : %d s" % int(restant + 0.999))
+        sys.stdout.flush()
+        time.sleep(min(5.0, restant))
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        processus.wait(timeout=2)
+    print("Verrou libéré : la fenêtre doit s'ouvrir maintenant")
+    sys.stdout.flush()
+    time.sleep(10)
 
 
 def apres_h55(ctx, _reponses):
     processus = ctx.get("verrou")
     if processus is None:
+        return
+    if processus.poll() is not None:
         return
     try:
         processus.wait(timeout=21)
@@ -1282,7 +1451,7 @@ def apres_h55(ctx, _reponses):
         processus.terminate()
         with contextlib.suppress(subprocess.TimeoutExpired):
             processus.wait(timeout=3)
-    print("Verrou libéré.")
+    print("Verrou libéré (filet de sécurité).")
 
 
 # ---------------------------------------------------------------------------
@@ -1290,7 +1459,7 @@ def apres_h55(ctx, _reponses):
 
 
 def _etape(identifiant, titre, faire, auto=None, questions=(),
-           notes=(), avant=None, entree=None, apres=None):
+           notes=(), notes_apres=(), avant=None, entree=None, apres=None):
     return {
         "id": identifiant,
         "titre": titre,
@@ -1298,6 +1467,7 @@ def _etape(identifiant, titre, faire, auto=None, questions=(),
         "auto": auto,
         "questions": list(questions),
         "notes": list(notes),
+        "notes_apres": list(notes_apres),
         "avant": avant,
         "entree": entree,
         "apres": apres,
@@ -1435,13 +1605,13 @@ ETAPES = [
     ),
     _etape(
         "H4.9",
-        "Réinstallation et version plus ancienne",
+        "Même version et version plus ancienne refusées",
         "1. Mettez à jour « DL Test App » avec %s (même version).\n"
         "2. Essayez ensuite avec %s (version plus ancienne)."
         % (_chemin_deb("app2"), _chemin_deb("app09")),
         auto=verif_h49,
         questions=[
-            "La même version a-t-elle été proposée en réinstallation ?",
+            "La 2.0 (même version) a-t-elle été refusée avec un message ?",
             "La 0.9 a-t-elle été refusée avec un message ?",
         ],
     ),
@@ -1470,55 +1640,82 @@ ETAPES = [
     ),
     _etape(
         "H4.12",
-        "Désinstaller avec les données",
-        "Désinstallez « DL Test App » en cochant "
-        "~/.config/dl-test-app.",
+        "Conteneurs orphelins",
+        "1. Fermez DebLauncher.\n"
+        "2. Appuyez sur Entrée : l'outil déplace state.json vers %s\n"
+        "3. Relancez DebLauncher et choisissez « Adopter » pour les deux "
+        "conteneurs deblauncher et deblauncher-2." % STATE_BACKUP_PATH,
         auto=verif_h412,
+        questions=[
+            "La fenêtre des conteneurs orphelins montrait-elle les deux "
+            "conteneurs ?",
+        ],
+        notes=[
+            "dl-test-cache et dl-test-cli n'ont pas d'entrée de menu : "
+            "l'adoption ne peut pas les retrouver. C'est une limite connue "
+            "(voir ROADMAP, Reprise d'un état perdu).",
+        ],
+        entree=action_h412,
     ),
     _etape(
         "H4.13",
-        "Dernière application d'un conteneur",
-        "Désinstallez « DL Test Conflit ».",
-        auto=verif_h413,
+        "Réinstaller une application récupérée",
+        "1. Sur la ligne « DL Test App » (marquée à réparer), cliquez sur "
+        "« Réinstaller ».\n"
+        "2. Choisissez %s\n"
+        "3. Acceptez." % _chemin_deb("app2"),
+        auto=verif_h413_reinstalle,
+        questions=[
+            "Le plan proposé était-il bien une réinstallation de la même "
+            "version ?",
+        ],
     ),
     _etape(
         "H4.14",
-        "Conteneurs orphelins",
-        "1. Fermez DebLauncher.\n"
-        "2. Appuyez sur Entrée : l'outil déplace state.json vers "
-        "%s\n"
-        "3. Relancez DebLauncher et choisissez « Adopter » pour "
-        "deblauncher." % STATE_BACKUP_PATH,
+        "Désinstaller avec les données",
+        "Désinstallez « DL Test App » en cochant "
+        "~/.config/dl-test-app.",
         auto=verif_h414,
-        questions=[
-            "La fenêtre des conteneurs orphelins s'est-elle affichée ?",
-        ],
-        entree=action_h414,
     ),
     _etape(
         "H4.15",
-        "Interruption pendant une installation",
-        "1. Réinstallez %s\n"
-        "2. Dès que l'installation est en cours (barre ou bannière "
-        "d'opération), appuyez sur Entrée : l'outil lance flatpak kill.\n"
-        "3. Relancez ensuite DebLauncher." % _chemin_deb("app1"),
+        "Dernière application d'un conteneur",
+        "Désinstallez « DL Test Conflit ».",
         auto=verif_h415,
+    ),
+    _etape(
+        "H4.16",
+        "Interruption pendant une installation",
+        "1. Cliquez sur « Installer un .deb… » et choisissez %s\n"
+        "2. Quand le plan d'installation s'affiche, cliquez sur le bouton "
+        "qui confirme l'installation, puis appuyez tout de suite sur Entrée "
+        "ici : l'outil coupe DebLauncher.\n"
+        "3. Relancez DebLauncher et attendez la fin de la reprise."
+        % _chemin_deb("app1"),
+        auto=verif_h416,
         questions=[
             "DebLauncher a-t-il signalé la reprise de l'opération "
             "interrompue ?",
         ],
-        entree=action_h415,
+        notes_apres=[
+            "Si l'installation s'est terminée avant la coupure, l'essai ne "
+            "prouve rien : recommencez l'étape (désinstallez DL Test App "
+            "d'abord).",
+        ],
+        entree=action_h416,
     ),
     _etape(
-        "H4.16",
+        "H4.17",
         "Fermeture pendant une opération",
-        "Lancez une mise à jour ou une installation, puis essayez de "
-        "fermer la fenêtre pendant que l'opération tourne. Attendez la "
-        "fin de l'opération.",
+        "Lancez l'opération indiquée ci-dessus, essayez de fermer la "
+        "fenêtre pendant qu'elle tourne, puis attendez la fin de "
+        "l'opération.",
+        auto=verif_h417,
         questions=[
             "La fermeture a-t-elle été refusée tant que l'opération "
             "n'était pas finie ?",
         ],
+        avant=action_avant_h417,
     ),
     _etape(
         "H5.1",
@@ -1558,13 +1755,17 @@ ETAPES = [
     _etape(
         "H5.5",
         "Verrou occupé",
-        "L'outil prend le verrou du conteneur pendant 20 s. Pendant ce "
-        "temps, lancez « DL Test App » depuis le menu.",
+        "Lancez « DL Test App » depuis le menu, puis appuyez tout de suite "
+        "sur Entrée. La fenêtre ne doit pas s'ouvrir pendant le compte à "
+        "rebours.",
         questions=[
-            "La fenêtre s'est-elle ouverte seulement après la libération "
-            "du verrou, sans erreur ?",
+            "La fenêtre est-elle restée fermée pendant le compte à "
+            "rebours ?",
+            "S'est-elle ouverte après « Verrou libéré », sans message "
+            "d'erreur ?",
         ],
         avant=action_avant_h55,
+        entree=entree_h55,
         apres=apres_h55,
     ),
     _etape(
@@ -1590,11 +1791,11 @@ ETAPES = [
         ],
     ),
     _etape(
-        "H4.17",
+        "H4.18",
         "Supprimer tout",
         "Dans DebLauncher : menu → « Supprimer DebLauncher et tout ce qu'il "
         "a créé… », cochez les dossiers de données proposés, puis confirmez.",
-        auto=verif_h417,
+        auto=verif_h418,
     ),
 ]
 
@@ -1894,6 +2095,9 @@ def _executer_etape(etape, index, total, ctx, resultats_par_id):
         if choix.startswith("q") or choix == "":
             return "quitter"
         print("Réponse inconnue : r, c ou q.")
+
+    for note in etape.get("notes_apres") or []:
+        print("Note : %s" % note)
 
     questions = []
     for texte in etape["questions"]:

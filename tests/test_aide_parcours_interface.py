@@ -25,6 +25,54 @@ class ListeEtapesTest(unittest.TestCase):
                 self.assertIsInstance(etape["questions"], list)
                 self.assertIsInstance(etape["notes"], list)
 
+    def test_orphelins_avant_les_desinstallations(self):
+        identifiants = [etape["id"] for etape in parcours.ETAPES]
+        index_orphelins = identifiants.index("H4.12")
+        self.assertLess(index_orphelins, identifiants.index("H4.14"))
+        self.assertLess(index_orphelins, identifiants.index("H4.15"))
+        self.assertEqual(
+            parcours.ETAPES_PAR_ID["H4.12"]["titre"],
+            "Conteneurs orphelins",
+        )
+        self.assertIn("H4.13", identifiants)
+        self.assertEqual(
+            parcours.ETAPES_PAR_ID["H4.13"]["titre"],
+            "Réinstaller une application récupérée",
+        )
+
+    def test_instruction_h417_donne_le_bon_deb(self):
+        self.assertIn(
+            "dl-test-app_1.0_all.deb",
+            parcours.instruction_h417({"apps": []}),
+        )
+        installee = {
+            "apps": [
+                {
+                    "package_name": "dl-test-app",
+                    "version": "1.0",
+                    "status": "ok",
+                    "repair_reason": "",
+                }
+            ]
+        }
+        self.assertIn(
+            "dl-test-app_2.0_all.deb",
+            parcours.instruction_h417(installee),
+        )
+        a_reparer = {
+            "apps": [
+                {
+                    "package_name": "dl-test-app",
+                    "version": "2.0",
+                    "status": "needs_repair",
+                    "repair_reason": "recovered",
+                }
+            ]
+        }
+        texte = parcours.instruction_h417(a_reparer)
+        self.assertIn("Réinstaller", texte)
+        self.assertIn("dl-test-app_2.0_all.deb", texte)
+
     def test_depuis_inconnu_echoue_avec_message(self):
         sortie = io.StringIO()
         with contextlib.redirect_stderr(sortie), \
