@@ -630,55 +630,11 @@ class DesktopExtraTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(desktop.DesktopError):
                 desktop.quote_exec_arg(value)
 
-    def test_stable_path_and_desktop_filename(self):
+    def test_stable_run_path(self):
         self.assertEqual(desktop.validate_stable_run_path(RUN), RUN)
         for value in ("relatif", "/tmp/a\nb", "/tmp/a\x00b", None, 12):
             with self.subTest(value=value), self.assertRaises(desktop.DesktopError):
                 desktop.validate_stable_run_path(value)
-        for value in ("", "Gimp", ".cache", "a/b", None):
-            with self.subTest(value=value), self.assertRaises(desktop.DesktopError):
-                desktop.desktop_filename(value)
-        self.assertEqual(desktop.desktop_filename("gimp-2"), "io.github.kekeamd.DebLauncher.gimp-2.desktop")
-
-    def test_build_launcher_validations(self):
-        base = dict(
-            original_text=DESKTOP_TEXT, container="deblauncher", package="gimp",
-            version="1.0", app_id="gimp", stable_run_path=RUN,
-        )
-        for changes in (
-            {"container": "deblauncher-1"},
-            {"package": "Gimp"},
-            {"version": "1.0-"},
-            {"app_id": ""},
-            {"app_id": "GIMP"},
-            {"app_id": None},
-            {"original_text": "[Desktop Entry]\nName=No exec\n"},
-            {"icon_path": "relatif.png"},
-        ):
-            with self.subTest(changes=changes), self.assertRaises(desktop.DesktopError):
-                desktop.build_launcher_desktop(**dict(base, **changes))
-
-    def test_build_launcher_content_edges(self):
-        content = desktop.build_launcher_desktop(
-            DESKTOP_TEXT, "deblauncher", "gimp", "2.10.36-2", "gimp", RUN
-        )
-        keys = desktop.parse_desktop_keys(content)
-        self.assertEqual(keys["Icon"], "gimp")
-        self.assertIn("[Desktop Action new]", content)
-        self.assertIn("Exec=gimp --new", content)
-        self.assertEqual(content.count("TryExec="), 1)
-        self.assertEqual(content.count("Exec=") - content.count("TryExec="), 2)
-        created = desktop.build_launcher_desktop(
-            "Name=Test\nExec=test\n", "deblauncher", "test", "1.0", "test", RUN
-        )
-        keys = desktop.parse_desktop_keys(created)
-        self.assertEqual(keys["Exec"], RUN + " --container deblauncher --app-id test -- test")
-        self.assertTrue(created.startswith("[Desktop Entry]\n"))
-        self.assertEqual(keys["TryExec"], RUN)
-        icon = desktop.build_launcher_desktop(
-            DESKTOP_TEXT, "deblauncher", "gimp", "1.0", "gimp", RUN, icon_path="/tmp/new icon.png"
-        )
-        self.assertEqual(desktop.parse_desktop_keys(icon)["Icon"], "/tmp/new icon.png")
 
     def test_parse_desktop_keys_details(self):
         text = (

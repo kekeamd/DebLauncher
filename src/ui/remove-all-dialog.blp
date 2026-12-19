@@ -1,5 +1,5 @@
 // Fichier réalisé avec une assistance IA.
-// Suppression totale : exemple statique, sans fonctionnalités.
+// Suppression totale : résumé rempli à partir du plan du contrôleur.
 
 using Gtk 4.0;
 using Adw 1;
@@ -33,46 +33,14 @@ template $RemoveAllDialog : Adw.Dialog {
     content: Adw.PreferencesPage {
       vexpand: true;
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup summary_group {
         title: _("Permanent removal");
         description: _("Applications, containers, menu entries and icons created by DebLauncher are removed. Only the checked data folders are deleted. A container without the DebLauncher label is never touched.");
-
-        Adw.ActionRow {
-          title: _("Applications");
-          subtitle: "2";
-        }
-        Adw.ActionRow {
-          title: _("Containers");
-          subtitle: _("deblauncher, deblauncher-2, deblauncher-3 — 1 untracked");
-        }
-        Adw.ActionRow {
-          title: _("Menu entries and icons");
-          subtitle: "3";
-        }
       }
 
-      Adw.PreferencesGroup {
+      Adw.PreferencesGroup data_group {
         title: _("Application data");
         description: _("Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion.");
-
-        Adw.ActionRow {
-          title: "~/.config/Code";
-          subtitle: _("120.3 MB — last modified on 14/12/2026");
-          [prefix]
-          Gtk.CheckButton {
-            valign: center;
-            active: false;
-          }
-        }
-        Adw.ActionRow {
-          title: "~/.config/obsidian";
-          subtitle: _("8.1 MB — last modified on 13/12/2026");
-          [prefix]
-          Gtk.CheckButton {
-            valign: center;
-            active: false;
-          }
-        }
       }
 
       Adw.PreferencesGroup {

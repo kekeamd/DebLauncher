@@ -11,3 +11,11 @@ src/ui/settings-dialog.blp
 src/ui/uninstall-dialog.blp
 src/ui/update-plan-dialog.blp
 src/ui/window.blp
+src/deblauncher/application.py
+src/deblauncher/dialogs.py
+src/deblauncher/window.py
+src/deblauncher/ui_model.py
+src/deblauncher/ui_messages.py
+src/deblauncher/controller_common.py
+src/deblauncher/controller_apps.py
+src/deblauncher/controller_install.py

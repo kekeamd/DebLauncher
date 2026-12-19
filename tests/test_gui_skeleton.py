@@ -23,6 +23,8 @@ HANDLER_RE = re.compile(r"=> \$(\w+)\(\)")
 ACTION_RE = re.compile(r'action: "win\.(\w+)"')
 MSGID_RE = re.compile(r'_\("((?:[^"\\]|\\.)*)"\)')
 
+PY_MSGID_RE = MSGID_RE
+
 # Fichiers sans en-tête : le texte officiel de la licence GPL ne doit pas changer.
 HEADER_EXEMPT = {"LICENSE"}
 
@@ -273,6 +275,10 @@ class GuiSkeletonTest(unittest.TestCase):
             for msgid in MSGID_RE.findall(read(path)):
                 if msgid not in msgids:
                     msgids.append(msgid)
+        for path in python_source_files():
+            for msgid in PY_MSGID_RE.findall(read(path)):
+                if msgid not in msgids:
+                    msgids.append(msgid)
 
         entries, duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))
         entries.pop("", None)
@@ -283,6 +289,42 @@ class GuiSkeletonTest(unittest.TestCase):
             [],
         )
         self.assertIn("fr", read(os.path.join(ROOT, "po", "LINGUAS")).split())
+
+    def test_close_request_guard_and_translations(self):
+        """La fermeture est refusée pendant une opération, avec un message traduit."""
+        window_source = read(os.path.join(SRC_PY, "window.py"))
+        self.assertIn(
+            'self.connect("close-request", self._on_close_request)', window_source
+        )
+        self.assertIn('_("Operation in progress")', window_source)
+        self.assertIn(
+            '_("Wait for the current operation to finish before closing DebLauncher.")',
+            window_source,
+        )
+        entries, _duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))
+        self.assertEqual(entries.get("Operation in progress"), "Opération en cours")
+        self.assertEqual(
+            entries.get(
+                "Wait for the current operation to finish before closing DebLauncher."
+            ),
+            "Attendez la fin de l'opération en cours avant de fermer DebLauncher.",
+        )
+
+    def test_controller_messages_are_translated(self):
+        """Chaque message du contrôleur a sa traduction dans po/fr.po."""
+        entries, _duplicates = parse_po(os.path.join(ROOT, "po", "fr.po"))
+        msgids = []
+        for name in (
+            "controller_common.py",
+            "controller_apps.py",
+            "controller_install.py",
+        ):
+            for msgid in PY_MSGID_RE.findall(read(os.path.join(SRC_PY, name))):
+                if msgid not in msgids:
+                    msgids.append(msgid)
+        self.assertTrue(msgids)
+        missing = [msgid for msgid in msgids if not entries.get(msgid)]
+        self.assertEqual(missing, [])
 
     def test_python_sources_compile(self):
         """Les sources Python sont syntaxiquement valides."""

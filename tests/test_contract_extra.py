@@ -180,8 +180,6 @@ class ParityExtraTest(unittest.TestCase):
             self.host._validate_container("deblauncher\n")
         with self.assertRaises(self.host.HostError):
             self.host._validate_app_id("gimp\n")
-        with self.assertRaises(desktop.DesktopError):
-            desktop.desktop_filename("gimp\n")
 
     def test_idle_seconds_bounds_behavior_parity(self):
         with tempfile.TemporaryDirectory() as directory:

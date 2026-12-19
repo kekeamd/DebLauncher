@@ -125,7 +125,7 @@ Le même contrôle est fait automatiquement par `python3 tests/aide_tests_hote.p
 
 ### H2 — Réarmement de la minuterie depuis le service en cours
 
-Sans interface, rien ne crée le conteneur étiqueté ni n'arme la minuterie. Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
+Ces commandes se lancent **sur l'hôte**, pas dans le Flatpak :
 
 ```bash
 HOST="$(dirname "$(flatpak info --show-location io.github.kekeamd.DebLauncher)")/active/files/bin/deblauncher-host"
@@ -211,9 +211,9 @@ python3 tests/aide_test_h6.py nettoyer
 
 L'outil supprime les entrées de menu de test, retire les entrées du test dans `state.json`, arrête les minuteries restantes et supprime le conteneur `deblauncher`, sans passer par le Flatpak. Réinstaller ensuite le Flatpak pour les autres tests.
 
-## 3. Tests à faire après le branchement de l'interface
+## 3. Tests de l'interface reliée au contrôleur
 
-Ces tests demandent que l'interface soit reliée au contrôleur, ce qui n'est pas encore le cas dans l'état actuel du projet. Ils sont à faire dès que l'interface est branchée.
+Ces tests vérifient le comportement réel de l'interface reliée au contrôleur. Ils demandent une machine avec GTK4, Libadwaita, Flatpak, Distrobox, Podman et une session systemd utilisateur.
 
 ### H1 (suite) — Appel réel du pont et écran d'erreur
 
@@ -241,6 +241,7 @@ Ces tests demandent que l'interface soit reliée au contrôleur, ce qui n'est pa
 - [ ] Rendre un conteneur étiqueté non suivi (sauvegarder puis retirer `~/.var/app/io.github.kekeamd.DebLauncher/state.json`), relancer DebLauncher, puis choisir Adopter, Supprimer ou Ignorer et vérifier le résultat.
 - [ ] Vérifier qu'un conteneur de secours vide est supprimé tout de suite, sauf s'il est encore utilisé ; dans ce cas, vérifier que la suppression est retentée à la reprise.
 - [ ] Interrompre une opération en cours, puis relancer DebLauncher. Vérifier l'annulation ou la reprise annoncée par le journal et l'absence de doublon.
+- [ ] Pendant une installation, fermer la fenêtre → elle reste ouverte et un message demande d'attendre.
 
 ### H5 — Minuterie, lancement et arrêt d'un conteneur
 

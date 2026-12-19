@@ -19,6 +19,7 @@ Les erreurs connues sont présentées à l'interface avec `ControllerError`.
 import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from gettext import gettext as _
 import os
 import re
 import shutil
@@ -137,6 +138,14 @@ def _result_text(result):
     return (str(result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")).strip()
 
 
+def _host_error_detail(error):
+    """Place le texte de l'hôte devant le détail existant."""
+    text = str(error)
+    if error.detail:
+        return text + "\n" + error.detail
+    return text
+
+
 class ControllerError(RuntimeError):
     """Erreur connue du contrôleur, présentable à l'utilisateur."""
 
@@ -234,11 +243,11 @@ class ControllerBase:
 
     def _ensure_writable(self):
         if self.state is None:
-            raise ControllerError("not_started", "Le contrôleur n'est pas démarré.")
+            raise ControllerError("not_started", _("The controller is not started."))
         if self.readonly:
             raise ControllerError(
                 "readonly_state",
-                "L'état local a été écrit par une version plus récente de DebLauncher.",
+                _("The local state was written by a newer version of DebLauncher."),
             )
 
     def _pending_remaining_fields(self, pending):
@@ -267,8 +276,11 @@ class ControllerBase:
         ]
         if not parts:
             parts.append(
-                "type %s, étape %s"
-                % (pending.get("type", "inconnu"), pending.get("step", "inconnue"))
+                _("type %s, step %s")
+                % (
+                    pending.get("type", _("unknown")),
+                    pending.get("step", _("unknown")),
+                )
             )
         return " ; ".join(parts)
 
@@ -320,7 +332,7 @@ class ControllerBase:
         return {
             "type": str(pending.get("type") or ""),
             "step": str(pending.get("step") or ""),
-            "message": "Une opération interrompue reste à terminer : %s." % detail,
+            "message": _("An interrupted operation is still pending: %s.") % detail,
             "remaining": self._pending_remaining_fields(pending),
         }
 
@@ -331,7 +343,11 @@ class ControllerBase:
         try:
             lock.acquire()
         except OperationBusy as error:
-            raise ControllerError("operation_busy", str(error)) from error
+            raise ControllerError(
+                "operation_busy",
+                _("An operation is already in progress."),
+                str(error),
+            ) from error
         try:
             if resume_pending:
                 pending = self.state.get("pending_operation")
@@ -342,7 +358,7 @@ class ControllerBase:
                         detail = self._pending_remaining_detail(pending)
                         raise ControllerError(
                             "operation_pending",
-                            "Une opération interrompue reste à terminer : %s."
+                            _("An interrupted operation is still pending: %s.")
                             % detail,
                             detail,
                         )
@@ -354,7 +370,11 @@ class ControllerBase:
         try:
             return self.host.call(command, payload or {})
         except HostBridgeError as error:
-            raise ControllerError(error.code, str(error), error.detail) from error
+            raise ControllerError(
+                error.code,
+                _("The host helper reported an error."),
+                _host_error_detail(error),
+            ) from error
 
     def _container_has_active_references(self, container):
         """Indique si une référence active utilise le conteneur."""
@@ -425,12 +445,12 @@ class ControllerBase:
         for app in self.state.get("apps", []):
             if app.get("id") == app_id:
                 return app
-        raise ControllerError("app_not_found", "Application inconnue : %s" % app_id)
+        raise ControllerError("app_not_found", _("Unknown application: %s") % app_id)
 
     @staticmethod
     def _validate_app_id(app_id):
         if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
-            raise ControllerError("invalid_argument", "Identifiant d'application invalide.")
+            raise ControllerError("invalid_argument", _("Invalid application identifier."))
 
     def _work_dir(self):
         path = os.path.join(self.data_dir, "work")
@@ -439,15 +459,21 @@ class ControllerBase:
 
     def _validate_source(self, source_path):
         if not isinstance(source_path, str) or not source_path:
-            raise ControllerError("invalid_deb", "Fichier .deb invalide.")
+            raise ControllerError("invalid_deb", _("Invalid .deb file."))
         try:
             info = os.lstat(source_path)
         except OSError as error:
-            raise ControllerError("invalid_deb", "Fichier .deb introuvable.", str(error)) from error
+            raise ControllerError(
+                "invalid_deb",
+                _("The .deb file was not found."),
+                str(error),
+            ) from error
         if not stat.S_ISREG(info.st_mode):
-            raise ControllerError("invalid_deb", "Le fichier .deb doit être un fichier régulier.")
+            raise ControllerError(
+                "invalid_deb", _("The .deb file must be a regular file.")
+            )
         if info.st_mode & 0o444 == 0 or not os.access(source_path, os.R_OK):
-            raise ControllerError("invalid_deb", "Le fichier .deb n'est pas lisible.")
+            raise ControllerError("invalid_deb", _("The .deb file is not readable."))
 
     def _copy_to_work(self, source_path):
         work_dir = self._work_dir()
@@ -460,7 +486,11 @@ class ControllerBase:
                 os.unlink(temporary)
             except OSError:
                 pass
-            raise ControllerError("invalid_deb", "Impossible de copier le fichier .deb.", str(error)) from error
+            raise ControllerError(
+                "invalid_deb",
+                _("The .deb file could not be copied."),
+                str(error),
+            ) from error
         return temporary
 
     def _cleanup_work(self, temporary=None):

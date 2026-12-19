@@ -26,6 +26,8 @@ py.install_sources(
   'deblauncher/dialogs.py',
   'deblauncher/main.py',
   'deblauncher/prerequisites_window.py',
+  'deblauncher/ui_messages.py',
+  'deblauncher/ui_model.py',
   'deblauncher/window.py',
   subdir: 'deblauncher',
 )

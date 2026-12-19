@@ -1,5 +1,5 @@
 // Fichier réalisé avec une assistance IA.
-// Réglages : interface de démonstration, sans fonctionnalités.
+// Réglages : durée d'inactivité et association des fichiers .deb.
 
 using Gtk 4.0;
 using Adw 1;
@@ -31,7 +31,7 @@ template $SettingsDialog : Adw.PreferencesDialog {
     Adw.PreferencesGroup {
       title: _(".deb files");
 
-      Adw.SwitchRow {
+      Adw.SwitchRow deb_association_switch {
         title: _("Associate .deb files with DebLauncher");
         subtitle: _("Open DebLauncher when you double-click a .deb file.");
         active: false;

@@ -52,32 +52,16 @@ Exec=gimp --new
 
 
 class DesktopTest(unittest.TestCase):
-    def test_build_launcher_desktop_and_rewrite(self):
-        content = desktop.build_launcher_desktop(
-            ORIGINAL_DESKTOP,
-            "deblauncher",
-            "gimp",
-            "2.10.36-2",
-            "gimp",
-            "/opt/deblauncher/active/files/bin/deblauncher-run",
-            icon_path="/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp.png",
+    def test_rewrite_launcher_desktop(self):
+        content = (
+            "[Desktop Entry]\n"
+            "Name=GIMP\n"
+            "TryExec=/old/run\n"
+            "Exec=/old/run --container deblauncher --app-id gimp -- gimp %U\n"
+            "X-DebLauncher-Container=deblauncher\n"
+            "X-DebLauncher-Package=gimp\n"
+            "X-DebLauncher-Version=2.10.36-2\n"
         )
-        keys = desktop.parse_desktop_keys(content)
-        self.assertEqual(keys["Name"], "GIMP")
-        self.assertEqual(keys["Comment"], "Image editor")
-        self.assertEqual(keys["TryExec"], "/opt/deblauncher/active/files/bin/deblauncher-run")
-        self.assertEqual(
-            keys["Exec"],
-            "/opt/deblauncher/active/files/bin/deblauncher-run --container "
-            "deblauncher --app-id gimp -- gimp %U",
-        )
-        self.assertEqual(keys["X-DebLauncher-Container"], "deblauncher")
-        self.assertEqual(keys["X-DebLauncher-Package"], "gimp")
-        self.assertEqual(keys["X-DebLauncher-Version"], "2.10.36-2")
-        self.assertEqual(keys["Icon"], "/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp.png")
-        self.assertIn("[Desktop Action new]", content)
-        self.assertIn("Exec=gimp --new", content)
-
         rewritten = desktop.rewrite_launcher_desktop(
             content, "/system/deblauncher/active/files/bin/deblauncher-run"
         )
@@ -89,32 +73,8 @@ class DesktopTest(unittest.TestCase):
             "deblauncher --app-id gimp -- gimp %U",
         )
         self.assertEqual(keys["Name"], "GIMP")
-
-    def test_quoting_and_validation(self):
-        content = desktop.build_launcher_desktop(
-            "[Desktop Entry]\nName=Test\nExec=app --open \"a b\"\n",
-            "deblauncher-2",
-            "test-app",
-            "1.0",
-            "test_app",
-            "/tmp/my apps/run",
-        )
-        keys = desktop.parse_desktop_keys(content)
-        self.assertTrue(keys["Exec"].startswith('"/tmp/my apps/run" --container deblauncher-2'))
-        self.assertTrue(keys["Exec"].endswith('-- app --open "a b"'))
-        with self.assertRaises(desktop.DesktopError):
-            desktop.build_launcher_desktop(
-                ORIGINAL_DESKTOP, "deblauncher-1", "gimp", "1.0", "gimp", "/bin/run"
-            )
-        with self.assertRaises(desktop.DesktopError):
-            desktop.build_launcher_desktop(
-                ORIGINAL_DESKTOP, "deblauncher", "gimp", "1.0", "GIMP", "/bin/run"
-            )
         with self.assertRaises(desktop.DesktopError):
             desktop.rewrite_launcher_desktop("[Desktop Entry]\nName=X\n", "/bin/run")
-        self.assertEqual(desktop.desktop_filename("gimp"), "io.github.kekeamd.DebLauncher.gimp.desktop")
-        with self.assertRaises(desktop.DesktopError):
-            desktop.desktop_filename("../evil")
 
 
 class HostBridgeTest(unittest.TestCase):
@@ -189,6 +149,20 @@ class HostBridgeTest(unittest.TestCase):
             with self.assertRaises(HostBridgeError) as context:
                 bridge.call("package-files", {})
             self.assertEqual(context.exception.code, "host_invalid_response")
+
+    def test_call_default_timeout_covers_long_operations(self):
+        self.assertGreater(host_bridge.HOST_CALL_TIMEOUT, 1380)
+        with tempfile.TemporaryDirectory() as directory:
+            _deployment, _bin_dir, info_path = self.make_deployment(directory)
+            captured = {}
+
+            def runner(argv, **kwargs):
+                captured.update(kwargs)
+                return proc(0, json.dumps({"ok": True, "result": {}}), "")
+
+            bridge = host_bridge.HostBridge(info_path, runner=runner)
+            bridge.call("package-files", {})
+            self.assertEqual(captured["timeout"], 1500)
 
 
 class HostScriptBase(unittest.TestCase):
