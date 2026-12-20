@@ -31,6 +31,7 @@ APPLICATIONS_DIR = Path.home() / ".local" / "share" / "applications"
 CACHE_DIR = Path.home() / ".cache" / "deblauncher-tests"
 DEBS_DIR = CACHE_DIR / "debs"
 REPORT_PATH = CACHE_DIR / "rapport-parcours.md"
+REPORT_LINK_PATH = Path(__file__).resolve().parent / "rapport-parcours.md"
 REPORT_DATA_PATH = CACHE_DIR / "rapport-parcours.json"
 STATE_BACKUP_PATH = CACHE_DIR / "state-sauvegarde.json"
 DESKTOP_BACKUP_NAME = "desktop-sauvegarde.desktop"
@@ -542,6 +543,32 @@ def ecrire_rapport(chemin, resultats, date_texte=None):
     return texte
 
 
+def creer_raccourci_rapport(lien=REPORT_LINK_PATH, cible=REPORT_PATH):
+    """Crée un lien symbolique vers le rapport, sans rien casser."""
+    lien = Path(lien)
+    cible = Path(cible)
+    try:
+        if lien.is_symlink():
+            actuelle = Path(os.readlink(lien))
+            if not actuelle.is_absolute():
+                actuelle = lien.parent / actuelle
+            if actuelle.resolve() == cible.resolve():
+                return
+            lien.unlink()
+        elif lien.exists():
+            print(
+                "Avertissement : %s existe et n'est pas un lien symbolique. "
+                "Le raccourci n'est pas créé." % lien
+            )
+            return
+        os.symlink(cible, lien)
+    except OSError as erreur:
+        print(
+            "Avertissement : impossible de créer le raccourci %s : %s"
+            % (lien, erreur)
+        )
+
+
 def _charger_resultats():
     try:
         donnees = json.loads(REPORT_DATA_PATH.read_text(encoding="utf-8"))
@@ -571,6 +598,7 @@ def _sauver_resultats(resultats_par_id):
         if identifiant not in ordre:
             resultats.append(resultats_par_id[identifiant])
     ecrire_rapport(REPORT_PATH, resultats)
+    creer_raccourci_rapport()
 
 
 # ---------------------------------------------------------------------------
@@ -2265,6 +2293,7 @@ def command_demarrer(args):
         )
     )
     print("Rapport : %s" % REPORT_PATH)
+    print("Raccourci : tests/rapport-parcours.md")
     return 0
 
 

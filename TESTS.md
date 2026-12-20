@@ -315,7 +315,7 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 ~/.cache/deblauncher-tests/rapport-parcours.md
 ```
 
-Le rapport contient la date, puis chaque étape avec ses vérifications et les commentaires. En cas d'échec, envoyer ce rapport et la sortie complète de l'outil.
+Le rapport contient la date, puis chaque étape avec ses vérifications et les commentaires. Le rapport est aussi accessible par le raccourci `tests/rapport-parcours.md`. En cas d'échec, envoyer ce rapport et la sortie complète de l'outil.
 
 ## Annexes
 

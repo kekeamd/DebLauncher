@@ -182,5 +182,57 @@ class RapportTest(unittest.TestCase):
         self.assertIn("Commentaire : commentaire 1", texte)
 
 
+class RaccourciRapportTest(unittest.TestCase):
+    def test_lien_cree_vers_la_cible(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            cible = dossier / "rapport.md"
+            cible.write_text("rapport", encoding="utf-8")
+            lien = dossier / "raccourci.md"
+            parcours.creer_raccourci_rapport(lien=lien, cible=cible)
+            self.assertTrue(lien.is_symlink())
+            self.assertEqual(lien.resolve(), cible.resolve())
+
+    def test_deuxieme_appel_ne_change_rien(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            cible = dossier / "rapport.md"
+            cible.write_text("rapport", encoding="utf-8")
+            lien = dossier / "raccourci.md"
+            parcours.creer_raccourci_rapport(lien=lien, cible=cible)
+            avant = os.lstat(lien)
+            parcours.creer_raccourci_rapport(lien=lien, cible=cible)
+            apres = os.lstat(lien)
+            self.assertEqual(avant.st_ino, apres.st_ino)
+            self.assertEqual(os.readlink(lien), str(cible))
+
+    def test_lien_vers_autre_cible_est_remplace(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            autre = dossier / "autre.md"
+            autre.write_text("autre", encoding="utf-8")
+            cible = dossier / "rapport.md"
+            cible.write_text("rapport", encoding="utf-8")
+            lien = dossier / "raccourci.md"
+            os.symlink(autre, lien)
+            parcours.creer_raccourci_rapport(lien=lien, cible=cible)
+            self.assertTrue(lien.is_symlink())
+            self.assertEqual(lien.resolve(), cible.resolve())
+
+    def test_vrai_fichier_non_modifie(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            cible = dossier / "rapport.md"
+            cible.write_text("rapport", encoding="utf-8")
+            lien = dossier / "raccourci.md"
+            lien.write_text("contenu conservé", encoding="utf-8")
+            sortie = io.StringIO()
+            with contextlib.redirect_stdout(sortie):
+                parcours.creer_raccourci_rapport(lien=lien, cible=cible)
+            self.assertFalse(lien.is_symlink())
+            self.assertEqual(lien.read_text(encoding="utf-8"), "contenu conservé")
+            self.assertIn("Avertissement", sortie.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
