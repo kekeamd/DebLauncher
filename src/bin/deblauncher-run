@@ -31,6 +31,47 @@ MAX_IDLE_SECONDS = 3600
 IDLE_TIMER_PREFIX = "deblauncher-idle-"
 IDLE_TIMER_SEPARATOR = "--"
 
+FRENCH_MESSAGES = {
+    "An operation is in progress on this container or this application, try again later.": "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard.",
+    "Invalid launcher: missing container name.": "Lanceur invalide : nom de conteneur manquant.",
+    "Invalid launcher: invalid container name.": "Lanceur invalide : nom de conteneur invalide.",
+    "Invalid launcher: missing application identifier.": "Lanceur invalide : identifiant d'application manquant.",
+    "Invalid launcher: invalid application identifier.": "Lanceur invalide : identifiant d'application invalide.",
+    "Invalid launcher: missing command.": "Lanceur invalide : commande manquante.",
+    "The container is stopping, the application will start next.": "Le conteneur s'arrête, l'application démarrera ensuite.",
+    "The container is busy, try again shortly.": "Le conteneur est occupé, réessayez dans un instant.",
+    "Cannot record the application launch.": "Impossible d'enregistrer le lancement de l'application.",
+    "Cannot start the container: %s": "Impossible de démarrer le conteneur : %s",
+    "Cannot start the container%s": "Impossible de démarrer le conteneur%s",
+    "Cannot launch the application: %s": "Impossible de lancer l'application : %s",
+    "The application closed unexpectedly (code %d).": "L'application s'est fermée de façon inattendue (code %d).",
+}
+
+
+def _lang_is_french():
+    """Indique si la langue choisie est le français, comme gettext."""
+    locale = ""
+    for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(name, "")
+        if value:
+            locale = value
+            break
+    if not locale or locale in ("C", "POSIX"):
+        return False
+    language = os.environ.get("LANGUAGE", "")
+    if language:
+        first = language.split(":")[0]
+        if first:
+            locale = first
+    return locale.lower().startswith("fr")
+
+
+def _t(message):
+    """Renvoie le message dans la langue du système."""
+    if _lang_is_french():
+        return FRENCH_MESSAGES.get(message, message)
+    return message
+
 
 def _data_dir():
     override = os.environ.get("DEBLAUNCHER_DATA_DIR")
@@ -261,7 +302,7 @@ def _operation_blocks_launch(container, app_id):
 def _abort_if_operation(container, app_id):
     if _operation_blocks_launch(container, app_id):
         _notify(
-            "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard."
+            _t("An operation is in progress on this container or this application, try again later.")
         )
         return True
     return False
@@ -353,19 +394,19 @@ def _parse_args(argv):
         print("Argument inconnu : %s" % value, file=sys.stderr)
         return None
     if container is None:
-        _notify("Lanceur invalide : nom de conteneur manquant.")
+        _notify(_t("Invalid launcher: missing container name."))
         return None
     if CONTAINER_NAME_RE.fullmatch(container) is None:
-        _notify("Lanceur invalide : nom de conteneur invalide.")
+        _notify(_t("Invalid launcher: invalid container name."))
         return None
     if app_id is None:
-        _notify("Lanceur invalide : identifiant d'application manquant.")
+        _notify(_t("Invalid launcher: missing application identifier."))
         return None
     if APP_ID_RE.fullmatch(app_id) is None:
-        _notify("Lanceur invalide : identifiant d'application invalide.")
+        _notify(_t("Invalid launcher: invalid application identifier."))
         return None
     if not command or any("\x00" in item for item in command):
-        _notify("Lanceur invalide : commande manquante.")
+        _notify(_t("Invalid launcher: missing command."))
         return None
     return container, app_id, command
 
@@ -380,12 +421,12 @@ def main(argv):
         lock_path,
         LAUNCH_LOCK_TIMEOUT,
         on_wait=lambda: _notify(
-            "Le conteneur s'arrête, l'application démarrera ensuite."
+            _t("The container is stopping, the application will start next.")
         ),
         wait_notice=LAUNCH_WAIT_NOTICE_SECONDS,
     )
     if lock_fd is None:
-        _notify("Le conteneur est occupé, réessayez dans un instant.")
+        _notify(_t("The container is busy, try again shortly."))
         return 1
     ref_path = None
     try:
@@ -397,7 +438,7 @@ def main(argv):
         except OSError:
             ref_path = None
         if ref_path is None:
-            _notify("Impossible d'enregistrer le lancement de l'application.")
+            _notify(_t("Cannot record the application launch."))
             return 1
         _cancel_timer(container)
         if not _container_running(container):
@@ -411,13 +452,13 @@ def main(argv):
                 )
             except (OSError, subprocess.SubprocessError) as error:
                 _remove_ref(ref_path)
-                _notify("Impossible de démarrer le conteneur : %s" % error)
+                _notify(_t("Cannot start the container: %s") % error)
                 return 1
             if started.returncode != 0:
                 _remove_ref(ref_path)
                 detail = (started.stderr or "").strip().splitlines()
                 _notify(
-                    "Impossible de démarrer le conteneur%s"
+                    _t("Cannot start the container%s")
                     % (": " + detail[-1] if detail else ".")
                 )
                 return 1
@@ -435,10 +476,12 @@ def main(argv):
         launch_failed = True
         returncode = 1
         if isinstance(error, OSError):
-            _notify("Impossible de lancer l'application : %s" % error)
+            _notify(_t("Cannot launch the application: %s") % error)
     elapsed = time.monotonic() - started_at
     if not launch_failed and returncode != 0 and elapsed < 5.0:
-        _notify("L'application s'est fermée de façon inattendue (code %d)." % returncode)
+        _notify(
+            _t("The application closed unexpectedly (code %d).") % returncode
+        )
 
     lock_fd = _acquire_lock(lock_path, REF_LOCK_TIMEOUT)
     try:

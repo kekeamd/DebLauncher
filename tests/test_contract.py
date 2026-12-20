@@ -384,7 +384,14 @@ class RunnerContractTest(unittest.TestCase):
         os.makedirs(self.data)
         self.env = mock.patch.dict(
             os.environ,
-            {"HOME": self.temp.name, "DEBLAUNCHER_DATA_DIR": self.data},
+            {
+                "HOME": self.temp.name,
+                "DEBLAUNCHER_DATA_DIR": self.data,
+                "LC_ALL": "C",
+                "LC_MESSAGES": "",
+                "LANG": "",
+                "LANGUAGE": "",
+            },
         )
         self.env.start()
         self.addCleanup(self.env.stop)

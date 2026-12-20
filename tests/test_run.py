@@ -1,6 +1,7 @@
 # Fichier réalisé avec une assistance IA.
 """Tests complets du lanceur DebLauncher (`deblauncher-run`)."""
 
+import ast
 import contextlib
 import errno
 import fcntl
@@ -41,7 +42,14 @@ class RunnerTestBase(unittest.TestCase):
         os.makedirs(self.data)
         self.env = mock.patch.dict(
             os.environ,
-            {"HOME": self.temp.name, "DEBLAUNCHER_DATA_DIR": self.data},
+            {
+                "HOME": self.temp.name,
+                "DEBLAUNCHER_DATA_DIR": self.data,
+                "LC_ALL": "C",
+                "LC_MESSAGES": "",
+                "LANG": "",
+                "LANGUAGE": "",
+            },
         )
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -265,7 +273,7 @@ class IdleSecondsAndOperationTest(RunnerTestBase):
         ), mock.patch.object(self.module, "_notify") as notify:
             self.assertTrue(self.module._abort_if_operation("deblauncher", "gimp"))
         notify.assert_called_once_with(
-            "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard."
+            "An operation is in progress on this container or this application, try again later."
         )
         with mock.patch.object(
             self.module, "_operation_blocks_launch", return_value=False
@@ -546,6 +554,71 @@ class LockAndNotifyTest(RunnerTestBase):
         self.assertIn("message code retour", err.getvalue())
 
 
+class RunnerMessagesTest(RunnerTestBase):
+    def test_every_notify_message_exists_in_french_messages(self):
+        with open(RUN_SCRIPT, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        messages = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if not isinstance(node.func, ast.Name) or node.func.id != "_notify":
+                continue
+            if not node.args:
+                continue
+            argument = node.args[0]
+            while isinstance(argument, ast.BinOp) and isinstance(argument.op, ast.Mod):
+                argument = argument.left
+            if not isinstance(argument, ast.Call):
+                continue
+            if not isinstance(argument.func, ast.Name) or argument.func.id != "_t":
+                continue
+            if not argument.args:
+                continue
+            literal = argument.args[0]
+            if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
+                messages.add(literal.value)
+        self.assertTrue(messages)
+        self.assertEqual(messages, set(self.module.FRENCH_MESSAGES))
+
+    def test_language_selection(self):
+        cases = [
+            ({"LANG": "fr_FR.UTF-8"}, True, "Le conteneur est occupé, réessayez dans un instant."),
+            ({"LANG": "en_US.UTF-8"}, False, "The container is busy, try again shortly."),
+            ({"LANG": "en_US.UTF-8", "LANGUAGE": "fr:en"}, True, "Le conteneur est occupé, réessayez dans un instant."),
+            ({"LANG": "fr_FR.UTF-8", "LC_ALL": "C"}, False, "The container is busy, try again shortly."),
+            ({"LANGUAGE": "fr"}, False, "The container is busy, try again shortly."),
+        ]
+        for env, expected_french, expected_message in cases:
+            values = {
+                "LC_ALL": "",
+                "LC_MESSAGES": "",
+                "LANG": "",
+                "LANGUAGE": "",
+            }
+            values.update(env)
+            with self.subTest(env=env), mock.patch.dict(os.environ, values):
+                self.assertEqual(
+                    self.module._lang_is_french(), expected_french
+                )
+                self.assertEqual(
+                    self.module._t("The container is busy, try again shortly."),
+                    expected_message,
+                )
+
+    def test_abort_notifies_in_french_with_french_locale(self):
+        with mock.patch.dict(
+            os.environ,
+            {"LC_ALL": "", "LC_MESSAGES": "", "LANG": "fr_FR.UTF-8", "LANGUAGE": ""},
+        ), mock.patch.object(
+            self.module, "_operation_blocks_launch", return_value=True
+        ), mock.patch.object(self.module, "_notify") as notify:
+            self.assertTrue(self.module._abort_if_operation("deblauncher", "gimp"))
+        notify.assert_called_once_with(
+            "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard."
+        )
+
+
 class MainTest(RunnerTestBase):
     def base_patches(self, stack, parsed=None, running=True):
         if parsed is None:
@@ -584,7 +657,7 @@ class MainTest(RunnerTestBase):
             )
         self.assertEqual(code, 2)
         notify.assert_called_once_with(
-            "Lanceur invalide : nom de conteneur invalide."
+            "Invalid launcher: invalid container name."
         )
         self.assertEqual(self.refs_entries(), [])
         with mock.patch.object(self.module, "_notify") as notify:
@@ -593,7 +666,7 @@ class MainTest(RunnerTestBase):
             )
         self.assertEqual(code, 2)
         notify.assert_called_once_with(
-            "Lanceur invalide : nom de conteneur manquant."
+            "Invalid launcher: missing container name."
         )
 
     def test_busy_lock_returns_1_without_launch(self):
@@ -613,7 +686,7 @@ class MainTest(RunnerTestBase):
                 code = self.module.main(["deblauncher-run"])
             self.assertEqual(code, 1)
             notify.assert_called_once_with(
-                "Le conteneur est occupé, réessayez dans un instant."
+                "The container is busy, try again shortly."
             )
             self.assertFalse(run.called)
             self.assertEqual(self.refs_entries(), [])
@@ -660,7 +733,7 @@ class MainTest(RunnerTestBase):
             self.assertFalse(
                 any(
                     call.args
-                    and call.args[0] == "Le conteneur est occupé, réessayez dans un instant."
+                    and call.args[0] == "The container is busy, try again shortly."
                     for call in notify.call_args_list
                 )
             )
@@ -729,7 +802,7 @@ class MainTest(RunnerTestBase):
                     code = self.module.main(["deblauncher-run"])
                 self.assertEqual(code, 1)
                 notify.assert_called_once_with(
-                    "Impossible d'enregistrer le lancement de l'application."
+                    "Cannot record the application launch."
                 )
                 self.assertFalse(cancel.called)
                 self.assertFalse(arm.called)
@@ -852,7 +925,7 @@ class MainTest(RunnerTestBase):
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 3)
         notify.assert_called_once_with(
-            "L'application s'est fermée de façon inattendue (code 3)."
+            "The application closed unexpectedly (code 3)."
         )
         self.assertEqual(self.refs_entries(), [])
 
@@ -883,7 +956,7 @@ class MainTest(RunnerTestBase):
                 self.assertEqual(code, 1)
                 self.assertEqual(bool(notify.called), expect_notify)
                 if expect_notify:
-                    self.assertIn("Impossible de lancer l'application", str(notify.call_args))
+                    self.assertIn("Cannot launch the application", str(notify.call_args))
                 self.assertTrue(arm.called)
                 self.assertEqual(self.refs_entries(), [])
 
@@ -914,7 +987,7 @@ class MainTest(RunnerTestBase):
                 self.assertEqual(code, 1)
                 if expect_notify:
                     notify.assert_called_once_with(
-                        "Impossible de lancer l'application : absent"
+                        "Cannot launch the application: absent"
                     )
                 else:
                     self.assertFalse(notify.called)
@@ -1049,7 +1122,7 @@ class MainTest(RunnerTestBase):
             self.assertTrue(notify.called)
             self.assertEqual(
                 notify.call_args[0][0],
-                "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard.",
+                "An operation is in progress on this container or this application, try again later.",
             )
             self.assertFalse(arm.called)
             self.assertFalse(running.called)
