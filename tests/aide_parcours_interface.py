@@ -1493,7 +1493,7 @@ def entree_h55(ctx):
         processus.wait(timeout=2)
     print("Verrou libéré : la fenêtre doit s'ouvrir maintenant")
     sys.stdout.flush()
-    time.sleep(10)
+    time.sleep(2)
 
 
 def apres_h55(ctx, _reponses):
