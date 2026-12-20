@@ -585,13 +585,24 @@ def op_simulate_install(payload):
     update = _enter_root(container, ["apt-get", "update"], timeout=600)
     update_result = _result(update)
     if update.returncode != 0:
-        return {"update": update_result, "simulate": None}
+        return {"update": update_result, "simulate": None, "sizes": None}
     args = ["apt-get", "--simulate", "install"]
     if reinstall:
         args.append("--reinstall")
     args.append(path)
     simulate = _enter(container, _APT_ENV + args, timeout=300)
-    return {"update": update_result, "simulate": _result(simulate)}
+    sizes = None
+    if simulate.returncode == 0:
+        size_args = ["apt-get", "--print-uris", "-y", "install"]
+        if reinstall:
+            size_args.append("--reinstall")
+        size_args.append(path)
+        sizes = _result(_enter_root(container, size_args, timeout=300))
+    return {
+        "update": update_result,
+        "simulate": _result(simulate),
+        "sizes": sizes,
+    }
 
 
 def op_install_deb(payload):

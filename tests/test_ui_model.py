@@ -261,6 +261,7 @@ class UiModelTest(unittest.TestCase):
             ],
             removes=[AptEntry("oldpkg", "", "")],
             download_size="127.3 MB",
+            disk_space="300 MB",
         )
         plan = InstallPlan(
             app_id="gimp",
@@ -274,7 +275,22 @@ class UiModelTest(unittest.TestCase):
         )
         model = ui_model.install_plan_model(plan)
         self.assertIn(("Name", "gimp"), model["package_rows"])
-        self.assertIn(("Size", "127.3 MB"), model["package_rows"])
+        self.assertIn(("Download size", "127.3 MB"), model["package_rows"])
+        self.assertIn(("Disk space used", "300 MB"), model["package_rows"])
+        self.assertNotIn("Size", [label for label, _value in model["package_rows"]])
+        empty = InstallPlan(
+            app_id="gimp",
+            package="gimp",
+            version="2.10.36-2",
+            architecture="amd64",
+            container="deblauncher",
+            apt_plan=AptPlan(),
+            has_install_scripts=False,
+            has_menu_entry=False,
+        )
+        empty_model = ui_model.install_plan_model(empty)
+        self.assertIn(("Download size", "Unknown"), empty_model["package_rows"])
+        self.assertIn(("Disk space used", "Unknown"), empty_model["package_rows"])
         self.assertEqual(model["dependencies"][0]["title"], "libgimp2.0")
         self.assertEqual(model["changes"][0]["title"], "oldpkg")
         self.assertEqual(model["scripts"], "Present")
@@ -290,7 +306,9 @@ class UiModelTest(unittest.TestCase):
             architecture="amd64",
             container="deblauncher",
             apt_plan=AptPlan(
-                installs=[AptEntry("gimp", "2.10.36-2", "amd64", "2.10.34-1")]
+                installs=[AptEntry("gimp", "2.10.36-2", "amd64", "2.10.34-1")],
+                download_size="5 MB",
+                disk_space="12 MB",
             ),
             has_install_scripts=False,
             reinstall=False,
@@ -298,6 +316,8 @@ class UiModelTest(unittest.TestCase):
         model = ui_model.update_plan_model(plan)
         self.assertIn(("Current version", "2.10.34-1"), model["application_rows"])
         self.assertIn(("New version", "2.10.36-2"), model["application_rows"])
+        self.assertIn(("Download size", "5 MB"), model["application_rows"])
+        self.assertIn(("Disk space used", "12 MB"), model["application_rows"])
         self.assertEqual(model["changes"][0]["title"], "gimp")
         self.assertEqual(model["scripts"], "None")
         self.assertEqual(model["data"], "Kept")
@@ -324,6 +344,8 @@ class UiModelTest(unittest.TestCase):
         self.assertNotIn(
             ("New version", "2.10.36-2"), model["application_rows"]
         )
+        self.assertIn(("Download size", "Unknown"), model["application_rows"])
+        self.assertIn(("Disk space used", "Unknown"), model["application_rows"])
 
     def test_uninstall_and_remove_all_plan_models(self):
         uninstall = UninstallPlan(

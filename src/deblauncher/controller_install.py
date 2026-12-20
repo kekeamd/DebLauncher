@@ -14,7 +14,7 @@ from deblauncher.controller_common import (
     _result_text,
     _with_warnings,
 )
-from deblauncher.core.apt import classify_apt_error, parse_plan
+from deblauncher.core.apt import classify_apt_error, parse_plan, parse_sizes
 from deblauncher.core.constants import (
     DEBIAN_IMAGE,
     MIN_FREE_DISK_BYTES,
@@ -214,9 +214,20 @@ class InstallMixin:
                 return None
             raise ControllerError("simulation_failed", _("The APT simulation failed."), text)
         try:
-            return parse_plan(simulate.get("stdout") or "")
+            plan = parse_plan(simulate.get("stdout") or "")
         except Exception as error:
             raise ControllerError("simulation_failed", _("Unreadable simulation output."), str(error)) from error
+        sizes = response.get("sizes")
+        if (
+            (not plan.download_size or not plan.disk_space)
+            and isinstance(sizes, dict)
+        ):
+            download_size, disk_space = parse_sizes(sizes.get("stdout") or "")
+            if not plan.download_size:
+                plan.download_size = download_size
+            if not plan.disk_space:
+                plan.disk_space = disk_space
+        return plan
 
     def _install_menu_entry(self, container, package, version, app_id):
         payload = {

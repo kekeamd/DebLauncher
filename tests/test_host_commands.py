@@ -613,11 +613,13 @@ class PackageCommandsTest(HostTestCase):
             result = self.module.op_simulate_install({"container": "deblauncher", "path": self.deb})
         self.assertEqual(result["simulate"], None)
         self.assertEqual(enter.call_count, 1)
-        with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "simulation", "")]) as enter:
+        with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "simulation", ""), proc(0, "sizes", "")]) as enter:
             result = self.module.op_simulate_install({"container": "deblauncher", "path": self.deb, "reinstall": True})
         self.assertEqual(result["simulate"]["stdout"], "simulation")
+        self.assertEqual(result["sizes"]["stdout"], "sizes")
         self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["apt-get", "update"])
         self.assertEqual(enter.call_args_list[1][0][1], APT_ENV + ["apt-get", "--simulate", "install", "--reinstall", self.deb])
+        self.assertEqual(enter.call_args_list[2][0][1], ROOT_APT + ["apt-get", "--print-uris", "-y", "install", "--reinstall", self.deb])
         self.assert_host_error("invalid_argument", self.module.op_simulate_install, {"container": "deblauncher", "path": self.deb, "reinstall": 1})
         self.assert_host_error("invalid_path", self.module.op_simulate_install, {"container": "deblauncher", "path": "/tmp/evil.deb"})
         with mock.patch.object(
@@ -626,6 +628,28 @@ class PackageCommandsTest(HostTestCase):
             result = self.module.op_simulate_install({"container": "deblauncher", "path": self.deb})
         self.assertEqual(result["simulate"]["returncode"], 100)
         self.assertEqual(result["simulate"]["stderr"], "conflit")
+        self.assertIsNone(result["sizes"])
+
+    def test_simulate_install_sizes_failure_keeps_simulation_valid(self):
+        with mock.patch.object(
+            self.module,
+            "_enter",
+            side_effect=[
+                proc(0, "", ""),
+                proc(0, "simulation", ""),
+                proc(1, "", "refus"),
+            ],
+        ) as enter:
+            result = self.module.op_simulate_install(
+                {"container": "deblauncher", "path": self.deb}
+            )
+        self.assertEqual(result["simulate"]["returncode"], 0)
+        self.assertEqual(result["simulate"]["stdout"], "simulation")
+        self.assertEqual(result["sizes"]["returncode"], 1)
+        self.assertEqual(
+            enter.call_args_list[2][0][1],
+            ROOT_APT + ["apt-get", "--print-uris", "-y", "install", self.deb],
+        )
 
     def test_install_deb_marks_manual_only_on_success(self):
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "", "")]) as enter:

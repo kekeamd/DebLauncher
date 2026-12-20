@@ -387,6 +387,9 @@ class HostScriptTest(HostScriptBase):
             handle.write(b"deb")
         apt_env = ["env", "LC_ALL=C", "LANG=C", "DEBIAN_FRONTEND=noninteractive"]
         root_update = ["sudo", "-n"] + apt_env + ["apt-get", "update"]
+        root_sizes = ["sudo", "-n"] + apt_env + [
+            "apt-get", "--print-uris", "-y", "install", path,
+        ]
 
         def responder(argv, binary):
             if argv[:2] == ["podman", "inspect"]:
@@ -395,6 +398,13 @@ class HostScriptTest(HostScriptBase):
                 command = argv[4:]
                 if command == root_update:
                     return proc(0, "Hit:1 http://deb.debian.org\n", "")
+                if command == root_sizes:
+                    return proc(
+                        0,
+                        "Need to get 133 kB of archives.\n"
+                        "After this operation, 752 kB of additional disk space will be used.\n",
+                        "",
+                    )
                 simulate = apt_env + ["apt-get", "--simulate", "install"]
                 if command[:len(simulate)] == simulate:
                     self.assertIn(path, command)
@@ -408,6 +418,8 @@ class HostScriptTest(HostScriptBase):
         self.assertEqual(result["update"]["returncode"], 0)
         self.assertEqual(result["simulate"]["returncode"], 0)
         self.assertIn("Inst gimp", result["simulate"]["stdout"])
+        self.assertEqual(result["sizes"]["returncode"], 0)
+        self.assertIn("133 kB", result["sizes"]["stdout"])
 
         def failing_update(argv, binary):
             if argv[:2] == ["podman", "inspect"]:

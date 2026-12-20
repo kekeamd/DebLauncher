@@ -46,6 +46,14 @@ def rich_install_responses(host, package="gimp", version="2.10.36-2", has_script
             ),
             "stderr": "",
         },
+        "sizes": {
+            "returncode": 0,
+            "stdout": (
+                "Need to get 1,600 kB of archives.\n"
+                "After this operation, 3,456 kB of additional disk space will be used.\n"
+            ),
+            "stderr": "",
+        },
     }
 
 
@@ -70,6 +78,36 @@ class ControllerExtraTest(ControllerTestBase):
         self.assertEqual(
             [entry.name for entry in plan.apt_plan.upgrades()], []
         )
+
+    def test_install_plan_uses_sizes_output_when_simulation_has_none(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+
+        def simulate(_payload):
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 0,
+                    "stdout": "Inst gimp (2.10.36-2 amd64 [1.5 MB])\n",
+                    "stderr": "",
+                },
+                "sizes": {
+                    "returncode": 0,
+                    "stdout": (
+                        "Need to get 133 kB of archives.\n"
+                        "After this operation, 752 kB of additional disk space will be used.\n"
+                    ),
+                    "stderr": "",
+                },
+            }
+
+        self.host.responses["simulate-install"] = simulate
+        prompts = FakePrompts()
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "installed")
+        plan = [event[1] for event in prompts.events if event[0] == "install_plan"][0]
+        self.assertEqual(plan.apt_plan.download_size, "133 kB")
+        self.assertEqual(plan.apt_plan.disk_space, "752 kB")
 
     def test_install_plan_reports_absence_of_scripts(self):
         self.startup_with(base_state(containers=[make_container()]))

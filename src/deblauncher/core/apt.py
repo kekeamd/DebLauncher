@@ -121,6 +121,26 @@ def parse_plan(output):
     return plan
 
 
+def parse_sizes(output):
+    """Extrait la taille du téléchargement et l'espace disque d'une sortie APT."""
+    download_size = ""
+    disk_space = ""
+    for raw in (output or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if not download_size:
+            match = NEED_TO_GET_RE.match(line)
+            if match:
+                download_size = match.group(1)
+                continue
+        if not disk_space:
+            match = DISK_SPACE_RE.match(line)
+            if match:
+                disk_space = match.group(1)
+    return download_size, disk_space
+
+
 def parse_uninstall_plan(output):
     """Analyse une simulation de désinstallation (remove + autoremove)."""
     plan = parse_plan(output)

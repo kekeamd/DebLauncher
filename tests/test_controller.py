@@ -198,6 +198,14 @@ def configure_install_responses(
             ),
             "stderr": "",
         },
+        "sizes": {
+            "returncode": 0,
+            "stdout": (
+                "Need to get 123 MB of archives.\n"
+                "After this operation, 300 MB of additional disk space will be used.\n"
+            ),
+            "stderr": "",
+        },
     }
     host.responses["install-deb"] = {
         "install": {"returncode": 0, "stdout": "Setting up %s\n" % package, "stderr": ""},

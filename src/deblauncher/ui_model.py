@@ -229,7 +229,8 @@ def install_plan_model(plan):
         (_("Version"), plan.version),
         (_("Architecture"), plan.architecture),
         (_("Container"), plan.container),
-        (_("Size"), plan.apt_plan.download_size or _("Unknown")),
+        (_("Download size"), plan.apt_plan.download_size or _("Unknown")),
+        (_("Disk space used"), plan.apt_plan.disk_space or _("Unknown")),
     ]
     return {
         "package_rows": rows,
@@ -263,6 +264,8 @@ def update_plan_model(plan):
         title = _("Update plan")
         description = _("Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails.")
         confirm_label = _("_Update")
+    rows.append((_("Download size"), plan.apt_plan.download_size or _("Unknown")))
+    rows.append((_("Disk space used"), plan.apt_plan.disk_space or _("Unknown")))
     return {
         "application_rows": rows,
         "dependencies": _dependency_rows(plan.apt_plan, plan.package),

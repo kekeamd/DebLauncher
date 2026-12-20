@@ -131,6 +131,14 @@ After this operation, 42 MB disk space will be freed.
         with self.assertRaises(apt.AptError):
             apt.parse_uninstall_plan("rien")
 
+    def test_parse_sizes(self):
+        output = (
+            "Need to get 133 kB of archives.\n"
+            "After this operation, 752 kB of additional disk space will be used.\n"
+        )
+        self.assertEqual(apt.parse_sizes(output), ("133 kB", "752 kB"))
+        self.assertEqual(apt.parse_sizes(""), ("", ""))
+
     def test_classify_errors(self):
         self.assertEqual(
             apt.classify_apt_error("E: Unable to correct problems, you have held broken packages."),

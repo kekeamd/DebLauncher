@@ -349,6 +349,19 @@ class HostContractTest(unittest.TestCase):
             os.path.join(app_dir, "io.github.kekeamd.DebLauncher.b.desktop"),
         ])
 
+    def test_simulate_install_response_contains_sizes_key(self):
+        path = os.path.join(self.data, "work", "a.deb")
+        with mock.patch.object(self.module, "_require_owned"), mock.patch.object(
+            self.module, "_enter_root", return_value=proc(0, "", "")
+        ), mock.patch.object(
+            self.module, "_enter", return_value=proc(0, "", "")
+        ):
+            result = self.module.op_simulate_install(
+                {"container": "deblauncher", "path": path}
+            )
+        self.assertEqual(set(result), {"update", "simulate", "sizes"})
+        self.assertIsInstance(result["sizes"], dict)
+
     def test_owned_container_required_before_commands(self):
         self.module._run = lambda argv, **kwargs: proc(
             0,

@@ -342,8 +342,11 @@ msgstr "Architecture"
 msgid "Container"
 msgstr "Conteneur"
 
-msgid "Size"
-msgstr "Taille"
+msgid "Download size"
+msgstr "Taille du téléchargement"
+
+msgid "Disk space used"
+msgstr "Espace disque utilisé"
 
 msgid "Present"
 msgstr "Présente"
