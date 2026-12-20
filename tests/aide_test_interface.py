@@ -315,8 +315,14 @@ def _run_inside(lent):
                     "name": "deblauncher-2",
                     "size": "1.2 GB",
                     "created": "2026-12-17T10:00:00Z",
+                    "adoptable": True,
                 },
-                {"name": "deblauncher-3", "size": None, "created": ""},
+                {
+                    "name": "deblauncher-3",
+                    "size": None,
+                    "created": "",
+                    "adoptable": False,
+                },
             ]
 
         def install_deb(self, *args, **kwargs):
@@ -624,6 +630,35 @@ def _run_inside(lent):
         )
         dialog.present(parent)
         runner.pump()
+        rows = {
+            widget.get_title(): widget
+            for widget in _walk(dialog)
+            if isinstance(widget, Adw.ActionRow)
+        }
+        without_adopt = rows.get("deblauncher-3")
+        if without_adopt is None:
+            raise AssertionError("ligne deblauncher-3 absente")
+        labels = [
+            widget.get_label()
+            for widget in _walk(without_adopt)
+            if isinstance(widget, Gtk.Button)
+        ]
+        if app_dialogs._("_Adopt") in labels:
+            raise AssertionError(
+                "deblauncher-3 ne doit pas avoir de bouton Adopter"
+            )
+        with_adopt = rows.get("deblauncher-2")
+        if with_adopt is None:
+            raise AssertionError("ligne deblauncher-2 absente")
+        labels = [
+            widget.get_label()
+            for widget in _walk(with_adopt)
+            if isinstance(widget, Gtk.Button)
+        ]
+        if app_dialogs._("_Adopt") not in labels:
+            raise AssertionError(
+                "deblauncher-2 doit avoir un bouton Adopter"
+            )
         button = cancel_button(dialog)
         button.emit("clicked")
         runner.pump(0.1)

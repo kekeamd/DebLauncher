@@ -536,6 +536,20 @@ class ControllerBase:
         except HostBridgeError:
             result = {"containers": []}
         entries = result.get("containers", []) if isinstance(result, dict) else []
+        try:
+            scan = self.host.call("scan-desktop-entries", {})
+        except HostBridgeError:
+            scan = None
+        scan_entries = scan.get("entries") if isinstance(scan, dict) else None
+        containers_with_entries = None
+        if isinstance(scan_entries, list):
+            containers_with_entries = set()
+            for item in scan_entries:
+                if not isinstance(item, dict):
+                    continue
+                container = item.get("container")
+                if isinstance(container, str) and container:
+                    containers_with_entries.add(container)
         tracked = {item.get("name") for item in self.state.get("containers", [])}
         orphans = []
         seen = set()
@@ -546,7 +560,13 @@ class ControllerBase:
             if not is_valid_container_name(name) or name in tracked or name in seen:
                 continue
             seen.add(name)
-            orphans.append(entry)
+            orphan = dict(entry)
+            orphan["adoptable"] = (
+                True
+                if containers_with_entries is None
+                else name in containers_with_entries
+            )
+            orphans.append(orphan)
         orphans.sort(key=lambda item: item.get("name", ""))
         self._orphans = orphans
 

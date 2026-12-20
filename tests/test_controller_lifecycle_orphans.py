@@ -597,6 +597,34 @@ class OrphanLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(self.controller.list_orphan_containers(), [])
         self.assertEqual(self.store.load().state, before)
 
+    def test_orphan_adoptable_depends_on_menu_entries(self):
+        self.store.save(base_state())
+        self.list_labeled("deblauncher-2", "deblauncher-3")
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(container="deblauncher-2", package="gimp")
+            ]
+        }
+        report = self.controller.startup()
+        adoptable = {
+            item["name"]: item["adoptable"]
+            for item in report.orphan_containers
+        }
+        self.assertEqual(
+            adoptable, {"deblauncher-2": True, "deblauncher-3": False}
+        )
+
+    def test_orphan_adoptable_is_true_when_scan_fails(self):
+        self.store.save(base_state())
+        self.list_labeled("deblauncher-2")
+        self.host.responses["scan-desktop-entries"] = HostBridgeError(
+            "host_error", "scan failed"
+        )
+        report = self.controller.startup()
+        self.assertEqual(
+            [item["adoptable"] for item in report.orphan_containers], [True]
+        )
+
     def test_startup_never_destroys_orphan(self):
         self.store.save(base_state())
         self.host.responses["scan-desktop-entries"] = {"entries": []}

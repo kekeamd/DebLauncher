@@ -419,11 +419,13 @@ class OrphanContainersDialog(Adw.Dialog):
             created = str(orphan.get("created") or "").strip()
             subtitle = size if not created else "%s — %s" % (size, created)
             row = Adw.ActionRow(title=name, subtitle=subtitle)
-            for action, label in (
-                ("adopt", _("_Adopt")),
+            choices = [
                 ("delete", _("_Delete")),
                 ("ignore", _("_Ignore")),
-            ):
+            ]
+            if orphan.get("adoptable", True):
+                choices.insert(0, ("adopt", _("_Adopt")))
+            for action, label in choices:
                 button = Gtk.Button(label=label)
                 button.set_use_underline(True)
                 button.set_valign(Gtk.Align.CENTER)
