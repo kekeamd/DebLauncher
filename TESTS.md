@@ -281,7 +281,7 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 |---|---|---|
 | H1.1 | Premier lancement | État local vide, aucun conteneur démarré, fenêtre principale et page sans application |
 | H3.1 | Aucun conteneur au démarrage | Aucun conteneur DebLauncher en état `running` |
-| H4.1 | Installer une première application | Installation de `dl-test-app` 1.0, xterm, menu, icône et lanceur |
+| H4.1 | Installer une première application | Installation de `dl-test-app` 1.0, xterm et figlet, menu, icône et lanceur |
 | H4.2 | Lancement depuis le menu | Icône et lancement réel depuis le menu |
 | H4.3 | Plusieurs entrées | Deux entrées visibles pour `dl-test-multi`, entrée `NoDisplay` ignorée |
 | H4.4 | Entrée cachée seulement | Avertissement pour `dl-test-cache`, aucune entrée de menu |
@@ -294,7 +294,7 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 | H4.11 | Désinstaller en gardant les données | Application et paquet retirés, dossier de données conservé |
 | H4.12 | Conteneurs orphelins | Adoption des deux conteneurs, applications avec entrée récupérées |
 | H4.13 | Réinstaller une application récupérée | Réinstallation de DL Test App 2.0 depuis l'état à réparer |
-| H4.14 | Désinstaller avec les données | Dossier de données supprimé, conteneur conservé |
+| H4.14 | Désinstaller avec les données | Dossier de données supprimé, figlet retiré, xterm gardé, conteneur conservé |
 | H4.15 | Dernière application d'un conteneur | Conteneur `deblauncher-2` supprimé |
 | H4.16 | Interruption pendant une installation | Reprise après arrêt forcé, sans doublon |
 | H4.17 | Fermeture pendant une opération | Fermeture refusée tant que l'opération tourne |
