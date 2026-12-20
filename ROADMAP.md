@@ -16,6 +16,12 @@ Les actions du clic droit fournies par un paquet (par exemple « Nouvelle fenêt
 
 Piste : envelopper la commande de chaque action par `deblauncher-run`, comme la commande principale, et mettre aussi à jour ces actions lors de la réparation du lanceur.
 
+## Bouton « Lancer » dans DebLauncher
+
+En v1, une application se lance seulement depuis son entrée dans le menu du bureau. L'entrée `.desktop` contient le conteneur et la commande : le lancement ne dépend pas de l'état local. DebLauncher n'a donc pas de bouton « Lancer ».
+
+Piste : ajouter un bouton « Lancer » sur chaque application dans la fenêtre. Il devra passer par `deblauncher-run`, comme l'entrée du menu, pour garder le démarrage du conteneur, le verrou, les références de lancement, la minuterie d'arrêt et les notifications d'erreur. Il devra aussi être désactivé pendant une opération, et utilisable seulement si l'entrée de menu existe.
+
 ## Sauvegarde avant modification
 
 En v1, les diagrammes ne prévoient pas de sauvegarde des données des applications avant une mise à jour ou une désinstallation. Seule la copie `.bak` de l'état local est prévue.
