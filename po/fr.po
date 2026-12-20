@@ -360,6 +360,9 @@ msgstr "L'état local est illisible. DebLauncher démarre avec un état vide et 
 msgid "Interrupted operation"
 msgstr "Opération interrompue"
 
+msgid "DebLauncher resumed the interrupted operation and completed it."
+msgstr "DebLauncher a repris l'opération interrompue et l'a terminée."
+
 msgid "Operation failed"
 msgstr "Échec de l'opération"
 

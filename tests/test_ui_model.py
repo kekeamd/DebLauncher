@@ -449,6 +449,18 @@ class UiModelTest(unittest.TestCase):
         notices = ui_model.startup_notices(unresolved)
         self.assertEqual(notices[0]["heading"], "Interrupted operation")
         self.assertIn("Reste à terminer.", notices[0]["body"])
+        resumed = StartupReport(
+            state_status="ok",
+            readonly=False,
+            apps=[],
+            orphan_containers=[],
+            resumed_operation=True,
+            show_association_prompt=False,
+        )
+        notices = ui_model.startup_notices(resumed)
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0]["heading"], "Interrupted operation")
+        self.assertIn("resumed", notices[0]["body"])
 
     def test_error_message_includes_detail(self):
         heading, body = ui_model.error_message(

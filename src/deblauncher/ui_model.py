@@ -343,6 +343,13 @@ def startup_notices(report):
                 "body": str(unresolved["message"]),
             }
         )
+    elif getattr(report, "resumed_operation", False):
+        notices.append(
+            {
+                "heading": _("Interrupted operation"),
+                "body": _("DebLauncher resumed the interrupted operation and completed it."),
+            }
+        )
     return notices
 
 
