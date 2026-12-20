@@ -364,7 +364,7 @@ def startup_notices(report):
         notices.append(
             {
                 "heading": _("Interrupted operation"),
-                "body": _("DebLauncher resumed the interrupted operation and completed it."),
+                "body": _("DebLauncher resumed the interrupted operation."),
             }
         )
     return notices
