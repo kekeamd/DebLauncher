@@ -26,7 +26,7 @@ flowchart TD
     migrate --> pending
     readonly --> list
 
-    pending{"Journal d'opération non vide ?"} -->|Oui| resume["Reprendre l'opération interrompue<br/>voir activity-rollback.mmd"]
+    pending{"Journal d'opération non vide ?"} -->|Oui| resume["Reprendre l'opération interrompue<br/>et en informer l'utilisateur<br/>voir activity-rollback.mmd"]
     pending -->|Non| purge
     resume --> purge["Purger les références périmées<br/>processus disparus, et les verrous orphelins"]
 
@@ -36,7 +36,7 @@ flowchart TD
     contOk -->|Oui| orphans
     markMissing --> orphans{"Conteneur portant l'étiquette DebLauncher<br/>et absent de l'état local ?"}
     orphans -->|Non| menuOk
-    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter n'est proposé que si le conteneur a au moins un .desktop marqué DebLauncher<br/>sinon Supprimer et Ignorer restent proposés<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, statut needs_repair, raison recovered<br/>Supprimer : après confirmation explicite, jamais automatique"]
+    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter n'est proposé que si le conteneur a au moins un .desktop marqué DebLauncher<br/>sinon Supprimer et Ignorer restent proposés<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, avec les icônes indiquées par leur clé Icon<br/>si elles sont dans le dossier d'icônes de DebLauncher<br/>statut needs_repair, raison recovered<br/>Supprimer : après confirmation explicite, jamais automatique"]
     orphanChoice --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application encore en bon état qui en a un ?"}
     menuOk -->|Non| markMenu["Marquer l'application needs_repair, raison menu_missing<br/>réinstaller avec un .deb régénère le lanceur"]
     menuOk -->|Oui| pathOk{"Pour chaque application encore en bon état,<br/>chemin enregistré dans les .desktop<br/>identique au chemin stable actuel ?"}

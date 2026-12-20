@@ -225,7 +225,7 @@ classDiagram
     note for Settings "La langue n'est pas stockée : l'interface suit la langue du système. container_idle_stop_seconds vaut 120 par défaut et reste borné entre 30 et 3600 secondes. deb_association_prompted passe à vrai après la première proposition ; deb_association_enabled suit le choix de l'utilisateur et reste modifiable dans les réglages."
     note for ContainerRecord "Seuls les conteneurs enregistrés ici (nom en deblauncher ou deblauncher-N) peuvent être arrêtés ou supprimés par DebLauncher. Une seule exception : un conteneur qui porte l'étiquette Podman io.github.kekeamd.DebLauncher=1 et un nom en deblauncher ou deblauncher-N est reconnu comme créé par DebLauncher même s'il n'est plus enregistré (voir activity-startup-reconcile.mmd). Un conteneur sans cette étiquette n'est jamais touché."
     note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian. status vaut ok ou needs_repair. repair_reason est vide quand status vaut ok ; sinon il vaut container_missing, menu_missing, launcher_path_changed, update_incomplete ou recovered."
-    note for AppRecord "desktop_entry_paths et icon_paths sont exactement les fichiers créés à l'installation, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version : elles permettent de reconstruire l'application si l'état local est perdu."
+    note for AppRecord "desktop_entry_paths et icon_paths sont les fichiers créés à l'installation, ou retrouvés à l'adoption, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version : elles permettent de reconstruire l'application si l'état local est perdu."
     note for AppRecord "data_name_hints contient des noms relevés à l'installation : nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore à ce moment : ils sont cherchés à la désinstallation, par nom exact, dans les dossiers XDG autorisés, puis proposés avec leur taille et leur date de dernière modification. Rien n'est supprimé sans accord de l'utilisateur."
     note for PendingOperation "type vaut install, update, uninstall, repair_launcher ou remove_all. Écrit avant la première modification, effacé après la dernière. step vaut running, creating, installing, updating, uninstalling, repairing, removing ou cleanup. created_paths : fichiers de menu et icônes créés pendant une installation, à supprimer en cas d'annulation. created_containers : conteneurs créés par cette opération, notés avant leur création. target_paths : fichiers .desktop à réécrire pendant repair_launcher. previous_version : version à protéger pendant une mise à jour. data_paths_to_delete : dossiers de données cochés ou restant à supprimer (uninstall et remove_all), revérifiés avant chaque suppression, y compris à la reprise. containers_left : conteneurs restant à supprimer pendant une désinstallation (conteneur de secours vide) ou une suppression totale. managed_files : fichiers de menu et icônes restant à supprimer pendant une désinstallation ou une suppression totale. S'il est présent au démarrage, l'opération a été interrompue : voir activity-rollback.mmd."
 ```
@@ -263,7 +263,7 @@ flowchart TD
     migrate --> pending
     readonly --> list
 
-    pending{"Journal d'opération non vide ?"} -->|Oui| resume["Reprendre l'opération interrompue<br/>voir activity-rollback.mmd"]
+    pending{"Journal d'opération non vide ?"} -->|Oui| resume["Reprendre l'opération interrompue<br/>et en informer l'utilisateur<br/>voir activity-rollback.mmd"]
     pending -->|Non| purge
     resume --> purge["Purger les références périmées<br/>processus disparus, et les verrous orphelins"]
 
@@ -273,7 +273,7 @@ flowchart TD
     contOk -->|Oui| orphans
     markMissing --> orphans{"Conteneur portant l'étiquette DebLauncher<br/>et absent de l'état local ?"}
     orphans -->|Non| menuOk
-    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter n'est proposé que si le conteneur a au moins un .desktop marqué DebLauncher<br/>sinon Supprimer et Ignorer restent proposés<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, statut needs_repair, raison recovered<br/>Supprimer : après confirmation explicite, jamais automatique"]
+    orphans -->|Oui| orphanChoice["Afficher ces conteneurs, inspection seule<br/>nom, taille, date de création<br/>choix pour chacun : Adopter, Supprimer ou Ignorer<br/>Adopter n'est proposé que si le conteneur a au moins un .desktop marqué DebLauncher<br/>sinon Supprimer et Ignorer restent proposés<br/>Adopter : enregistrer le conteneur et reconstruire ses applications<br/>depuis les .desktop marqués DebLauncher, avec les icônes indiquées par leur clé Icon<br/>si elles sont dans le dossier d'icônes de DebLauncher<br/>statut needs_repair, raison recovered<br/>Supprimer : après confirmation explicite, jamais automatique"]
     orphanChoice --> menuOk{"Lanceurs et icônes présents<br/>pour chaque application encore en bon état qui en a un ?"}
     menuOk -->|Non| markMenu["Marquer l'application needs_repair, raison menu_missing<br/>réinstaller avec un .deb régénère le lanceur"]
     menuOk -->|Oui| pathOk{"Pour chaque application encore en bon état,<br/>chemin enregistré dans les .desktop<br/>identique au chemin stable actuel ?"}
@@ -974,15 +974,17 @@ flowchart TD
     valid -->|Oui| testMain["Dans le conteneur principal<br/>démarrer si besoin, apt-get update puis apt-get --simulate install"]
 
     testMain --> classMain{"Résultat de la simulation ?"}
-    classMain -->|Succès| chosenMain["Conteneur principal retenu"]
+    classMain -->|Succès sans retirer d'application suivie| chosenMain["Conteneur principal retenu"]
     classMain -->|"Erreur indépendante du conteneur"| errOther["Arrêter tout de suite et afficher la cause<br/>réseau, disque plein, fichier corrompu, verrou dpkg"]
     classMain -->|"Conflit ou dépendances non satisfaites"| next{"Reste-t-il un conteneur de secours à tester ?"}
+    classMain -->|"Succès mais retire une application suivie"| next
 
     next -->|Oui| scan["Tester le prochain conteneur de secours dans l'ordre croissant<br/>démarrer le conteneur si besoin, apt-get update puis apt-get --simulate install"]
     scan --> classSec{"Résultat dans ce conteneur ?"}
-    classSec -->|Succès| chosenOther["Conteneur de secours retenu"]
+    classSec -->|Succès sans retirer d'application suivie| chosenOther["Conteneur de secours retenu"]
     classSec -->|"Erreur indépendante du conteneur"| errOther
     classSec -->|"Conflit ou dépendances non satisfaites"| next
+    classSec -->|"Succès mais retire une application suivie"| next
 
     next -->|Non| space{"Assez d'espace disque ?"}
     space -->|Non| errOther
@@ -994,7 +996,7 @@ flowchart TD
     createOk -->|Non| destroyPartial["Détruire immédiatement tout conteneur partiel créé"]
     destroyPartial --> errCreate["Afficher l'erreur de création<br/>réseau, image ou disque : rien n'est installé"]
     createOk -->|Oui| testNew["Dans le nouveau conteneur<br/>apt-get update puis apt-get --simulate install"]
-    testNew --> okNew{"Simulation réussie ?"}
+    testNew --> okNew{"Simulation réussie<br/>sans retirer d'application suivie ?"}
     okNew -->|Oui| chosenNew["Nouveau conteneur retenu"]
     okNew -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
     destroy --> errNew["Afficher l'erreur<br/>un conteneur propre échoue aussi, le paquet n'est pas installable sur cette base Debian"]
@@ -1159,6 +1161,8 @@ stateDiagram-v2
     end note
 
     note right of Absent
+        La suppression d'un conteneur annule d'abord
+        ses minuteries d'inactivité.
         Si le conteneur est enregistré dans l'état local
         mais absent ici, voir activity-startup-reconcile.mmd.
     end note

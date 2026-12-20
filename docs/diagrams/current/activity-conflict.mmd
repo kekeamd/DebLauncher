@@ -8,15 +8,17 @@ flowchart TD
     valid -->|Oui| testMain["Dans le conteneur principal<br/>démarrer si besoin, apt-get update puis apt-get --simulate install"]
 
     testMain --> classMain{"Résultat de la simulation ?"}
-    classMain -->|Succès| chosenMain["Conteneur principal retenu"]
+    classMain -->|Succès sans retirer d'application suivie| chosenMain["Conteneur principal retenu"]
     classMain -->|"Erreur indépendante du conteneur"| errOther["Arrêter tout de suite et afficher la cause<br/>réseau, disque plein, fichier corrompu, verrou dpkg"]
     classMain -->|"Conflit ou dépendances non satisfaites"| next{"Reste-t-il un conteneur de secours à tester ?"}
+    classMain -->|"Succès mais retire une application suivie"| next
 
     next -->|Oui| scan["Tester le prochain conteneur de secours dans l'ordre croissant<br/>démarrer le conteneur si besoin, apt-get update puis apt-get --simulate install"]
     scan --> classSec{"Résultat dans ce conteneur ?"}
-    classSec -->|Succès| chosenOther["Conteneur de secours retenu"]
+    classSec -->|Succès sans retirer d'application suivie| chosenOther["Conteneur de secours retenu"]
     classSec -->|"Erreur indépendante du conteneur"| errOther
     classSec -->|"Conflit ou dépendances non satisfaites"| next
+    classSec -->|"Succès mais retire une application suivie"| next
 
     next -->|Non| space{"Assez d'espace disque ?"}
     space -->|Non| errOther
@@ -28,7 +30,7 @@ flowchart TD
     createOk -->|Non| destroyPartial["Détruire immédiatement tout conteneur partiel créé"]
     destroyPartial --> errCreate["Afficher l'erreur de création<br/>réseau, image ou disque : rien n'est installé"]
     createOk -->|Oui| testNew["Dans le nouveau conteneur<br/>apt-get update puis apt-get --simulate install"]
-    testNew --> okNew{"Simulation réussie ?"}
+    testNew --> okNew{"Simulation réussie<br/>sans retirer d'application suivie ?"}
     okNew -->|Oui| chosenNew["Nouveau conteneur retenu"]
     okNew -->|Non| destroy["Détruire immédiatement le nouveau conteneur"]
     destroy --> errNew["Afficher l'erreur<br/>un conteneur propre échoue aussi, le paquet n'est pas installable sur cette base Debian"]
