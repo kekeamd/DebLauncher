@@ -92,7 +92,7 @@ Option pour créer un conteneur avec un dossier personnel séparé (`distrobox c
 
 ## Accès aux GPU dans les conteneurs
 
-En v1, DebLauncher crée les conteneurs avec `distrobox create` sans option GPU. Une application qui a besoin d'un GPU (jeu, logiciel de calcul ou de montage) peut donc ne pas fonctionner, ou fonctionner lentement sans accélération matérielle.
+En v1, DebLauncher crée les conteneurs avec `distrobox create`, sans option GPU. Distrobox partage déjà `/dev` de l'hôte : avec un GPU Intel ou AMD, `/dev/dri` est visible dans le conteneur, et l'accélération dépend surtout des pilotes Mesa (OpenGL et Vulkan) installés dans le conteneur. Avec un GPU Nvidia, le conteneur doit être créé avec l'option `--nvidia` de Distrobox, sinon l'application tourne sans accélération matérielle.
 
 Piste : détecter le GPU de l'hôte (pilote et périphériques présents, par exemple `/dev/dri` pour Intel et AMD, ou pilote Nvidia), puis activer l'accès dans le conteneur quand c'est nécessaire et possible.
 
@@ -103,9 +103,10 @@ Activation à l'étude : option `--nvidia` de Distrobox pour Nvidia, ou options 
 
 Points à vérifier :
 
-- le partage GPU reste un partage avec l'hôte : il faut le signaler dans la confirmation, car il ouvre un accès matériel supplémentaire ;
+- l'option `--nvidia` partage les bibliothèques du pilote Nvidia de l'hôte : il faut le signaler dans la confirmation de création du conteneur ;
 - la version du pilote de l'hôte et celle du pilote dans le conteneur doivent rester compatibles ;
-- une application sans GPU doit garder un conteneur sans accès GPU.
+- une application sans GPU doit garder un conteneur sans accès GPU ;
+- Intel et AMD : vérifier que les pilotes Mesa (OpenGL et Vulkan) sont présents dans le conteneur, et les installer avec l'accord de l'utilisateur s'ils manquent.
 
 ## Réparation guidée
 
