@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import aide_parcours_interface as parcours
 
@@ -232,6 +233,98 @@ class RaccourciRapportTest(unittest.TestCase):
             self.assertFalse(lien.is_symlink())
             self.assertEqual(lien.read_text(encoding="utf-8"), "contenu conservé")
             self.assertIn("Avertissement", sortie.getvalue())
+
+
+class DeplacementEtatH412Test(unittest.TestCase):
+    def _lancer_action(self, dossier, en_cours=False):
+        data = dossier / "data"
+        cache = dossier / "cache"
+        data.mkdir()
+        cache.mkdir()
+        with mock.patch.multiple(
+            parcours,
+            STATE_PATH=data / "state.json",
+            STATE_BACKUP_PATH=cache / "state-sauvegarde.json",
+            STATE_BAK_PATH=data / "state.json.bak",
+            STATE_BAK_BACKUP_PATH=cache / "state-sauvegarde.json.bak",
+            CACHE_DIR=cache,
+            _flatpak_en_cours=mock.Mock(return_value=en_cours),
+            _attendre_entree=mock.Mock(),
+        ):
+            sortie = io.StringIO()
+            with contextlib.redirect_stdout(sortie):
+                parcours.action_h412({})
+        return data, cache, sortie.getvalue()
+
+    def test_action_h412_deplace_state_et_copie_bak(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            data = dossier / "data"
+            cache = dossier / "cache"
+            data.mkdir()
+            cache.mkdir()
+            (data / "state.json").write_text("etat", encoding="utf-8")
+            (data / "state.json.bak").write_text("copie", encoding="utf-8")
+            with mock.patch.multiple(
+                parcours,
+                STATE_PATH=data / "state.json",
+                STATE_BACKUP_PATH=cache / "state-sauvegarde.json",
+                STATE_BAK_PATH=data / "state.json.bak",
+                STATE_BAK_BACKUP_PATH=cache / "state-sauvegarde.json.bak",
+                CACHE_DIR=cache,
+                _flatpak_en_cours=mock.Mock(return_value=False),
+                _attendre_entree=mock.Mock(),
+            ):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    parcours.action_h412({})
+            self.assertFalse((data / "state.json").exists())
+            self.assertFalse((data / "state.json.bak").exists())
+            self.assertEqual(
+                (cache / "state-sauvegarde.json").read_text(encoding="utf-8"),
+                "etat",
+            )
+            self.assertEqual(
+                (cache / "state-sauvegarde.json.bak").read_text(
+                    encoding="utf-8"
+                ),
+                "copie",
+            )
+
+    def test_action_h412_sans_fichier_etat(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            _data, cache, sortie = self._lancer_action(Path(dossier))
+            self.assertIn("déjà absents", sortie)
+            self.assertFalse((cache / "state-sauvegarde.json").exists())
+            self.assertFalse((cache / "state-sauvegarde.json.bak").exists())
+
+    def test_action_h412_refuse_si_deblauncher_ouvert(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            dossier = Path(dossier)
+            data = dossier / "data"
+            cache = dossier / "cache"
+            data.mkdir()
+            cache.mkdir()
+            (data / "state.json").write_text("etat", encoding="utf-8")
+            (data / "state.json.bak").write_text("copie", encoding="utf-8")
+            with mock.patch.multiple(
+                parcours,
+                STATE_PATH=data / "state.json",
+                STATE_BACKUP_PATH=cache / "state-sauvegarde.json",
+                STATE_BAK_PATH=data / "state.json.bak",
+                STATE_BAK_BACKUP_PATH=cache / "state-sauvegarde.json.bak",
+                CACHE_DIR=cache,
+                _flatpak_en_cours=mock.Mock(return_value=True),
+                _attendre_entree=mock.Mock(),
+            ):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    parcours.action_h412({})
+            self.assertEqual(
+                (data / "state.json").read_text(encoding="utf-8"), "etat"
+            )
+            self.assertEqual(
+                (data / "state.json.bak").read_text(encoding="utf-8"),
+                "copie",
+            )
 
 
 if __name__ == "__main__":

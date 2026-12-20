@@ -34,6 +34,8 @@ REPORT_PATH = CACHE_DIR / "rapport-parcours.md"
 REPORT_LINK_PATH = Path(__file__).resolve().parent / "rapport-parcours.md"
 REPORT_DATA_PATH = CACHE_DIR / "rapport-parcours.json"
 STATE_BACKUP_PATH = CACHE_DIR / "state-sauvegarde.json"
+STATE_BAK_PATH = STATE_PATH.with_name("state.json.bak")
+STATE_BAK_BACKUP_PATH = CACHE_DIR / "state-sauvegarde.json.bak"
 DESKTOP_BACKUP_NAME = "desktop-sauvegarde.desktop"
 DESKTOP_META_NAME = "desktop-sauvegarde.json"
 TIMER_PATTERN = re.compile(r"deblauncher-idle-[A-Za-z0-9_.:@-]+\.timer")
@@ -1393,12 +1395,19 @@ def action_h412(_ctx):
             "« --depuis H4.12 »."
         )
         return
-    if not STATE_PATH.is_file():
-        print("state.json est déjà absent : rien à déplacer.")
-    else:
+    deplaces = 0
+    for source, destination in (
+        (STATE_PATH, STATE_BACKUP_PATH),
+        (STATE_BAK_PATH, STATE_BAK_BACKUP_PATH),
+    ):
+        if not source.is_file():
+            continue
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(STATE_PATH), str(STATE_BACKUP_PATH))
-        print("state.json déplacé vers %s" % STATE_BACKUP_PATH)
+        shutil.move(str(source), str(destination))
+        print("%s déplacé vers %s" % (source.name, destination))
+        deplaces += 1
+    if deplaces == 0:
+        print("state.json et sa copie .bak sont déjà absents : rien à déplacer.")
     _attendre_entree(
         "Relancez DebLauncher, choisissez « Adopter » pour les deux "
         "conteneurs deblauncher et deblauncher-2, puis appuyez sur Entrée."
@@ -1690,7 +1699,8 @@ ETAPES = [
         "H4.12",
         "Conteneurs orphelins",
         "1. Fermez DebLauncher.\n"
-        "2. Appuyez sur Entrée : l'outil déplace state.json vers %s\n"
+        "2. Appuyez sur Entrée : l'outil déplace state.json et sa copie "
+        "state.json.bak vers %s\n"
         "3. Relancez DebLauncher et choisissez « Adopter » pour les deux "
         "conteneurs deblauncher et deblauncher-2." % STATE_BACKUP_PATH,
         auto=verif_h412,
@@ -2063,8 +2073,14 @@ def command_nettoyer(_args):
             print("state.json restauré : %s" % STATE_PATH)
         except OSError as erreur:
             print("Restauration impossible de state.json : %s" % erreur)
+        if STATE_BAK_BACKUP_PATH.is_file():
+            try:
+                shutil.move(str(STATE_BAK_BACKUP_PATH), str(STATE_BAK_PATH))
+                print("Copie .bak restaurée : %s" % STATE_BAK_PATH)
+            except OSError as erreur:
+                print("Restauration impossible de state.json.bak : %s" % erreur)
     else:
-        for chemin in (STATE_PATH, STATE_PATH.with_name("state.json.bak")):
+        for chemin in (STATE_PATH, STATE_BAK_PATH, STATE_BAK_BACKUP_PATH):
             try:
                 if chemin.exists():
                     chemin.unlink()
