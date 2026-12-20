@@ -300,6 +300,29 @@ class UiModelTest(unittest.TestCase):
         self.assertEqual(model["changes"][0]["title"], "gimp")
         self.assertEqual(model["scripts"], "None")
         self.assertEqual(model["data"], "Kept")
+        self.assertEqual(model["window_title"], "Update plan")
+        self.assertEqual(model["confirm_label"], "_Update")
+        reinstall = UpdatePlan(
+            app_id="gimp",
+            display_name="GIMP",
+            package="gimp",
+            current_version="2.10.36-2",
+            new_version="2.10.36-2",
+            architecture="amd64",
+            container="deblauncher",
+            apt_plan=AptPlan(
+                installs=[AptEntry("gimp", "2.10.36-2", "amd64", "2.10.36-2")]
+            ),
+            has_install_scripts=False,
+            reinstall=True,
+        )
+        model = ui_model.update_plan_model(reinstall)
+        self.assertEqual(model["window_title"], "Reinstall plan")
+        self.assertEqual(model["confirm_label"], "_Reinstall")
+        self.assertIn(("Version", "2.10.36-2"), model["application_rows"])
+        self.assertNotIn(
+            ("New version", "2.10.36-2"), model["application_rows"]
+        )
 
     def test_uninstall_and_remove_all_plan_models(self):
         uninstall = UninstallPlan(

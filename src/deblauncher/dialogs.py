@@ -238,12 +238,18 @@ class UpdatePlanDialog(Adw.Dialog):
     dependencies_group = Gtk.Template.Child()
     changes_group = Gtk.Template.Child()
     details_group = Gtk.Template.Child()
+    plan_title = Gtk.Template.Child()
+    confirm_button = Gtk.Template.Child()
 
     def __init__(self, plan, on_result, **kwargs):
         super().__init__(**kwargs)
         self._on_result = on_result
         self._finished = False
         model = ui_model.update_plan_model(plan)
+        self.set_title(model["window_title"])
+        self.plan_title.set_title(model["window_title"])
+        self.confirm_button.set_label(model["confirm_label"])
+        self.application_group.set_description(model["description"])
         _clear_group(self.application_group)
         for label, value in model["application_rows"]:
             _add_action_row(self.application_group, label, value)

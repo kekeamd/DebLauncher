@@ -12,7 +12,7 @@ template $UpdatePlanDialog : Adw.Dialog {
   Adw.ToolbarView {
     [top]
     Adw.HeaderBar {
-      title-widget: Adw.WindowTitle {
+      title-widget: Adw.WindowTitle plan_title {
         title: _("Update plan");
       };
       [start]
@@ -22,7 +22,7 @@ template $UpdatePlanDialog : Adw.Dialog {
         clicked => $on_cancel_clicked();
       }
       [end]
-      Gtk.Button {
+      Gtk.Button confirm_button {
         label: _("_Update");
         use-underline: true;
         css-classes: ["suggested-action"];

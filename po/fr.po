@@ -210,6 +210,15 @@ msgstr "Plan de mise à jour"
 msgid "_Update"
 msgstr "_Mettre à jour"
 
+msgid "Reinstall plan"
+msgstr "Plan de réinstallation"
+
+msgid "_Reinstall"
+msgstr "_Réinstaller"
+
+msgid "Review the reinstall. The same package version is installed again in the same container, and the application data is kept."
+msgstr "Vérifiez la réinstallation. La même version du paquet est installée à nouveau dans le même conteneur, et les données de l'application sont conservées."
+
 msgid "Application"
 msgstr "Application"
 

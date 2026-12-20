@@ -242,19 +242,36 @@ def install_plan_model(plan):
 
 def update_plan_model(plan):
     """Prépare les données affichées dans le plan de mise à jour."""
-    rows = [
-        (_("Application"), plan.display_name),
-        (_("Package"), plan.package),
-        (_("Current version"), plan.current_version),
-        (_("New version"), plan.new_version),
-        (_("Container"), plan.container),
-    ]
+    if getattr(plan, "reinstall", False):
+        rows = [
+            (_("Application"), plan.display_name),
+            (_("Package"), plan.package),
+            (_("Version"), plan.new_version),
+            (_("Container"), plan.container),
+        ]
+        title = _("Reinstall plan")
+        description = _("Review the reinstall. The same package version is installed again in the same container, and the application data is kept.")
+        confirm_label = _("_Reinstall")
+    else:
+        rows = [
+            (_("Application"), plan.display_name),
+            (_("Package"), plan.package),
+            (_("Current version"), plan.current_version),
+            (_("New version"), plan.new_version),
+            (_("Container"), plan.container),
+        ]
+        title = _("Update plan")
+        description = _("Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails.")
+        confirm_label = _("_Update")
     return {
         "application_rows": rows,
         "dependencies": _dependency_rows(plan.apt_plan, plan.package),
         "changes": _change_rows(plan.apt_plan),
         "scripts": _("Present") if plan.has_install_scripts else _("None"),
         "data": _("Kept"),
+        "window_title": title,
+        "description": description,
+        "confirm_label": confirm_label,
     }
 
 
