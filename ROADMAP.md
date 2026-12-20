@@ -22,6 +22,12 @@ En v1, une application se lance seulement depuis son entrée dans le menu du bur
 
 Piste : ajouter un bouton « Lancer » sur chaque application dans la fenêtre. Il devra passer par `deblauncher-run`, comme l'entrée du menu, pour garder le démarrage du conteneur, le verrou, les références de lancement, la minuterie d'arrêt et les notifications d'erreur. Il devra aussi être désactivé pendant une opération, et utilisable seulement si l'entrée de menu existe.
 
+## Icônes des applications dans DebLauncher
+
+En v1, la liste des applications affiche une icône générique pour chaque application en bon état et une icône d'avertissement pour une application « à réparer ». L'icône propre à l'application est copiée dans le dossier de données du Flatpak et sert seulement à l'entrée du menu du bureau.
+
+Piste : afficher l'icône de l'application dans sa ligne, à partir du premier fichier de `icon_paths`, avec l'icône générique si le fichier est absent ou illisible. Garder l'icône d'avertissement pour l'état « à réparer », à côté de l'icône de l'application. Actualiser la ligne après une installation, une mise à jour ou une réparation.
+
 ## Sauvegarde avant modification
 
 En v1, les diagrammes ne prévoient pas de sauvegarde des données des applications avant une mise à jour ou une désinstallation. Seule la copie `.bak` de l'état local est prévue.
