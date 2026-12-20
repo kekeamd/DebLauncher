@@ -3,6 +3,10 @@
 
 from gettext import gettext as _
 
+from deblauncher.core.constants import APP_ID
+
+UNINSTALL_COMMAND = "flatpak uninstall --delete-data " + APP_ID
+
 
 def result_warnings(result):
     """Renvoie les avertissements d'un résultat d'opération."""
@@ -62,7 +66,8 @@ def remove_all_messages(result):
         messages.append(
             (
                 _("DebLauncher"),
-                _("Removal complete. To finish, uninstall DebLauncher with flatpak uninstall --delete-data io.github.kekeamd.DebLauncher."),
+                _("Removal complete. To finish, uninstall DebLauncher with this command:"),
+                UNINSTALL_COMMAND,
             )
         )
     messages.extend(warning_messages(result))

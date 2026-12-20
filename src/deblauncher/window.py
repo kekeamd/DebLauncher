@@ -194,22 +194,27 @@ class DebLauncherWindow(Adw.ApplicationWindow):
         heading, body = ui_model.error_message(error)
         MessageDialog(heading, body).present(self)
 
-    def _show_message(self, heading, body, on_close=None):
-        MessageDialog(heading, body, on_close=on_close).present(self)
+    def _show_message(self, heading, body, on_close=None, command=None):
+        MessageDialog(
+            heading, body, on_close=on_close, command=command
+        ).present(self)
 
     def _show_messages(self, messages):
         if not messages:
             return
-        heading, body = messages[0]
+        message = messages[0]
+        heading, body = message[0], message[1]
+        command = message[2] if len(message) > 2 else None
         rest = list(messages[1:])
         if rest:
             MessageDialog(
                 heading,
                 body,
+                command=command,
                 on_close=lambda: GLib.idle_add(self._show_messages, rest),
             ).present(self)
         else:
-            self._show_message(heading, body)
+            self._show_message(heading, body, command=command)
 
     def _run_async(self, work, on_success):
         if self._busy or self.controller is None:

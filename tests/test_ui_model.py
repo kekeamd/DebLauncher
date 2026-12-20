@@ -463,13 +463,14 @@ class UiModelTest(unittest.TestCase):
     def test_remove_all_messages_on_success(self):
         messages = ui_messages.remove_all_messages({"status": "removed"})
         self.assertEqual(len(messages), 1)
-        heading, body = messages[0]
+        heading, body, command = messages[0]
         self.assertEqual(heading, "DebLauncher")
         self.assertIn("Removal complete", body)
-        self.assertIn(
+        self.assertEqual(
+            command,
             "flatpak uninstall --delete-data io.github.kekeamd.DebLauncher",
-            body,
         )
+        self.assertNotIn("flatpak uninstall", body)
 
     def test_remove_all_messages_on_partial_and_warnings(self):
         messages = ui_messages.remove_all_messages(

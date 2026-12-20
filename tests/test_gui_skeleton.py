@@ -212,12 +212,14 @@ class GuiSkeletonTest(unittest.TestCase):
                 missing.append(relative)
         self.assertEqual(missing, [], "en-tête manquant : %s" % ", ".join(missing))
 
-    def test_message_dialog_body_is_selectable(self):
-        """Le corps des messages est sélectionnable pour copier une commande."""
+    def test_message_dialog_body_and_command_copy_button(self):
+        """Le corps reste standard et la commande a un bouton Copier."""
         classes = python_classes()
         source = classes["MessageDialog"]["source"]
-        self.assertIn("set_selectable(True)", source)
-        self.assertIn("set_extra_child(label)", source)
+        self.assertIn("self.set_body(str(body))", source)
+        self.assertNotIn("set_selectable(True)", source)
+        self.assertIn("edit-copy-symbolic", source)
+        self.assertIn("object-select-symbolic", source)
 
     def test_each_blueprint_has_one_template(self):
         """Chaque Blueprint contient un seul template, avec un parent valide."""

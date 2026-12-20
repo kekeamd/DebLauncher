@@ -86,22 +86,37 @@ class MessageDialog(Adw.AlertDialog):
 
     __gtype_name__ = "MessageDialog"
 
-    def __init__(self, heading=None, body=None, on_close=None, **kwargs):
+    def __init__(self, heading=None, body=None, on_close=None, command=None,
+                 **kwargs):
         super().__init__(**kwargs)
         self._on_close = on_close
         self._finished = False
         if heading is not None:
             self.set_heading(str(heading))
         if body is not None:
-            # Le corps est un Gtk.Label sélectionnable pour copier les commandes.
-            label = Gtk.Label(label=str(body))
+            self.set_body(str(body))
+        if command is not None:
+            box = Gtk.Box(
+                orientation=Gtk.Orientation.HORIZONTAL, spacing=6
+            )
+            box.set_halign(Gtk.Align.CENTER)
+            label = Gtk.Label(label=str(command))
+            label.add_css_class("monospace")
+            label.set_selectable(False)
             label.set_wrap(True)
-            label.set_selectable(True)
-            label.set_justify(Gtk.Justification.CENTER)
-            label.set_halign(Gtk.Align.CENTER)
-            label.set_margin_start(12)
-            label.set_margin_end(12)
-            self.set_extra_child(label)
+            button = Gtk.Button.new_from_icon_name("edit-copy-symbolic")
+            button.add_css_class("flat")
+            button.set_tooltip_text(_("Copy the command"))
+
+            def copy_command(clicked, text=str(command)):
+                clicked.get_clipboard().set(text)
+                clicked.set_icon_name("object-select-symbolic")
+                clicked.set_tooltip_text(_("Copied"))
+
+            button.connect("clicked", copy_command)
+            box.append(label)
+            box.append(button)
+            self.set_extra_child(box)
         self.connect("response", self._on_response)
 
     def _finish(self):

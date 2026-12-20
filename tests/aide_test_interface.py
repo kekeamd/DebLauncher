@@ -672,6 +672,33 @@ def _run_inside(lent):
             pass
         runner.pump(0.05)
 
+    def screen_message_dialog_command():
+        parent = parent_or_fail()
+        dialog = app_dialogs.MessageDialog(
+            "Suppression terminée",
+            "Message d'exemple avec une commande.",
+            command="flatpak uninstall --delete-data io.github.kekeamd.DebLauncher",
+        )
+        dialog.present(parent)
+        runner.pump()
+        buttons = [
+            widget
+            for widget in _walk(dialog)
+            if isinstance(widget, Gtk.Button)
+            and widget.get_icon_name() == "edit-copy-symbolic"
+        ]
+        if not buttons:
+            raise AssertionError("bouton Copier absent")
+        buttons[0].emit("clicked")
+        runner.pump(0.1)
+        if buttons[0].get_icon_name() != "object-select-symbolic":
+            raise AssertionError("icône du bouton Copier non mise à jour")
+        try:
+            dialog.close()
+        except Exception:
+            pass
+        runner.pump(0.05)
+
     def screen_settings_dialog():
         parent = parent_or_fail()
         errors = []
@@ -711,6 +738,9 @@ def _run_inside(lent):
             ),
             "ok",
             "ok",
+        )
+        runner.screen(
+            "MessageDialog avec commande", screen_message_dialog_command
         )
         check_alert_dialog(
             "AssociationDialog",
