@@ -1222,6 +1222,14 @@ def verif_h53(_ctx):
 
 def verif_h54(_ctx):
     unites = _minuteries()
+    if unites is not None and _minuterie_pour(unites, "deblauncher"):
+        print("Attente de l'annulation de la minuterie (5 s max)...")
+        sys.stdout.flush()
+        for _ in range(10):
+            time.sleep(0.5)
+            unites = _minuteries()
+            if unites is None or not _minuterie_pour(unites, "deblauncher"):
+                break
     pas_de_minuterie = (
         unites is not None and not _minuterie_pour(unites, "deblauncher")
     )
