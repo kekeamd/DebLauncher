@@ -105,7 +105,7 @@ Points à vérifier :
 
 - l'option `--nvidia` partage les bibliothèques du pilote Nvidia de l'hôte : il faut le signaler dans la confirmation de création du conteneur ;
 - la version du pilote de l'hôte et celle du pilote dans le conteneur doivent rester compatibles ;
-- une application sans GPU doit garder un conteneur sans accès GPU ;
+- Nvidia : une application qui n'a pas besoin du GPU doit rester dans un conteneur créé sans `--nvidia` ;
 - Intel et AMD : vérifier que les pilotes Mesa (OpenGL et Vulkan) sont présents dans le conteneur, et les installer avec l'accord de l'utilisateur s'ils manquent.
 
 ## Réparation guidée
