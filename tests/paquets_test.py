@@ -195,7 +195,7 @@ def _entrees_application(paquet, version, nom, titre, avec_menu=True,
 
 def _paquet_application(dossier, paquet, version, nom, titre,
                         fichier=None, no_display=False, conflicts=None,
-                        preinst=None):
+                        preinst=None, depends="xterm"):
     fichier = fichier or "%s_%s_all.deb" % (paquet, version)
     return _paquet(
         dossier,
@@ -207,7 +207,7 @@ def _paquet_application(dossier, paquet, version, nom, titre,
             paquet, version, nom, titre, no_display=no_display
         ),
         preinst=preinst,
-        depends="xterm",
+        depends=depends,
         conflicts=conflicts,
     )
 
@@ -225,6 +225,7 @@ def generer_tous(dossier):
             "DL Test App",
             "DL Test App %s" % version,
             fichier="dl-test-app_%s_all.deb" % suffixe,
+            depends="xterm, figlet",
         ))
     chemins.append(_paquet_application(
         cible,
@@ -234,6 +235,7 @@ def generer_tous(dossier):
         "DL Test App 3.0-casse",
         fichier="dl-test-app_3.0-casse_all.deb",
         preinst="#!/bin/sh\nexit 1\n",
+        depends="xterm, figlet",
     ))
     chemins.append(_paquet_application(
         cible,

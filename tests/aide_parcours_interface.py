@@ -655,6 +655,7 @@ def verif_h41(_ctx):
     conteneurs = conteneurs_deblauncher()
     icone_ok, icone_detail = _icones(app)
     requete_ok, version = _version_paquet("deblauncher", "dl-test-app")
+    requete_figlet_ok, figlet = _version_paquet("deblauncher", "figlet")
     return [
         _v(
             "conteneur deblauncher existe",
@@ -690,6 +691,11 @@ def verif_h41(_ctx):
             "dpkg-query renvoie 1.0 dans deblauncher",
             requete_ok and version == "1.0",
             version or ("requête impossible" if not requete_ok else "absent"),
+        ),
+        _v(
+            "figlet installé dans deblauncher",
+            requete_figlet_ok and bool(figlet),
+            figlet or ("requête impossible" if not requete_figlet_ok else "absent"),
         ),
     ]
 
@@ -1027,6 +1033,8 @@ def verif_h414(_ctx):
     state = lire_etat()
     conteneurs = conteneurs_deblauncher()
     dossier = Path.home() / ".config" / "dl-test-app"
+    requete_figlet_ok, figlet = _version_paquet("deblauncher", "figlet")
+    requete_xterm_ok, xterm = _version_paquet("deblauncher", "xterm")
     return [
         _v(
             "application retirée de state.json",
@@ -1038,6 +1046,16 @@ def verif_h414(_ctx):
             conteneurs is not None
             and any(c["name"] == "deblauncher" for c in conteneurs),
             "podman indisponible" if conteneurs is None else "",
+        ),
+        _v(
+            "figlet retiré de deblauncher",
+            requete_figlet_ok and figlet == "",
+            figlet or ("requête impossible" if not requete_figlet_ok else "absent"),
+        ),
+        _v(
+            "xterm toujours présent dans deblauncher, utilisé par dl-test-cache",
+            requete_xterm_ok and bool(xterm),
+            xterm or ("requête impossible" if not requete_xterm_ok else "absent"),
         ),
     ]
 
@@ -1575,11 +1593,12 @@ ETAPES = [
         "1. Cliquez sur « Installer un .deb… ».\n"
         "2. Choisissez %s\n"
         "3. Acceptez la création du conteneur deblauncher, puis le plan "
-        "d'installation (xterm doit apparaître dans les dépendances)."
+        "d'installation (xterm et figlet doivent apparaître dans les "
+        "dépendances)."
         % _chemin_deb("app1"),
         auto=verif_h41,
         questions=[
-            "Le plan affichait-il xterm ?",
+            "Le plan affichait-il xterm et figlet ?",
             "L'application DL Test App apparaît-elle dans la liste ?",
         ],
     ),
@@ -1740,8 +1759,14 @@ ETAPES = [
         "H4.14",
         "Désinstaller avec les données",
         "Désinstallez « DL Test App » en cochant "
-        "~/.config/dl-test-app.",
+        "~/.config/dl-test-app.\n"
+        "Dans la fenêtre de désinstallation, regardez la liste des paquets "
+        "qui seront retirés avant de confirmer.",
         auto=verif_h414,
+        questions=[
+            "La liste des paquets retirés montrait-elle dl-test-app et "
+            "figlet, mais pas xterm ?",
+        ],
     ),
     _etape(
         "H4.15",

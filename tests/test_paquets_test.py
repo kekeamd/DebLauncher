@@ -136,6 +136,33 @@ class GenererPaquetsTest(unittest.TestCase):
                     self.assertEqual(membre.mtime, 0)
 
     def test_control_des_paquets_particuliers(self):
+        for nom_fichier in (
+            "dl-test-app_1.0_all.deb",
+            "dl-test-app_2.0_all.deb",
+            "dl-test-app_0.9_all.deb",
+            "dl-test-app_3.0-casse_all.deb",
+        ):
+            with self.subTest(fichier=nom_fichier):
+                app = dict(lire_ar(
+                    __import__("pathlib").Path(self.par_nom[nom_fichier])
+                ))
+                champs = lire_control(
+                    lire_tar_gz(app["control.tar.gz"])["./control"][1]
+                )
+                self.assertEqual(champs["Package"], "dl-test-app")
+                self.assertEqual(champs["Depends"], "xterm, figlet")
+            for autre_fichier, autre_chemin in self.par_nom.items():
+                if autre_fichier.startswith("dl-test-app_"):
+                    continue
+                with self.subTest(fichier=autre_fichier, sans_figlet=True):
+                    autre = dict(lire_ar(__import__("pathlib").Path(autre_chemin)))
+                    autre_champs = lire_control(
+                        lire_tar_gz(autre["control.tar.gz"])["./control"][1]
+                    )
+                    self.assertNotIn(
+                        "figlet", autre_champs.get("Depends", "")
+                    )
+
         app = dict(lire_ar(
             __import__("pathlib").Path(self.par_nom["dl-test-app_1.0_all.deb"])
         ))
@@ -144,7 +171,6 @@ class GenererPaquetsTest(unittest.TestCase):
         )
         self.assertEqual(champs["Package"], "dl-test-app")
         self.assertEqual(champs["Version"], "1.0")
-        self.assertEqual(champs["Depends"], "xterm")
 
         conflit = dict(lire_ar(__import__("pathlib").Path(
             self.par_nom["dl-test-conflit_1.0_all.deb"]
