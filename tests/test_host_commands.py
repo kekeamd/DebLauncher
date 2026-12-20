@@ -454,10 +454,11 @@ class ContainerCommandsTest(HostTestCase):
         running = {"exists": True, "running": True, "has_label": True, "created": "", "size": None}
         absent = {"exists": False, "running": False, "has_label": False, "created": "", "size": None}
         with mock.patch.object(self.module, "_container_info", side_effect=[running, absent]), \
-             mock.patch.object(self.module, "_run", side_effect=[proc(0, "", ""), proc(0, "", "")]) as run:
+             mock.patch.object(self.module, "_run", side_effect=[proc(0, "", ""), proc(0, "", ""), proc(0, "", "")]) as run:
             result = self.module.op_destroy_container({"name": "deblauncher"})
         self.assertTrue(result["removed"])
         self.assertEqual([call[0][0] for call in run.call_args_list], [
+            ["systemctl", "--user", "stop", "deblauncher-idle-deblauncher--*.timer"],
             ["distrobox", "stop", "--yes", "deblauncher"],
             ["distrobox", "rm", "--force", "--yes", "deblauncher"],
         ])

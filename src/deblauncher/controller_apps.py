@@ -21,6 +21,7 @@ from deblauncher.controller_common import (
 from deblauncher.core.apt import AptError, parse_uninstall_plan
 from deblauncher.core.constants import (
     DEBIAN_IMAGE,
+    ICONS_DIR_NAME,
     OP_REMOVE_ALL,
     OP_REPAIR_LAUNCHER,
     OP_UNINSTALL,
@@ -97,6 +98,9 @@ class AppsMixin:
                 raise ControllerError("no_desktop_entries", _("This container has no DebLauncher menu entries."))
             grouped = {}
             order = []
+            icons_dir = os.path.normpath(
+                os.path.join(self.data_dir, ICONS_DIR_NAME)
+            )
             for entry in mine:
                 package = entry.get("package")
                 version = entry.get("version")
@@ -118,10 +122,26 @@ class AppsMixin:
                         "display_name": display_name,
                         "version": version,
                         "paths": [],
+                        "icons": [],
                     }
                     order.append(package)
                 if path not in grouped[package]["paths"]:
                     grouped[package]["paths"].append(path)
+                icon = entry.get("icon")
+                if isinstance(icon, str) and os.path.isabs(icon):
+                    normalized = os.path.normpath(icon)
+                    try:
+                        under_icons = (
+                            os.path.commonpath([normalized, icons_dir]) == icons_dir
+                        )
+                    except ValueError:
+                        under_icons = False
+                    if (
+                        under_icons
+                        and normalized != icons_dir
+                        and normalized not in grouped[package]["icons"]
+                    ):
+                        grouped[package]["icons"].append(normalized)
             timestamp = self._timestamp()
             existing_ids = {item.get("id") for item in self.state.get("apps", [])}
             apps = []
@@ -146,7 +166,7 @@ class AppsMixin:
                     "status": STATUS_NEEDS_REPAIR,
                     "repair_reason": REPAIR_RECOVERED,
                     "desktop_entry_paths": list(group["paths"]),
-                    "icon_paths": [],
+                    "icon_paths": list(group["icons"]),
                     "data_name_hints": hints,
                     "installed_at": timestamp,
                     "updated_at": timestamp,

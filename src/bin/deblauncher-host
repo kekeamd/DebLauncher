@@ -485,6 +485,10 @@ def op_destroy_container(payload):
             "Le conteneur %s est encore utilisé." % name,
             ", ".join(labels),
         )
+    _run(
+        ["systemctl", "--user", "stop", _timer_cancel_pattern(name)],
+        timeout=30,
+    )
     if info["running"]:
         _run(["distrobox", "stop", "--yes", name], timeout=120)
     completed = _run(["distrobox", "rm", "--force", "--yes", name], timeout=180)
@@ -966,6 +970,7 @@ def op_scan_desktop_entries(_payload):
                 "name": keys.get("Name", ""),
                 "try_exec": keys.get("TryExec", ""),
                 "exec": keys.get("Exec", ""),
+                "icon": keys.get("Icon", ""),
             }
         )
     return {"entries": entries}

@@ -86,6 +86,7 @@ def scan_entry(
     try_exec=RUN_SCRIPT,
     exec_value=None,
     app_id=None,
+    icon=None,
 ):
     if exec_value is None:
         command_id = app_id if app_id is not None else package
@@ -107,6 +108,7 @@ def scan_entry(
         "name": name,
         "try_exec": try_exec,
         "exec": exec_value,
+        "icon": icon or "",
     }
 
 

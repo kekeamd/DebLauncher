@@ -274,12 +274,17 @@ class HostScriptTest(HostScriptBase):
             "X-DebLauncher-Container=deblauncher\n"
             "X-DebLauncher-Package=gimp\n"
             "X-DebLauncher-Version=2.10.36-2\n"
+            "Icon=/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp--gimp.png\n"
         )
         self.module.op_write_desktop_entry({"path": path, "content": content})
         entries = self.module.op_scan_desktop_entries({})["entries"]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["container"], "deblauncher")
         self.assertEqual(entries[0]["package"], "gimp")
+        self.assertEqual(
+            entries[0]["icon"],
+            "/home/user/.var/app/io.github.kekeamd.DebLauncher/icons/gimp--gimp.png",
+        )
         suspicious = os.path.join(app_dir, "suspicious.desktop")
         with open(suspicious, "w", encoding="utf-8") as handle:
             handle.write("[Desktop Entry]\nName=Autre\n")

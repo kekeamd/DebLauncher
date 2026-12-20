@@ -234,6 +234,38 @@ class OrphanLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(packages["gimp"]["display_name"], "GIMP")
         self.assertEqual(len(result["apps"]), 2)
 
+    def test_adopt_container_recovers_managed_icons(self):
+        self.list_labeled("deblauncher-2")
+        self.set_container_info("deblauncher-2")
+        icon = os.path.join(self.data_dir, "icons", "gimp--gimp.png")
+        entries = [
+            scan_entry(
+                path=DESKTOP_PATH,
+                container="deblauncher-2",
+                package="gimp",
+                version="2.10.36-2",
+                name="GIMP",
+                app_id="gimp",
+                icon=icon,
+            ),
+            scan_entry(
+                path=OBSIDIAN_DESKTOP_PATH,
+                container="deblauncher-2",
+                package="obsidian",
+                version="1.5.0-1",
+                name="Obsidian",
+                app_id="obsidian",
+                icon="/home/user/icone-externe.png",
+            ),
+        ]
+        self.host.responses["scan-desktop-entries"] = {"entries": entries}
+        self.startup_with(base_state(containers=[make_container()]))
+        self.controller.adopt_container("deblauncher-2")
+        saved = self.store.load().state
+        packages = {app["package_name"]: app for app in saved["apps"]}
+        self.assertEqual(packages["gimp"]["icon_paths"], [os.path.normpath(icon)])
+        self.assertEqual(packages["obsidian"]["icon_paths"], [])
+
     def test_adopt_container_merges_duplicate_package_entries(self):
         second_path = (
             "/home/user/.local/share/applications/"
