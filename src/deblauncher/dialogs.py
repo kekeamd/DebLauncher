@@ -72,8 +72,10 @@ def present_confirm(parent, heading, body, confirm_label, destructive, callback)
         state["done"] = True
         callback(bool(value))
 
+    # Adw.AlertDialog émet toujours « response » à la fermeture, y compris
+    # avec Escape (close-response vaut « cancel »). Le signal « closed » arrive
+    # avant « response » : l'utiliser annulerait tous les clics sur un bouton.
     dialog.connect("response", lambda _d, response: finish(response == "confirm"))
-    dialog.connect("closed", lambda _d: finish(False))
     dialog.present(parent)
     return dialog
 
@@ -93,7 +95,6 @@ class MessageDialog(Adw.AlertDialog):
         if body is not None:
             self.set_body(str(body))
         self.connect("response", self._on_response)
-        self.connect("closed", self._on_closed)
 
     def _finish(self):
         if self._finished:
@@ -103,9 +104,6 @@ class MessageDialog(Adw.AlertDialog):
             self._on_close()
 
     def _on_response(self, _dialog, _response_id):
-        self._finish()
-
-    def _on_closed(self, _dialog):
         self._finish()
 
 
@@ -120,7 +118,6 @@ class AssociationDialog(Adw.AlertDialog):
         self._on_choice = on_choice
         self._finished = False
         self.connect("response", self._on_response)
-        self.connect("closed", self._on_closed)
 
     def _finish(self, value):
         if self._finished:
@@ -130,9 +127,6 @@ class AssociationDialog(Adw.AlertDialog):
 
     def _on_response(self, _dialog, response_id):
         self._finish(response_id == "accept")
-
-    def _on_closed(self, _dialog):
-        self._finish(False)
 
 
 @Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/create-container-dialog.ui")
@@ -149,7 +143,6 @@ class CreateContainerDialog(Adw.AlertDialog):
             _("The container “%s” does not exist yet. DebLauncher must download the image “%s” to create it.") % (container_name, image)
         )
         self.connect("response", self._on_response)
-        self.connect("closed", self._on_closed)
 
     def _finish(self, value):
         if self._finished:
@@ -159,9 +152,6 @@ class CreateContainerDialog(Adw.AlertDialog):
 
     def _on_response(self, _dialog, response_id):
         self._finish(response_id == "create")
-
-    def _on_closed(self, _dialog):
-        self._finish(False)
 
 
 @Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/no-menu-entry-dialog.ui")
@@ -175,7 +165,6 @@ class NoMenuEntryDialog(Adw.AlertDialog):
         self._on_choice = on_choice
         self._finished = False
         self.connect("response", self._on_response)
-        self.connect("closed", self._on_closed)
 
     def _finish(self, value):
         if self._finished:
@@ -185,9 +174,6 @@ class NoMenuEntryDialog(Adw.AlertDialog):
 
     def _on_response(self, _dialog, response_id):
         self._finish(response_id == "install")
-
-    def _on_closed(self, _dialog):
-        self._finish(False)
 
 
 @Gtk.Template(resource_path=config.RESOURCE_UI_PATH + "/install-plan-dialog.ui")

@@ -326,6 +326,23 @@ class GuiSkeletonTest(unittest.TestCase):
             "rappel sans @Gtk.Template.Callback() : %s" % ", ".join(missing),
         )
 
+    def test_alert_dialogs_use_response_not_closed(self):
+        """Les Adw.AlertDialog décident sur « response », jamais sur « closed »."""
+        declarations = template_declarations()
+        classes = python_classes()
+        for info in declarations.values():
+            if info["parent"] != "Adw.AlertDialog":
+                continue
+            self.assertNotIn(
+                'connect("closed"',
+                classes[info["gtype"]]["source"],
+                "%s ne doit pas écouter closed" % info["gtype"],
+            )
+        text = read(os.path.join(SRC_PY, "dialogs.py"))
+        start = text.index("def present_confirm")
+        end = text.index("@Gtk.Template", start)
+        self.assertNotIn('connect("closed"', text[start:end])
+
     def test_french_translations_are_complete(self):
         """Chaque texte traduisible a une traduction française unique et non vide."""
         msgids = []
