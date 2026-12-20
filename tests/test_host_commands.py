@@ -525,21 +525,53 @@ class PackageCommandsTest(HostTestCase):
     def test_read_deb_metadata_success_scripts_menu_and_failures(self):
         fields = "Package: gimp\nVersion: 2.10-1\nArchitecture: amd64\n"
         info = " new Debian package\n * postinst\n"
-        contents = "drwxr-xr-x root root ./usr\n-rw-r--r-- root root ./usr/share/applications/gimp.desktop\n"
+        contents = "drwxr-xr-x root/root 0 2024-01-01 00:00 ./usr\n-rw-r--r-- root/root 10 2024-01-01 00:00 ./usr/share/applications/gimp.desktop\n"
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, fields, ""), proc(0, info, ""), proc(0, contents, "")]):
             result = self.module.op_read_deb_metadata({"container": "deblauncher", "path": self.deb})
         self.assertEqual(result, {
             "package": "gimp", "version": "2.10-1", "architecture": "amd64",
             "has_install_scripts": True, "has_menu_entry": True,
         })
-        contents = "-rw-r--r-- root root ./usr/local/share/applications/gimp.desktop\n"
+        contents = "-rw-r--r-- root/root 10 2024-01-01 00:00 ./usr/local/share/applications/gimp.desktop\n"
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, fields, ""), proc(0, "", ""), proc(0, contents, "")]):
             result = self.module.op_read_deb_metadata({"container": "deblauncher", "path": self.deb})
         self.assertFalse(result["has_install_scripts"])
         self.assertTrue(result["has_menu_entry"])
-        contents = "-rw-r--r-- root root ./etc/applications/gimp.desktop\n"
+        contents = "-rw-r--r-- root/root 10 2024-01-01 00:00 ./etc/applications/gimp.desktop\n"
         with mock.patch.object(self.module, "_enter", side_effect=[proc(0, fields, ""), proc(0, "", ""), proc(0, contents, "")]):
             self.assertFalse(self.module.op_read_deb_metadata({"container": "deblauncher", "path": self.deb})["has_menu_entry"])
+
+    def test_read_deb_metadata_menu_entry_symlinks_and_spaces(self):
+        fields = "Package: discord\nVersion: 0.0.1\nArchitecture: amd64\n"
+        cases = (
+            (
+                "-rw-r--r-- root/root 10 2024-01-01 00:00 ./usr/share/applications/discord.desktop\n",
+                True,
+            ),
+            (
+                "lrwxrwxrwx root/root 0 2024-01-01 00:00 ./usr/share/applications/discord.desktop -> ../discord/discord.desktop\n",
+                True,
+            ),
+            (
+                "lrwxrwxrwx root/root 0 2024-01-01 00:00 ./usr/bin/discord -> ../share/applications/discord.desktop\n",
+                False,
+            ),
+            (
+                "-rw-r--r-- root/root 10 2024-01-01 00:00 ./usr/share/applications/mon app.desktop\n",
+                True,
+            ),
+        )
+        for contents, expected in cases:
+            with self.subTest(contents=contents):
+                with mock.patch.object(
+                    self.module,
+                    "_enter",
+                    side_effect=[proc(0, fields, ""), proc(0, "", ""), proc(0, contents, "")],
+                ):
+                    result = self.module.op_read_deb_metadata(
+                        {"container": "deblauncher", "path": self.deb}
+                    )
+                self.assertEqual(result["has_menu_entry"], expected)
 
     def test_read_deb_metadata_invalid_cases(self):
         self.assert_host_error("invalid_deb", self.module.op_read_deb_metadata, {"container": "deblauncher", "path": os.path.join(self.work, "absent.deb")})
@@ -567,7 +599,7 @@ class PackageCommandsTest(HostTestCase):
             with self.subTest(script=script):
                 fields = "Package: gimp\nVersion: 2.10-1\nArchitecture: amd64\n"
                 info = " new Debian package\n * %s\n" % script
-                contents = "-rw-r--r-- root root ./usr/share/applications/gimp.desktop\n"
+                contents = "-rw-r--r-- root/root 10 2024-01-01 00:00 ./usr/share/applications/gimp.desktop\n"
                 with mock.patch.object(
                     self.module,
                     "_enter",

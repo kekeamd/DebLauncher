@@ -552,10 +552,14 @@ def op_read_deb_metadata(payload):
     has_menu = False
     if contents.returncode == 0:
         for raw in contents.stdout.splitlines():
-            parts = raw.split()
-            if not parts:
+            parts = raw.split(None, 5)
+            if len(parts) < 6:
                 continue
-            entry = parts[-1]
+            entry = parts[5]
+            if " -> " in entry:
+                entry = entry.split(" -> ", 1)[0]
+            if " link to " in entry:
+                entry = entry.split(" link to ", 1)[0]
             if entry.startswith("./"):
                 entry = entry[2:]
             if (

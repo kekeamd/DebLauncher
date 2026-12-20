@@ -312,7 +312,7 @@ class HostScriptTest(HostScriptBase):
                 if command[:3] == ["dpkg-deb", "-I", path]:
                     return proc(0, " 4 bytes, 1 lines * postinst #!/bin/sh\n", "")
                 if command[:3] == ["dpkg-deb", "-c", path]:
-                    return proc(0, "drwxr-xr-x root/root 0 2026-01-01 ./usr/share/applications/\n-rw-r--r-- root/root 10 2026-01-01 ./usr/share/applications/gimp.desktop\n", "")
+                    return proc(0, "drwxr-xr-x root/root 0 2026-01-01 00:00 ./usr/share/applications/\n-rw-r--r-- root/root 10 2026-01-01 00:00 ./usr/share/applications/gimp.desktop\n", "")
             raise AssertionError("commande inattendue : %r" % (argv,))
 
         self.fake_run(responder)
