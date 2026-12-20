@@ -765,7 +765,12 @@ class RemoveAllSectionPTest(ControllerTestBase):
             result["errors"], ["Impossible de supprimer le conteneur."]
         )
         self.assertEqual(
-            result["warnings"], ["Impossible d'armer la minuterie."]
+            result["warnings"],
+            [
+                "The automatic stop of container deblauncher-2 could not be "
+                "scheduled.\nTechnical details:\n"
+                "Impossible d'armer la minuterie."
+            ],
         )
 
     def test_remove_all_resumes_data_paths_and_managed_files_from_partial_uninstall(self):

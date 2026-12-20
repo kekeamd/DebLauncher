@@ -8,7 +8,7 @@ utilisables par les Blueprints et la fenêtre principale.
 from gettext import gettext as _
 import time
 
-from deblauncher.controller import DebLauncherController
+from deblauncher.controller import ControllerError, DebLauncherController
 from deblauncher.core.constants import (
     REPAIR_CONTAINER_MISSING,
     REPAIR_LAUNCHER_PATH_CHANGED,
@@ -18,7 +18,7 @@ from deblauncher.core.constants import (
     STATUS_NEEDS_REPAIR,
     STATUS_OK,
 )
-from deblauncher.core.host_bridge import HostBridge
+from deblauncher.core.host_bridge import HostBridge, HostBridgeError
 from deblauncher.core.state import StateStore
 
 
@@ -373,9 +373,20 @@ def startup_notices(report):
 def error_message(error):
     """Prépare un message d'erreur explicite pour l'utilisateur."""
     heading = _("Operation failed")
-    message = getattr(error, "message", None) or str(error)
-    detail = getattr(error, "detail", "")
+    if isinstance(error, ControllerError):
+        message = getattr(error, "message", None) or str(error)
+        detail = getattr(error, "detail", "")
+    elif isinstance(error, HostBridgeError):
+        message = _("DebLauncher cannot use its helper scripts on the host.")
+        detail = str(error)
+    else:
+        message = _("An unexpected error occurred.")
+        detail = str(error)
     body = str(message)
     if isinstance(detail, str) and detail.strip():
-        body = "%s\n\n%s" % (body, detail.strip())
+        body = "%s\n\n%s\n%s" % (
+            body,
+            _("Technical details:"),
+            detail.strip(),
+        )
     return heading, body

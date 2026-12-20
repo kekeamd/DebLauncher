@@ -400,7 +400,12 @@ class ControllerBase:
                 return None
             self.host.call("arm-idle-timer", {"container": container})
         except HostBridgeError as error:
-            return str(error)
+            return "%s\n%s\n%s" % (
+                _("The automatic stop of container %s could not be scheduled.")
+                % container,
+                _("Technical details:"),
+                str(error),
+            )
         return None
 
     @contextlib.contextmanager

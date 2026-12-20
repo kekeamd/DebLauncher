@@ -204,6 +204,21 @@ msgstr "Paquets qui seront retirés"
 msgid "Result of the simulation, unused dependencies included:"
 msgstr "Résultat de la simulation, dépendances devenues inutiles comprises :"
 
+msgid "Distrobox and Podman"
+msgstr "Distrobox et Podman"
+
+msgid "DebLauncher cannot use its helper scripts on the host."
+msgstr "DebLauncher ne peut pas utiliser ses scripts d'aide sur l'hôte."
+
+msgid "An unexpected error occurred."
+msgstr "Une erreur inattendue s'est produite."
+
+msgid "Technical details:"
+msgstr "Détails techniques :"
+
+msgid "The automatic stop of container %s could not be scheduled."
+msgstr "L'arrêt automatique du conteneur %s n'a pas pu être programmé."
+
 msgid "Update plan"
 msgstr "Plan de mise à jour"
 

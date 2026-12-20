@@ -850,7 +850,13 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual(self.host.calls_for("destroy-container"), [])
         self.assertEqual(result["status"], "partial")
         self.assertTrue(result["errors"])
-        self.assertIn("panne", result["warnings"])
+        self.assertEqual(
+            result["warnings"],
+            [
+                "The automatic stop of container deblauncher-2 could not be "
+                "scheduled.\nTechnical details:\npanne"
+            ],
+        )
         saved = self.store.load().state
         self.assertEqual(
             [item["name"] for item in saved["containers"]],
@@ -888,12 +894,15 @@ class UninstallSectionNTest(ControllerTestBase):
         )
         result = self.controller.uninstall_app("gimp", [])
         self.assertEqual(result["status"], "uninstalled")
-        self.assertIn(
-            "Impossible d'armer la minuterie.", result["warnings"]
+        self.assertEqual(
+            result["warnings"],
+            [
+                "The automatic stop of container deblauncher could not be "
+                "scheduled.\nTechnical details:\n"
+                "Impossible d'armer la minuterie."
+            ],
         )
-        self.assertNotIn(
-            "Impossible d'armer la minuterie.", result["errors"]
-        )
+        self.assertEqual(result["errors"], [])
 
     def test_new_install_resumes_uninstall_before_starting(self):
         self.startup_with(

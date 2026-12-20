@@ -487,8 +487,13 @@ class UpdateSectionMTest(InstallUpdateBase):
             "gimp", self.make_source(), FakePrompts()
         )
         self.assertEqual(result["status"], "updated")
-        self.assertIn(
-            "Impossible d'armer la minuterie.", result["warnings"]
+        self.assertEqual(
+            result["warnings"],
+            [
+                "The automatic stop of container deblauncher could not be "
+                "scheduled.\nTechnical details:\n"
+                "Impossible d'armer la minuterie."
+            ],
         )
 
     def test_update_rejects_invalid_metadata_fields(self):

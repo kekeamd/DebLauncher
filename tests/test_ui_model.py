@@ -21,6 +21,7 @@ from deblauncher.controller import (  # noqa: E402
     UpdatePlan,
 )
 from deblauncher.core.apt import AptEntry, AptPlan  # noqa: E402
+from deblauncher.core.host_bridge import HostBridgeError  # noqa: E402
 from deblauncher.core.constants import (  # noqa: E402
     REPAIR_LAUNCHER_PATH_CHANGED,
     REPAIR_UPDATE_INCOMPLETE,
@@ -492,9 +493,22 @@ class UiModelTest(unittest.TestCase):
         self.assertEqual(heading, "Operation failed")
         self.assertIn("Message clair", body)
         self.assertIn("Détail technique", body)
-        heading, body = ui_model.error_message(RuntimeError("simple"))
-        self.assertEqual(heading, "Operation failed")
-        self.assertEqual(body, "simple")
+        self.assertIn("Technical details:", body)
+        host = ui_model.error_message(
+            HostBridgeError("flatpak_active_missing", "Erreur brute", "détail")
+        )
+        self.assertEqual(host[0], "Operation failed")
+        self.assertIn(
+            "DebLauncher cannot use its helper scripts on the host.", host[1]
+        )
+        self.assertIn("Erreur brute", host[1])
+        self.assertIn("Technical details:", host[1])
+        self.assertNotIn("Erreur brute", host[1].split("Technical details:")[0])
+        other = ui_model.error_message(RuntimeError("simple"))
+        self.assertEqual(other[0], "Operation failed")
+        self.assertIn("An unexpected error occurred.", other[1])
+        self.assertIn("Technical details:", other[1])
+        self.assertIn("simple", other[1])
 
 
 if __name__ == "__main__":
