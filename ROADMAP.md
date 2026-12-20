@@ -90,6 +90,23 @@ Présentation :
 
 Option pour créer un conteneur avec un dossier personnel séparé (`distrobox create --home`). Elle limite ce qu'une application peut lire, mais elle empêche le partage de fichiers avec l'hôte. À réserver aux paquets peu fiables.
 
+## Accès aux GPU dans les conteneurs
+
+En v1, DebLauncher crée les conteneurs avec `distrobox create` sans option GPU. Une application qui a besoin d'un GPU (jeu, logiciel de calcul ou de montage) peut donc ne pas fonctionner, ou fonctionner lentement sans accélération matérielle.
+
+Piste : détecter le GPU de l'hôte (pilote et périphériques présents, par exemple `/dev/dri` pour Intel et AMD, ou pilote Nvidia), puis activer l'accès dans le conteneur quand c'est nécessaire et possible.
+
+- Nécessaire : l'application demande un GPU, par exemple par un signal dans le `.deb` ou par le choix de l'utilisateur.
+- Possible : le noyau de l'hôte, le pilote et les périphériques sont accessibles.
+
+Activation à l'étude : option `--nvidia` de Distrobox pour Nvidia, ou options supplémentaires (`--additional-flags`) pour passer les périphériques et les groupes nécessaires.
+
+Points à vérifier :
+
+- le partage GPU reste un partage avec l'hôte : il faut le signaler dans la confirmation, car il ouvre un accès matériel supplémentaire ;
+- la version du pilote de l'hôte et celle du pilote dans le conteneur doivent rester compatibles ;
+- une application sans GPU doit garder un conteneur sans accès GPU.
+
 ## Réparation guidée
 
 - Bouton « Réparer » sur une application marquée « à réparer » : démarrer le conteneur, vérifier le paquet, régénérer le lanceur et l'icône depuis les fichiers du paquet.
