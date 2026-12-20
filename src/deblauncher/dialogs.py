@@ -93,7 +93,15 @@ class MessageDialog(Adw.AlertDialog):
         if heading is not None:
             self.set_heading(str(heading))
         if body is not None:
-            self.set_body(str(body))
+            # Le corps est un Gtk.Label sélectionnable pour copier les commandes.
+            label = Gtk.Label(label=str(body))
+            label.set_wrap(True)
+            label.set_selectable(True)
+            label.set_justify(Gtk.Justification.CENTER)
+            label.set_halign(Gtk.Align.CENTER)
+            label.set_margin_start(12)
+            label.set_margin_end(12)
+            self.set_extra_child(label)
         self.connect("response", self._on_response)
 
     def _finish(self):
