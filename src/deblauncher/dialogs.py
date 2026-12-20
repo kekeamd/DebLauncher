@@ -415,7 +415,7 @@ class OrphanContainersDialog(Adw.Dialog):
             name = str(orphan.get("name") or "")
             if not name:
                 continue
-            size = str(orphan.get("size") or "") or _("Unknown")
+            size = ui_model.format_size(orphan.get("size"))
             created = str(orphan.get("created") or "").strip()
             subtitle = size if not created else "%s — %s" % (size, created)
             row = Adw.ActionRow(title=name, subtitle=subtitle)

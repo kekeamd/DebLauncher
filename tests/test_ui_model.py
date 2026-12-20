@@ -237,6 +237,7 @@ class UiModelTest(unittest.TestCase):
     def test_size_date_and_folder_formatting(self):
         self.assertEqual(ui_model.format_size(0), "0 B")
         self.assertEqual(ui_model.format_size(1536), "1.5 kB")
+        self.assertEqual(ui_model.format_size(1200000000), "1.2 GB")
         self.assertEqual(ui_model.format_size(None), "Unknown")
         self.assertEqual(ui_model.format_date(None), "Unknown")
         stamp = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc).timestamp()

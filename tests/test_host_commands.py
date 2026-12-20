@@ -360,7 +360,7 @@ class PayloadAndContainerTest(HostTestCase):
 class ContainerCommandsTest(HostTestCase):
     def test_list_labeled_containers_filters_and_normalizes(self):
         items = [
-            {"Names": ["/deblauncher"], "State": "running", "Labels": {"io.github.kekeamd.DebLauncher": "1"}, "CreatedAt": "hier", "Size": "1 GB"},
+            {"Names": ["/deblauncher"], "State": "running", "Labels": {"io.github.kekeamd.DebLauncher": "1"}, "CreatedAt": "hier", "Size": 1073741824},
             {"Names": "deblauncher-2", "Status": "Up 3 minutes", "Labels": {"io.github.kekeamd.DebLauncher": "1"}},
             {"Names": ["autre"], "State": "running", "Labels": {"io.github.kekeamd.DebLauncher": "1"}},
             {"Names": ["deblauncher"], "State": "running", "Labels": {}},
@@ -372,9 +372,31 @@ class ContainerCommandsTest(HostTestCase):
         self.assertEqual([item["name"] for item in result["containers"]], ["deblauncher", "deblauncher-2"])
         self.assertTrue(result["containers"][0]["running"])
         self.assertEqual(result["containers"][0]["created"], "hier")
-        self.assertEqual(result["containers"][0]["size"], "1 GB")
+        self.assertEqual(result["containers"][0]["size"], 1073741824)
+        self.assertIsNone(result["containers"][1]["size"])
         self.assertTrue(result["containers"][1]["running"])
         self.assertIn("label=io.github.kekeamd.DebLauncher=1", run.call_args[0][0])
+
+    def test_list_labeled_containers_size_object_and_absent(self):
+        items = [
+            {
+                "Names": ["/deblauncher"],
+                "State": "running",
+                "Labels": {"io.github.kekeamd.DebLauncher": "1"},
+                "Size": {"rootFsSize": 2048, "rwSize": 1536},
+            },
+            {
+                "Names": ["deblauncher-2"],
+                "State": "exited",
+                "Labels": {"io.github.kekeamd.DebLauncher": "1"},
+            },
+        ]
+        with mock.patch.object(
+            self.module, "_run", return_value=proc(0, json.dumps(items), "")
+        ):
+            result = self.module.op_list_labeled_containers({})
+        self.assertEqual(result["containers"][0]["size"], 1536)
+        self.assertIsNone(result["containers"][1]["size"])
 
     def test_list_labeled_containers_failures(self):
         with mock.patch.object(self.module, "_run", return_value=proc(1, "", "erreur")):

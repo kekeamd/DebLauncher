@@ -313,7 +313,7 @@ def _run_inside(lent):
             return [
                 {
                     "name": "deblauncher-2",
-                    "size": "1.2 GB",
+                    "size": 1200000000,
                     "created": "2026-12-17T10:00:00Z",
                     "adoptable": True,
                 },

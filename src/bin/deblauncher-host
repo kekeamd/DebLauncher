@@ -401,12 +401,21 @@ def op_list_labeled_containers(_payload):
             continue
         state = str(item.get("State", "")).lower()
         running = state == "running" or str(item.get("Status", "")).lower().startswith("up")
+        size = item.get("Size")
+        if isinstance(size, bool):
+            size = None
+        elif isinstance(size, dict):
+            size = size.get("rwSize")
+            if isinstance(size, bool) or not isinstance(size, int):
+                size = None
+        elif not isinstance(size, int):
+            size = None
         containers.append(
             {
                 "name": name,
                 "running": running,
                 "created": item.get("CreatedAt") or item.get("Created") or "",
-                "size": item.get("Size") or "",
+                "size": size,
             }
         )
     return {"containers": containers}
