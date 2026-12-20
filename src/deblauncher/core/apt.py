@@ -37,6 +37,7 @@ class AptPlan:
     removes: list = field(default_factory=list)
     download_size: str = ""
     disk_space: str = ""
+    disk_space_freed: bool = False
 
     def dependencies(self, main_package):
         """Renvoie les paquets à installer autres que le paquet principal."""
@@ -118,6 +119,7 @@ def parse_plan(output):
             match = DISK_SPACE_RE.match(line)
             if match:
                 plan.disk_space = match.group(1)
+                plan.disk_space_freed = line.endswith("will be freed.")
     return plan
 
 
@@ -125,6 +127,7 @@ def parse_sizes(output):
     """Extrait la taille du téléchargement et l'espace disque d'une sortie APT."""
     download_size = ""
     disk_space = ""
+    freed = False
     for raw in (output or "").splitlines():
         line = raw.strip()
         if not line:
@@ -138,7 +141,8 @@ def parse_sizes(output):
             match = DISK_SPACE_RE.match(line)
             if match:
                 disk_space = match.group(1)
-    return download_size, disk_space
+                freed = line.endswith("will be freed.")
+    return download_size, disk_space, freed
 
 
 def parse_uninstall_plan(output):

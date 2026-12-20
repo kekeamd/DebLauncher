@@ -292,6 +292,21 @@ class UiModelTest(unittest.TestCase):
         empty_model = ui_model.install_plan_model(empty)
         self.assertIn(("Download size", "Unknown"), empty_model["package_rows"])
         self.assertIn(("Disk space used", "Unknown"), empty_model["package_rows"])
+        freed = InstallPlan(
+            app_id="gimp",
+            package="gimp",
+            version="2.10.36-2",
+            architecture="amd64",
+            container="deblauncher",
+            apt_plan=AptPlan(disk_space="42 MB", disk_space_freed=True),
+            has_install_scripts=False,
+            has_menu_entry=False,
+        )
+        freed_model = ui_model.install_plan_model(freed)
+        self.assertIn(("Disk space freed", "42 MB"), freed_model["package_rows"])
+        self.assertNotIn(
+            "Disk space used", [label for label, _value in freed_model["package_rows"]]
+        )
         self.assertEqual(model["dependencies"][0]["title"], "libgimp2.0")
         self.assertEqual(model["changes"][0]["title"], "oldpkg")
         self.assertEqual(model["scripts"], "Present")
@@ -347,6 +362,24 @@ class UiModelTest(unittest.TestCase):
         )
         self.assertIn(("Download size", "Unknown"), model["application_rows"])
         self.assertIn(("Disk space used", "Unknown"), model["application_rows"])
+        freed_reinstall = UpdatePlan(
+            app_id="gimp",
+            display_name="GIMP",
+            package="gimp",
+            current_version="2.10.36-2",
+            new_version="2.10.36-2",
+            architecture="amd64",
+            container="deblauncher",
+            apt_plan=AptPlan(disk_space="42 MB", disk_space_freed=True),
+            has_install_scripts=False,
+            reinstall=True,
+        )
+        freed_model = ui_model.update_plan_model(freed_reinstall)
+        self.assertIn(("Disk space freed", "42 MB"), freed_model["application_rows"])
+        self.assertNotIn(
+            "Disk space used",
+            [label for label, _value in freed_model["application_rows"]],
+        )
 
     def test_uninstall_and_remove_all_plan_models(self):
         uninstall = UninstallPlan(

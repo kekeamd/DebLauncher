@@ -348,6 +348,9 @@ msgstr "Taille du téléchargement"
 msgid "Disk space used"
 msgstr "Espace disque utilisé"
 
+msgid "Disk space freed"
+msgstr "Espace disque libéré"
+
 msgid "Present"
 msgstr "Présente"
 

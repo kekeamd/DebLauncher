@@ -222,6 +222,12 @@ def _dependency_rows(apt_plan, package):
     return rows
 
 
+def _disk_space_label(apt_plan):
+    if getattr(apt_plan, "disk_space_freed", False):
+        return _("Disk space freed")
+    return _("Disk space used")
+
+
 def install_plan_model(plan):
     """Prépare les données affichées dans le plan d'installation."""
     rows = [
@@ -230,7 +236,7 @@ def install_plan_model(plan):
         (_("Architecture"), plan.architecture),
         (_("Container"), plan.container),
         (_("Download size"), plan.apt_plan.download_size or _("Unknown")),
-        (_("Disk space used"), plan.apt_plan.disk_space or _("Unknown")),
+        (_disk_space_label(plan.apt_plan), plan.apt_plan.disk_space or _("Unknown")),
     ]
     return {
         "package_rows": rows,
@@ -265,7 +271,7 @@ def update_plan_model(plan):
         description = _("Review the update. The new package is installed in the same container, and the previous version is kept if the installation fails.")
         confirm_label = _("_Update")
     rows.append((_("Download size"), plan.apt_plan.download_size or _("Unknown")))
-    rows.append((_("Disk space used"), plan.apt_plan.disk_space or _("Unknown")))
+    rows.append((_disk_space_label(plan.apt_plan), plan.apt_plan.disk_space or _("Unknown")))
     return {
         "application_rows": rows,
         "dependencies": _dependency_rows(plan.apt_plan, plan.package),

@@ -222,11 +222,14 @@ class InstallMixin:
             (not plan.download_size or not plan.disk_space)
             and isinstance(sizes, dict)
         ):
-            download_size, disk_space = parse_sizes(sizes.get("stdout") or "")
+            download_size, disk_space, freed = parse_sizes(
+                sizes.get("stdout") or ""
+            )
             if not plan.download_size:
                 plan.download_size = download_size
             if not plan.disk_space:
                 plan.disk_space = disk_space
+                plan.disk_space_freed = freed
         return plan
 
     def _install_menu_entry(self, container, package, version, app_id):

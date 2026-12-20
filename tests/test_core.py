@@ -136,8 +136,13 @@ After this operation, 42 MB disk space will be freed.
             "Need to get 133 kB of archives.\n"
             "After this operation, 752 kB of additional disk space will be used.\n"
         )
-        self.assertEqual(apt.parse_sizes(output), ("133 kB", "752 kB"))
-        self.assertEqual(apt.parse_sizes(""), ("", ""))
+        self.assertEqual(apt.parse_sizes(output), ("133 kB", "752 kB", False))
+        freed = (
+            "Need to get 133 kB of archives.\n"
+            "After this operation, 42 MB disk space will be freed.\n"
+        )
+        self.assertEqual(apt.parse_sizes(freed), ("133 kB", "42 MB", True))
+        self.assertEqual(apt.parse_sizes(""), ("", "", False))
 
     def test_classify_errors(self):
         self.assertEqual(
