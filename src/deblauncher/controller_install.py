@@ -177,6 +177,19 @@ class InstallMixin:
             ) from error
         return name
 
+    def _plan_removes_tracked_app(self, plan):
+        """Indique si la simulation retire une application suivie."""
+        removed = {
+            entry.name
+            for entry in getattr(plan, "removes", None) or []
+        }
+        if not removed:
+            return False
+        return any(
+            app.get("package_name") in removed
+            for app in self.state.get("apps", [])
+        )
+
     def _simulate_install(self, container, path, reinstall=False):
         payload = {"container": container, "path": path}
         if reinstall:
@@ -482,7 +495,7 @@ class InstallMixin:
                         continue
                     compatible_any = True
                     plan = self._simulate_install(candidate, temporary, reinstall=False)
-                    if plan is None:
+                    if plan is None or self._plan_removes_tracked_app(plan):
                         continue
                     selected = candidate
                     apt_plan = plan
@@ -518,7 +531,7 @@ class InstallMixin:
                     if not compatible:
                         raise ControllerError("architecture_mismatch", _("The package architecture does not match the container."))
                     plan = self._simulate_install(new_name, temporary, reinstall=False)
-                    if plan is None:
+                    if plan is None or self._plan_removes_tracked_app(plan):
                         raise ControllerError("simulation_failed", _("The APT simulation failed."))
                     selected = new_name
                     apt_plan = plan

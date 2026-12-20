@@ -549,6 +549,99 @@ class InstallSectionLTest(InstallUpdateBase):
         )
         self.assertNotIn("create-container", self.host.commands())
 
+    def test_install_plan_that_removes_existing_package_falls_back_to_new_container(self):
+        app = make_app(app_id="gimp", package="gimp", version="1.0")
+        state = base_state(
+            apps=[app], containers=[make_container(PRIMARY_CONTAINER, True, 0)]
+        )
+        self.startup_with(state)
+        configure_install_responses(self.host, package="newpkg", version="1.0")
+        created = {"done": False}
+
+        def container_info(payload):
+            if payload["name"] == "deblauncher-2":
+                return {
+                    "exists": created["done"],
+                    "running": created["done"],
+                    "has_label": created["done"],
+                    "created": (
+                        "2026-12-17T12:00:00Z" if created["done"] else ""
+                    ),
+                    "size": None,
+                }
+            return {
+                "exists": True,
+                "running": True,
+                "has_label": True,
+                "created": "2026-12-17T10:00:00Z",
+                "size": None,
+            }
+
+        def create_container(payload):
+            created["done"] = True
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        def simulate(payload):
+            if payload["container"] == PRIMARY_CONTAINER:
+                return {
+                    "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                    "simulate": {
+                        "returncode": 0,
+                        "stdout": (
+                            "Remv gimp [1.0]\n"
+                            "Inst newpkg (1.0 amd64 [1.0 kB])\n"
+                        ),
+                        "stderr": "",
+                    },
+                }
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 0,
+                    "stdout": "Inst newpkg (1.0 amd64 [1.0 kB])\n",
+                    "stderr": "",
+                },
+            }
+
+        self.host.responses["container-info"] = container_info
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = {
+            "name": "deblauncher-2",
+            "running": True,
+            "already_running": False,
+        }
+        self.host.responses["simulate-install"] = simulate
+        prompts = FakePrompts()
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(result["app"]["container_name"], "deblauncher-2")
+        self.assertIn(
+            ("create_container", "deblauncher-2", DEBIAN_IMAGE), prompts.events
+        )
+        self.assertEqual(
+            [
+                payload["container"]
+                for payload in self.host.calls_for("simulate-install")
+            ],
+            [PRIMARY_CONTAINER, "deblauncher-2"],
+        )
+        installed_in = [
+            payload["container"]
+            for payload in self.host.calls_for("install-deb")
+        ]
+        self.assertEqual(installed_in, ["deblauncher-2"])
+        saved = self.store.load().state
+        kept = [
+            item for item in saved["apps"]
+            if item.get("package_name") == "gimp"
+        ]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["container_name"], PRIMARY_CONTAINER)
+
     def test_install_conflict_creates_smallest_free_container_name(self):
         state = base_state(
             containers=[

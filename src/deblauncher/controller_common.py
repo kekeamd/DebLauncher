@@ -957,7 +957,20 @@ class ControllerBase:
         except HostBridgeError:
             return
         if not isinstance(response, dict) or not _result_ok(response.get("remove")):
-            return
+            try:
+                status = self.host.call(
+                    "package-status", {"container": container, "package": package}
+                )
+            except HostBridgeError:
+                return
+            absent = (
+                isinstance(status, dict)
+                and status.get("returncode") == 1
+                and status.get("installed") is False
+                and status.get("status") == ""
+            )
+            if not absent:
+                return
         app = None
         for item in self.state.get("apps", []):
             if (

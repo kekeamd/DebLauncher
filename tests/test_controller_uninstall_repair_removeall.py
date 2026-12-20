@@ -450,6 +450,45 @@ class UninstallSectionNTest(ControllerTestBase):
         )
         self.assertIsNone(self.store.load().state["pending_operation"])
 
+    def test_startup_resume_uninstall_clears_pending_when_package_already_absent(self):
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_UNINSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="gimp",
+            data_paths_to_delete=[],
+            managed_files=[DESKTOP_PATH, ICON_PATH],
+        )
+        self.store.save(state)
+        self.host.responses["uninstall-package"] = {
+            "remove": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: Unable to locate package gimp\n",
+            },
+            "autoremove": None,
+            "clean": None,
+        }
+        self.host.responses["package-status"] = {
+            "returncode": 1,
+            "installed": False,
+            "status": "",
+            "version": "",
+            "architecture": "",
+            "stderr": "dpkg-query: no packages found matching gimp\n",
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertIsNone(report.unresolved_operation)
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+        self.assertIn(
+            {"path": DESKTOP_PATH}, self.host.calls_for("remove-managed-file")
+        )
+        self.assertIn(
+            {"path": ICON_PATH}, self.host.calls_for("remove-managed-file")
+        )
+
     def test_uninstall_app_deletes_multiple_data_paths(self):
         self.startup_with(
             base_state(apps=[self.gimp_app()], containers=[make_container()])

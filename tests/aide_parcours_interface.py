@@ -890,6 +890,9 @@ def verif_h411(_ctx):
     entrees = entrees_paquet("dl-test-multi")
     requete_ok, version = _version_paquet("deblauncher", "dl-test-multi")
     dossier = Path.home() / ".config" / "dl-test-multi"
+    icones = sorted(
+        str(chemin) for chemin in ICONS_DIR.glob("dl-test-multi*")
+    ) if ICONS_DIR.is_dir() else []
     return [
         _v(
             "application retirée de state.json",
@@ -901,11 +904,21 @@ def verif_h411(_ctx):
             "%d entrée(s)" % len(entrees),
         ),
         _v(
+            "aucune icône dl-test-multi restante",
+            len(icones) == 0,
+            ", ".join(icones) or "aucune",
+        ),
+        _v(
             "paquet absent du conteneur",
             requete_ok and version == "",
             version or ("requête impossible" if not requete_ok else "absent"),
         ),
         _v("dossier ~/.config/dl-test-multi toujours là", dossier.is_dir()),
+        _v(
+            "opération terminée dans state.json",
+            _pending_vide(state),
+            str(state.get("pending_operation")) if state else "état illisible",
+        ),
     ]
 
 
@@ -1345,6 +1358,13 @@ def apres_h410(_ctx, reponses):
 
 
 def action_h412(_ctx):
+    if _flatpak_en_cours():
+        print(
+            "DebLauncher est encore ouvert : state.json n'a pas été déplacé. "
+            "Fermez complètement DebLauncher, puis relancez cette étape avec "
+            "« --depuis H4.12 »."
+        )
+        return
     if not STATE_PATH.is_file():
         print("state.json est déjà absent : rien à déplacer.")
     else:
