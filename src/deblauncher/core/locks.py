@@ -49,7 +49,7 @@ class OperationLock:
         except OSError as error:
             os.close(fd)
             if error.errno in (errno.EACCES, errno.EAGAIN):
-                raise OperationBusy("Une opération est en cours, patientez.") from error
+                raise OperationBusy("An operation is in progress, please wait.") from error
             raise
         os.ftruncate(fd, 0)
         os.write(fd, ("%d\n" % os.getpid()).encode("ascii"))
@@ -137,13 +137,13 @@ def ref_path(data_dir, pid, start_time):
 def add_reference(data_dir, container, app_id, pid=None):
     """Ajoute une référence pour le processus courant et renvoie son chemin."""
     if not is_valid_container_name(container):
-        raise LockError("Nom de conteneur invalide : %r" % (container,))
+        raise LockError("Invalid container name: %r" % (container,))
     if not isinstance(app_id, str) or not app_id:
-        raise LockError("Identifiant d'application invalide.")
+        raise LockError("Invalid application identifier.")
     pid = os.getpid() if pid is None else int(pid)
     start_time = process_start_time(pid)
     if start_time is None:
-        raise LockError("Processus introuvable : %d" % pid)
+        raise LockError("Process not found: %d" % pid)
     directory = _refs_dir(data_dir)
     os.makedirs(directory, exist_ok=True)
     record = {

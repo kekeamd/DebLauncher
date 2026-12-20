@@ -20,7 +20,7 @@ def validate_package_name(name):
         or PACKAGE_NAME_RE.fullmatch(name) is None
         or name.endswith(".")
     ):
-        raise VersionError("Nom de paquet Debian invalide : %r" % (name,))
+        raise VersionError("Invalid Debian package name: %r" % (name,))
     return name
 
 
@@ -31,7 +31,7 @@ def validate_version(version):
         or not version
         or any(character.isspace() or ord(character) < 32 for character in version)
     ):
-        raise VersionError("Version Debian invalide : %r" % (version,))
+        raise VersionError("Invalid Debian version: %r" % (version,))
     _split_version(version)
     return version
 
@@ -39,7 +39,7 @@ def validate_version(version):
 def validate_architecture(architecture):
     """Vérifie un nom d'architecture Debian et le renvoie."""
     if not isinstance(architecture, str) or ARCHITECTURE_RE.fullmatch(architecture) is None:
-        raise VersionError("Architecture invalide : %r" % (architecture,))
+        raise VersionError("Invalid architecture: %r" % (architecture,))
     return architecture
 
 
@@ -50,16 +50,16 @@ def _split_version(version):
     if ":" in rest:
         epoch_text, rest = rest.split(":", 1)
         if not epoch_text.isdigit():
-            raise VersionError("Epoch Debian invalide : %r" % (version,))
+            raise VersionError("Invalid Debian epoch: %r" % (version,))
         epoch = int(epoch_text)
     if "-" in rest:
         upstream, revision = rest.rsplit("-", 1)
         if not revision:
-            raise VersionError("Révision Debian vide : %r" % (version,))
+            raise VersionError("Empty Debian revision: %r" % (version,))
     else:
         upstream, revision = rest, ""
     if not upstream:
-        raise VersionError("Version Debian invalide : %r" % (version,))
+        raise VersionError("Invalid Debian version: %r" % (version,))
     return epoch, upstream, revision
 
 
@@ -172,7 +172,7 @@ def decide_update(installed_version, candidate_version, status):
         if relation > 0:
             return "update"
         raise VersionError(
-            "La version %s n'est pas plus récente que la version installée %s."
+            "Version %s is not newer than the installed version %s."
             % (candidate_version, installed_version)
         )
     if status == STATUS_NEEDS_REPAIR:
@@ -181,7 +181,7 @@ def decide_update(installed_version, candidate_version, status):
         if relation == 0:
             return "reinstall"
         raise VersionError(
-            "La version %s est plus ancienne que la version installée %s."
+            "Version %s is older than the installed version %s."
             % (candidate_version, installed_version)
         )
-    raise VersionError("Statut d'application inconnu : %r" % (status,))
+    raise VersionError("Unknown application status: %r" % (status,))

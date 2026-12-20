@@ -66,35 +66,35 @@ def default_state():
 def clamp_idle_seconds(value):
     """Borne la durée d'inactivité entre 30 et 3600 secondes."""
     if isinstance(value, bool) or not isinstance(value, int):
-        raise StateError("La durée d'inactivité doit être un entier.")
+        raise StateError("The inactivity timeout must be an integer.")
     return max(MIN_IDLE_SECONDS, min(MAX_IDLE_SECONDS, value))
 
 
 def _require_bool(value, label):
     if not isinstance(value, bool):
-        raise StateError("%s doit être un booléen." % label)
+        raise StateError("%s must be a boolean." % label)
 
 
 def _require_string(value, label, allow_empty=False):
     if not isinstance(value, str):
-        raise StateError("%s doit être une chaîne." % label)
+        raise StateError("%s must be a string." % label)
     if not allow_empty and not value:
-        raise StateError("%s ne doit pas être vide." % label)
+        raise StateError("%s must not be empty." % label)
 
 
 def _require_string_list(value, label):
     if not isinstance(value, list):
-        raise StateError("%s doit être une liste." % label)
+        raise StateError("%s must be a list." % label)
     for item in value:
         _require_string(item, label)
 
 
 def _validate_keys(value, allowed, label):
     if not isinstance(value, dict):
-        raise StateError("%s doit être un objet." % label)
+        raise StateError("%s must be an object." % label)
     unknown = set(value) - set(allowed)
     if unknown:
-        raise StateError("%s contient des clés inconnues : %s" % (label, sorted(unknown)))
+        raise StateError("%s contains unknown keys: %s" % (label, sorted(unknown)))
 
 
 def validate_settings(settings):
@@ -108,10 +108,10 @@ def validate_settings(settings):
     _require_bool(settings.get("deb_association_enabled"), "deb_association_enabled")
     seconds = settings.get("container_idle_stop_seconds")
     if isinstance(seconds, bool) or not isinstance(seconds, int):
-        raise StateError("container_idle_stop_seconds doit être un entier.")
+        raise StateError("container_idle_stop_seconds must be an integer.")
     if seconds < MIN_IDLE_SECONDS or seconds > MAX_IDLE_SECONDS:
         raise StateError(
-            "container_idle_stop_seconds doit être entre %d et %d secondes."
+            "container_idle_stop_seconds must be between %d and %d seconds."
             % (MIN_IDLE_SECONDS, MAX_IDLE_SECONDS)
         )
 
@@ -121,14 +121,14 @@ def validate_container_record(record):
     _validate_keys(record, ("name", "primary", "image", "order"), "container")
     name = record.get("name")
     if not is_valid_container_name(name):
-        raise StateError("Nom de conteneur invalide : %r" % (name,))
+        raise StateError("Invalid container name: %r" % (name,))
     _require_bool(record.get("primary"), "primary")
     if record["primary"] != is_primary_container(name):
-        raise StateError("Le conteneur principal doit s'appeler %s." % PRIMARY_CONTAINER)
+        raise StateError("The primary container must be named %s." % PRIMARY_CONTAINER)
     _require_string(record.get("image"), "image")
     order = record.get("order")
     if isinstance(order, bool) or not isinstance(order, int) or order < 0:
-        raise StateError("order doit être un entier positif ou nul.")
+        raise StateError("order must be a non-negative integer.")
 
 
 def validate_app_record(app, container_names):
@@ -151,7 +151,7 @@ def validate_app_record(app, container_names):
     _validate_keys(app, keys, "app")
     for key in keys:
         if key not in app:
-            raise StateError("Champ d'application manquant : %s" % key)
+            raise StateError("Missing application field: %s" % key)
     _require_string(app["id"], "id")
     _require_string(app["display_name"], "display_name")
     try:
@@ -161,28 +161,28 @@ def validate_app_record(app, container_names):
     except VersionError as error:
         raise StateError(str(error)) from error
     if app["container_name"] not in container_names:
-        raise StateError("Le conteneur de l'application est inconnu : %s" % app["container_name"])
+        raise StateError("Unknown application container: %s" % app["container_name"])
     if app["status"] not in STATUSES:
-        raise StateError("Statut d'application invalide : %r" % (app["status"],))
+        raise StateError("Invalid application status: %r" % (app["status"],))
     reason = app["repair_reason"]
     if app["status"] == STATUS_OK:
         if reason != "":
-            raise StateError("Une application en bon état ne doit pas avoir de raison.")
+            raise StateError("An application in good state must not have a reason.")
     else:
         if reason not in REPAIR_REASONS:
-            raise StateError("Raison de réparation invalide : %r" % (reason,))
+            raise StateError("Invalid repair reason: %r" % (reason,))
     for key in ("desktop_entry_paths", "icon_paths"):
         _require_string_list(app[key], key)
         for path in app[key]:
             if not os.path.isabs(path):
-                raise StateError("%s doit contenir des chemins absolus." % key)
+                raise StateError("%s must contain absolute paths." % key)
     _require_string_list(app["data_name_hints"], "data_name_hints")
     _require_string(app["installed_at"], "installed_at")
     _require_string(app["updated_at"], "updated_at")
     if not _TIMESTAMP_RE.match(app["installed_at"]):
-        raise StateError("installed_at doit être une date ISO.")
+        raise StateError("installed_at must be an ISO date.")
     if not _TIMESTAMP_RE.match(app["updated_at"]):
-        raise StateError("updated_at doit être une date ISO.")
+        raise StateError("updated_at must be an ISO date.")
 
 
 def validate_pending_operation(pending):
@@ -206,7 +206,7 @@ def validate_pending_operation(pending):
     _validate_keys(pending, allowed, "pending_operation")
     operation_type = pending.get("type")
     if operation_type not in OPERATION_TYPES:
-        raise StateError("Type d'opération invalide : %r" % (operation_type,))
+        raise StateError("Invalid operation type: %r" % (operation_type,))
     for key in ("container_name", "package_name", "step", "previous_version", "started_at"):
         if key in pending:
             _require_string(pending[key], key, allow_empty=True)
@@ -222,7 +222,7 @@ def validate_pending_operation(pending):
             _require_string_list(pending[key], key)
     for container in pending.get("created_containers", []) + pending.get("containers_left", []):
         if not is_valid_container_name(container):
-            raise StateError("Nom de conteneur invalide dans le journal : %r" % (container,))
+            raise StateError("Invalid container name in the journal: %r" % (container,))
 
 
 def validate_state(state):
@@ -230,31 +230,31 @@ def validate_state(state):
     _validate_keys(state, ("schema_version", "settings", "containers", "apps", "pending_operation"), "state")
     for key in ("schema_version", "settings", "containers", "apps", "pending_operation"):
         if key not in state:
-            raise StateError("Champ d'état manquant : %s" % key)
+            raise StateError("Missing state field: %s" % key)
     version = state["schema_version"]
     if isinstance(version, bool) or not isinstance(version, int):
-        raise StateError("schema_version doit être un entier.")
+        raise StateError("schema_version must be an integer.")
     if version != STATE_SCHEMA_VERSION:
-        raise StateError("Version de schéma non prise en charge : %r" % (version,))
+        raise StateError("Unsupported schema version: %r" % (version,))
     validate_settings(state["settings"])
     if not isinstance(state["containers"], list):
-        raise StateError("containers doit être une liste.")
+        raise StateError("containers must be a list.")
     if not isinstance(state["apps"], list):
-        raise StateError("apps doit être une liste.")
+        raise StateError("apps must be a list.")
     container_names = set()
     for container in state["containers"]:
         validate_container_record(container)
         if container["name"] in container_names:
-            raise StateError("Nom de conteneur en double : %s" % container["name"])
+            raise StateError("Duplicate container name: %s" % container["name"])
         container_names.add(container["name"])
     primary_count = sum(1 for container in state["containers"] if container["primary"])
     if primary_count > 1:
-        raise StateError("Un seul conteneur principal est autorisé.")
+        raise StateError("Only one primary container is allowed.")
     app_ids = set()
     for app in state["apps"]:
         validate_app_record(app, container_names)
         if app["id"] in app_ids:
-            raise StateError("Identifiant d'application en double : %s" % app["id"])
+            raise StateError("Duplicate application identifier: %s" % app["id"])
         app_ids.add(app["id"])
     validate_pending_operation(state.get("pending_operation"))
 
@@ -295,7 +295,7 @@ class StateStore:
         """Lit un fichier d'état, en gérant le schéma plus récent."""
         raw = _read_json(path)
         if not isinstance(raw, dict):
-            raise StateError("L'état local n'est pas un objet JSON.")
+            raise StateError("The local state is not a JSON object.")
         version = raw.get("schema_version")
         if isinstance(version, int) and not isinstance(version, bool):
             if version > STATE_SCHEMA_VERSION:
@@ -397,7 +397,7 @@ class StateStore:
         migrated = json.loads(json.dumps(raw))
         version = migrated.get("schema_version", 0)
         if isinstance(version, bool) or not isinstance(version, int):
-            raise StateError("Version de schéma invalide.")
+            raise StateError("Invalid schema version.")
         if version < 1:
             settings = migrated.get("settings")
             if not isinstance(settings, dict):

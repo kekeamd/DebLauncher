@@ -71,9 +71,9 @@ def _run(argv, timeout=300, binary=False, env=None):
             env=command_env,
         )
     except FileNotFoundError as error:
-        raise HostError("tool_missing", "Outil introuvable : %s" % argv[0], str(error)) from error
+        raise HostError("tool_missing", "Tool not found: %s" % argv[0], str(error)) from error
     except subprocess.TimeoutExpired as error:
-        raise HostError("timeout", "La commande %s a expiré." % argv[0], "") from error
+        raise HostError("timeout", "Command %s timed out." % argv[0], "") from error
 
 
 def _result(completed):
@@ -87,24 +87,24 @@ def _result(completed):
 def _payload_string(payload, key, allow_empty=False):
     value = payload.get(key)
     if not isinstance(value, str):
-        raise HostError("invalid_argument", "Argument %s invalide." % key)
+        raise HostError("invalid_argument", "Invalid argument: %s" % key)
     if not allow_empty and not value:
-        raise HostError("invalid_argument", "Argument %s manquant." % key)
+        raise HostError("invalid_argument", "Missing argument: %s" % key)
     if "\x00" in value:
-        raise HostError("invalid_argument", "Argument %s invalide." % key)
+        raise HostError("invalid_argument", "Invalid argument: %s" % key)
     return value
 
 
 def _payload_bool(payload, key, default=False):
     value = payload.get(key, default)
     if not isinstance(value, bool):
-        raise HostError("invalid_argument", "Argument %s invalide." % key)
+        raise HostError("invalid_argument", "Invalid argument: %s" % key)
     return value
 
 
 def _validate_container(name):
     if not isinstance(name, str) or CONTAINER_NAME_RE.fullmatch(name) is None:
-        raise HostError("invalid_container", "Nom de conteneur invalide.")
+        raise HostError("invalid_container", "Invalid container name.")
     return name
 
 
@@ -114,7 +114,7 @@ def _validate_package(name):
         or PACKAGE_NAME_RE.fullmatch(name) is None
         or name.endswith(".")
     ):
-        raise HostError("invalid_package", "Nom de paquet invalide.")
+        raise HostError("invalid_package", "Invalid package name.")
     return name
 
 
@@ -142,13 +142,13 @@ def _validate_version(version):
         if not upstream:
             valid = False
     if not valid:
-        raise HostError("invalid_version", "Version invalide.")
+        raise HostError("invalid_version", "Invalid version.")
     return version
 
 
 def _validate_app_id(app_id):
     if not isinstance(app_id, str) or APP_ID_RE.fullmatch(app_id) is None:
-        raise HostError("invalid_argument", "Identifiant d'application invalide.")
+        raise HostError("invalid_argument", "Invalid application identifier.")
     return app_id
 
 
@@ -179,11 +179,11 @@ def _applications_dir():
 
 def _validate_work_path(path):
     if not isinstance(path, str) or not os.path.isabs(path) or "\x00" in path:
-        raise HostError("invalid_path", "Chemin de fichier .deb invalide.")
+        raise HostError("invalid_path", "Invalid .deb file path.")
     work = os.path.realpath(_work_dir())
     candidate = os.path.realpath(path)
     if candidate == work or os.path.commonpath([work, candidate]) != work:
-        raise HostError("invalid_path", "Le fichier .deb n'est pas dans le dossier de travail.")
+        raise HostError("invalid_path", "The .deb file is not in the work folder.")
     return candidate
 
 
@@ -213,7 +213,7 @@ def _container_info(name):
     try:
         data = json.loads(completed.stdout)
     except ValueError as error:
-        raise HostError("podman_invalid", "Réponse de Podman illisible.", completed.stdout[-300:]) from error
+        raise HostError("podman_invalid", "Unreadable Podman response.", completed.stdout[-300:]) from error
     if not isinstance(data, list) or not data or not isinstance(data[0], dict):
         return {"exists": False, "running": False, "has_label": False, "created": "", "size": None}
     item = data[0]
@@ -235,11 +235,11 @@ def _container_info(name):
 def _require_owned(name):
     info = _container_info(name)
     if not info["exists"]:
-        raise HostError("container_missing", "Le conteneur %s n'existe pas." % name)
+        raise HostError("container_missing", "Container %s does not exist." % name)
     if not info["has_label"]:
         raise HostError(
             "container_not_owned",
-            "Le conteneur %s ne porte pas l'étiquette DebLauncher." % name,
+            "Container %s does not have the DebLauncher label." % name,
         )
     return info
 
@@ -258,7 +258,7 @@ def _enter_root(container, args, timeout=300):
 
 def _parse_desktop_keys(text):
     if not isinstance(text, str):
-        raise HostError("invalid_argument", "Contenu .desktop invalide.")
+        raise HostError("invalid_argument", "Invalid .desktop content.")
     keys = {}
     in_entry = True
     for raw in text.splitlines():
@@ -278,7 +278,7 @@ def _parse_desktop_keys(text):
 
 def _quote_exec_arg(argument):
     if not isinstance(argument, str) or "\n" in argument or "\x00" in argument:
-        raise HostError("invalid_argument", "Argument Exec invalide.")
+        raise HostError("invalid_argument", "Invalid Exec argument.")
     if argument and SAFE_ARG_RE.fullmatch(argument):
         return argument
     escaped = (
@@ -379,11 +379,11 @@ def op_list_labeled_containers(_payload):
         timeout=30,
     )
     if completed.returncode != 0:
-        raise HostError("podman_failed", "Impossible de lister les conteneurs.", completed.stderr[-500:])
+        raise HostError("podman_failed", "Cannot list containers.", completed.stderr[-500:])
     try:
         items = json.loads(completed.stdout or "[]")
     except ValueError as error:
-        raise HostError("podman_invalid", "Réponse de Podman illisible.") from error
+        raise HostError("podman_invalid", "Unreadable Podman response.") from error
     containers = []
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
@@ -416,9 +416,9 @@ def op_create_container(payload):
     name = _validate_container(_payload_string(payload, "name"))
     image = payload.get("image", DEBIAN_IMAGE)
     if not isinstance(image, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?", image):
-        raise HostError("invalid_argument", "Image de conteneur invalide.")
+        raise HostError("invalid_argument", "Invalid container image.")
     if _container_info(name)["exists"]:
-        raise HostError("container_exists", "Le conteneur %s existe déjà." % name)
+        raise HostError("container_exists", "Container %s already exists." % name)
     completed = _run(
         [
             "distrobox", "create",
@@ -431,10 +431,10 @@ def op_create_container(payload):
         timeout=900,
     )
     if completed.returncode != 0:
-        raise HostError("create_failed", "Impossible de créer le conteneur.", completed.stderr[-500:])
+        raise HostError("create_failed", "Cannot create the container.", completed.stderr[-500:])
     info = _container_info(name)
     if not info["exists"] or not info["has_label"]:
-        raise HostError("create_failed", "Le conteneur créé est invalide.", "")
+        raise HostError("create_failed", "The created container is invalid.", "")
     return {"name": name, "image": image, "created": True}
 
 
@@ -446,7 +446,7 @@ def op_start_container(payload):
     # Le premier démarrage attend l'initialisation de la Distrobox (installation de paquets).
     completed = _enter(name, ["true"], timeout=900)
     if completed.returncode != 0:
-        raise HostError("start_failed", "Impossible de démarrer le conteneur.", completed.stderr[-500:])
+        raise HostError("start_failed", "Cannot start the container.", completed.stderr[-500:])
     return {"name": name, "running": True, "already_running": False}
 
 
@@ -457,7 +457,7 @@ def op_stop_container(payload):
         return {"name": name, "running": False, "already_stopped": True}
     completed = _run(["distrobox", "stop", "--yes", name], timeout=120)
     if completed.returncode != 0:
-        raise HostError("stop_failed", "Impossible d'arrêter le conteneur.", completed.stderr[-500:])
+        raise HostError("stop_failed", "Cannot stop the container.", completed.stderr[-500:])
     return {"name": name, "running": False, "already_stopped": False}
 
 
@@ -469,7 +469,7 @@ def op_destroy_container(payload):
     if not info["has_label"]:
         raise HostError(
             "container_not_owned",
-            "Le conteneur %s ne porte pas l'étiquette DebLauncher." % name,
+            "Container %s does not have the DebLauncher label." % name,
         )
     references = _active_references(container=name)
     if references:
@@ -482,7 +482,7 @@ def op_destroy_container(payload):
                 labels.append(app_id)
         raise HostError(
             "container_busy",
-            "Le conteneur %s est encore utilisé." % name,
+            "Container %s is still in use." % name,
             ", ".join(labels),
         )
     _run(
@@ -493,9 +493,9 @@ def op_destroy_container(payload):
         _run(["distrobox", "stop", "--yes", name], timeout=120)
     completed = _run(["distrobox", "rm", "--force", "--yes", name], timeout=180)
     if completed.returncode != 0:
-        raise HostError("destroy_failed", "Impossible de supprimer le conteneur.", completed.stderr[-500:])
+        raise HostError("destroy_failed", "Cannot remove the container.", completed.stderr[-500:])
     if _container_info(name)["exists"]:
-        raise HostError("destroy_failed", "Le conteneur existe encore après suppression.")
+        raise HostError("destroy_failed", "The container still exists after removal.")
     return {"name": name, "removed": True, "already_absent": False}
 
 
@@ -504,10 +504,10 @@ def op_container_architecture(payload):
     _require_owned(name)
     completed = _enter(name, ["dpkg", "--print-architecture"], timeout=120)
     if completed.returncode != 0:
-        raise HostError("architecture_failed", "Impossible de lire l'architecture du conteneur.", completed.stderr[-500:])
+        raise HostError("architecture_failed", "Cannot read the container architecture.", completed.stderr[-500:])
     architecture = completed.stdout.strip().splitlines()[-1] if completed.stdout.strip() else ""
     if ARCH_RE.fullmatch(architecture) is None:
-        raise HostError("architecture_failed", "Architecture du conteneur invalide.")
+        raise HostError("architecture_failed", "Invalid container architecture.")
     return {"architecture": architecture}
 
 
@@ -516,10 +516,10 @@ def op_read_deb_metadata(payload):
     path = _validate_work_path(_payload_string(payload, "path"))
     _require_owned(container)
     if not os.path.isfile(path):
-        raise HostError("invalid_deb", "Le fichier .deb est introuvable.")
+        raise HostError("invalid_deb", "The .deb file is missing.")
     fields = _enter(container, ["dpkg-deb", "-f", path], timeout=60)
     if fields.returncode != 0:
-        raise HostError("invalid_deb", "Ce fichier n'est pas un paquet .deb valide.", fields.stderr[-400:])
+        raise HostError("invalid_deb", "This file is not a valid .deb package.", fields.stderr[-400:])
     control = {}
     for raw in fields.stdout.splitlines():
         if ":" not in raw:
@@ -529,7 +529,7 @@ def op_read_deb_metadata(payload):
         if key in ("Package", "Version", "Architecture") and key not in control:
             control[key] = value.strip()
     if not all(control.get(key) for key in ("Package", "Version", "Architecture")):
-        raise HostError("invalid_deb", "Métadonnées du paquet .deb incomplètes.")
+        raise HostError("invalid_deb", "Incomplete .deb package metadata.")
     package = control["Package"]
     version = control["Version"]
     architecture = control["Architecture"]
@@ -539,11 +539,11 @@ def op_read_deb_metadata(payload):
     except HostError as error:
         raise HostError(
             "invalid_deb",
-            "Métadonnées du paquet .deb invalides.",
+            "Invalid .deb package metadata.",
             str(error),
         ) from error
     if ARCH_RE.fullmatch(architecture) is None:
-        raise HostError("invalid_deb", "Métadonnées du paquet .deb invalides.")
+        raise HostError("invalid_deb", "Invalid .deb package metadata.")
     info = _enter(container, ["dpkg-deb", "-I", path], timeout=60)
     has_scripts = info.returncode == 0 and re.search(
         r"\*\s+(?:preinst|postinst|prerm|postrm)\b", info.stdout
@@ -683,7 +683,7 @@ def op_package_files(payload):
     _require_owned(container)
     completed = _enter(container, ["dpkg", "-L", package], timeout=60)
     if completed.returncode != 0:
-        raise HostError("package_files_failed", "Impossible de lister les fichiers du paquet.", completed.stderr[-400:])
+        raise HostError("package_files_failed", "Cannot list package files.", completed.stderr[-400:])
     files = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
     return {"files": files}
 
@@ -693,13 +693,13 @@ def op_check_disk_space(_payload):
     if completed.returncode != 0:
         raise HostError(
             "podman_failed",
-            "Impossible de lire le dossier de stockage de Podman.",
+            "Cannot read the Podman storage folder.",
             completed.stderr[-500:],
         )
     try:
         info = json.loads(completed.stdout or "{}")
     except ValueError as error:
-        raise HostError("podman_invalid", "Réponse de Podman illisible.") from error
+        raise HostError("podman_invalid", "Unreadable Podman response.") from error
     store = info.get("store") if isinstance(info, dict) else None
     graph_root = store.get("graphRoot") if isinstance(store, dict) else None
     if (
@@ -709,14 +709,14 @@ def op_check_disk_space(_payload):
         or "\x00" in graph_root
     ):
         raise HostError(
-            "podman_invalid", "Dossier de stockage Podman introuvable."
+            "podman_invalid", "Podman storage folder not found."
         )
     try:
         usage = shutil.disk_usage(graph_root)
     except OSError as error:
         raise HostError(
             "disk_check_failed",
-            "Impossible de lire l'espace disque du stockage Podman.",
+            "Cannot read disk space of Podman storage.",
             str(error),
         ) from error
     return {
@@ -735,12 +735,12 @@ def op_apt_clean(payload):
 def op_remove_temp_deb(payload):
     raw = _payload_string(payload, "path")
     if os.path.islink(os.path.normpath(raw)):
-        raise HostError("invalid_path", "Le fichier temporaire ne doit pas être un lien symbolique.")
+        raise HostError("invalid_path", "The temporary file must not be a symbolic link.")
     path = _validate_work_path(raw)
     if not os.path.exists(path):
         return {"removed": False, "already_absent": True}
     if not os.path.isfile(path) or os.path.islink(path):
-        raise HostError("invalid_path", "Le fichier temporaire est invalide.")
+        raise HostError("invalid_path", "Invalid temporary file.")
     os.unlink(path)
     return {"removed": True, "already_absent": False}
 
@@ -861,10 +861,10 @@ def op_find_data_folders(payload):
     hints = payload.get("hints", [])
     reserved = payload.get("reserved", [])
     if not isinstance(hints, list) or not isinstance(reserved, list):
-        raise HostError("invalid_argument", "Liste d'indices invalide.")
+        raise HostError("invalid_argument", "Invalid list of indices.")
     for item in hints + reserved:
         if not isinstance(item, str):
-            raise HostError("invalid_argument", "Indice de dossier invalide.")
+            raise HostError("invalid_argument", "Invalid folder index.")
     hint_names = [name for name in hints if _valid_data_name(name)]
     reserved_names = set(name for name in reserved if _valid_data_name(name))
     seen = set()
@@ -897,7 +897,7 @@ def op_find_data_folders(payload):
 
 def _resolve_data_path(path):
     if not isinstance(path, str) or not os.path.isabs(path) or "\x00" in path:
-        raise HostError("invalid_path", "Chemin de données invalide.")
+        raise HostError("invalid_path", "Invalid data path.")
     normalized = os.path.normpath(path)
     for root in _xdg_roots():
         try:
@@ -910,7 +910,7 @@ def _resolve_data_path(path):
             continue
         if os.path.dirname(normalized) == root:
             return normalized
-    raise HostError("invalid_path", "Chemin de données hors des dossiers autorisés.")
+    raise HostError("invalid_path", "Data path outside the allowed folders.")
 
 
 def op_delete_data_path(payload):
@@ -920,22 +920,22 @@ def op_delete_data_path(payload):
     except FileNotFoundError:
         return {"deleted": False, "already_absent": True}
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        raise HostError("invalid_path", "Le dossier de données est invalide.")
+        raise HostError("invalid_path", "Invalid data folder.")
     try:
         shutil.rmtree(path)
     except OSError as error:
-        raise HostError("delete_failed", "Impossible de supprimer le dossier de données.", str(error)) from error
+        raise HostError("delete_failed", "Cannot remove the data folder.", str(error)) from error
     return {"deleted": True, "already_absent": False}
 
 
 def _applications_path(path):
     if not isinstance(path, str) or not os.path.isabs(path) or "\x00" in path:
-        raise HostError("invalid_path", "Chemin de fichier .desktop invalide.")
+        raise HostError("invalid_path", "Invalid .desktop file path.")
     normalized = os.path.normpath(path)
     if os.path.dirname(normalized) != os.path.abspath(_applications_dir()):
-        raise HostError("invalid_path", "Le fichier .desktop n'est pas dans le dossier du menu.")
+        raise HostError("invalid_path", "The .desktop file is not in the menu folder.")
     if not os.path.basename(normalized).endswith(".desktop"):
-        raise HostError("invalid_path", "Nom de fichier .desktop invalide.")
+        raise HostError("invalid_path", "Invalid .desktop file name.")
     return normalized
 
 
@@ -979,18 +979,18 @@ def op_scan_desktop_entries(_payload):
 def op_read_desktop_entry(payload):
     path = _applications_path(_payload_string(payload, "path"))
     if os.path.islink(path) or not os.path.isfile(path):
-        raise HostError("invalid_path", "Le fichier .desktop est introuvable ou invalide.")
+        raise HostError("invalid_path", "The .desktop file is missing or invalid.")
     try:
         with open(path, encoding="utf-8") as handle:
             content = handle.read()
     except (OSError, UnicodeDecodeError) as error:
-        raise HostError("invalid_path", "Le fichier .desktop est illisible.", str(error)) from error
+        raise HostError("invalid_path", "The .desktop file is unreadable.", str(error)) from error
     return {"path": path, "content": content}
 
 
 def op_set_deb_association(payload):
     if "enabled" not in payload or not isinstance(payload["enabled"], bool):
-        raise HostError("invalid_argument", "Argument enabled invalide.")
+        raise HostError("invalid_argument", "Invalid enabled argument.")
     enabled = payload["enabled"]
     mime = "application/vnd.debian.binary-package"
     desktop_id = "io.github.kekeamd.DebLauncher.desktop"
@@ -1001,7 +1001,7 @@ def op_set_deb_association(payload):
     except FileNotFoundError:
         lines = []
     except OSError as error:
-        raise HostError("association_failed", "Impossible de lire mimeapps.list.", str(error)) from error
+        raise HostError("association_failed", "Cannot read mimeapps.list.", str(error)) from error
     try:
         mode = stat.S_IMODE(os.stat(path).st_mode)
     except OSError:
@@ -1045,7 +1045,7 @@ def op_set_deb_association(payload):
         if content or os.path.exists(path):
             _atomic_write_bytes(path, content.encode("utf-8"), mode=mode)
     except OSError as error:
-        raise HostError("association_failed", "Impossible d'écrire mimeapps.list.", str(error)) from error
+        raise HostError("association_failed", "Cannot write mimeapps.list.", str(error)) from error
     return {"enabled": enabled}
 
 
@@ -1055,14 +1055,14 @@ def op_write_desktop_entry(payload):
     keys = _parse_desktop_keys(content)
     container = keys.get("X-DebLauncher-Container", "")
     if CONTAINER_NAME_RE.fullmatch(container) is None:
-        raise HostError("invalid_argument", "Le fichier .desktop n'est pas marqué DebLauncher.")
+        raise HostError("invalid_argument", "This .desktop file is not marked DebLauncher.")
     for key in DESKTOP_KEYS:
         if not keys.get(key):
-            raise HostError("invalid_argument", "Clé .desktop manquante : %s" % key)
+            raise HostError("invalid_argument", "Missing .desktop key: %s" % key)
     if not keys.get("TryExec") or not keys.get("Exec"):
-        raise HostError("invalid_argument", "Clés TryExec et Exec manquantes.")
+        raise HostError("invalid_argument", "Missing TryExec and Exec keys.")
     if os.path.islink(path):
-        raise HostError("invalid_path", "Le fichier .desktop ne doit pas être un lien symbolique.")
+        raise HostError("invalid_path", "The .desktop file must not be a symbolic link.")
     _atomic_write_bytes(path, content.encode("utf-8"), mode=0o644)
     return {"path": path}
 
@@ -1070,7 +1070,7 @@ def op_write_desktop_entry(payload):
 def op_remove_managed_file(payload):
     raw = _payload_string(payload, "path")
     if not os.path.isabs(raw) or "\x00" in raw:
-        raise HostError("invalid_path", "Chemin de fichier invalide.")
+        raise HostError("invalid_path", "Invalid file path.")
     path = os.path.normpath(raw)
     applications = os.path.abspath(_applications_dir())
     icons = os.path.realpath(_icons_dir())
@@ -1081,17 +1081,17 @@ def op_remove_managed_file(payload):
         except FileNotFoundError:
             return {"removed": False, "already_absent": True}
         if not keys.get("X-DebLauncher-Container"):
-            raise HostError("not_owned", "Ce fichier .desktop n'est pas marqué DebLauncher.")
+            raise HostError("not_owned", "This .desktop file is not marked DebLauncher.")
     else:
         real = os.path.realpath(path)
         if os.path.commonpath([icons, real]) != icons or real == icons:
-            raise HostError("invalid_path", "Fichier hors du dossier géré par DebLauncher.")
+            raise HostError("invalid_path", "File outside the folder managed by DebLauncher.")
     try:
         info = os.lstat(path)
     except FileNotFoundError:
         return {"removed": False, "already_absent": True}
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        raise HostError("invalid_path", "Le fichier à supprimer est invalide.")
+        raise HostError("invalid_path", "The file to remove is invalid.")
     os.unlink(path)
     return {"removed": True, "already_absent": False}
 
@@ -1149,7 +1149,7 @@ def op_install_menu_entry(payload):
     app_id = _validate_app_id(_payload_string(payload, "app_id"))
     stable_run = _payload_string(payload, "stable_run_path")
     if not os.path.isabs(stable_run) or "\n" in stable_run:
-        raise HostError("invalid_argument", "Chemin du lanceur invalide.")
+        raise HostError("invalid_argument", "Invalid launcher path.")
     _require_owned(container)
     files_result = op_package_files({"container": container, "package": package})
     files = files_result["files"]
@@ -1203,7 +1203,7 @@ def op_install_menu_entry(payload):
         if unreadable:
             raise HostError(
                 "menu_failed",
-                "Aucune entrée de menu utilisable dans les fichiers .desktop du paquet.",
+                "No usable menu entry in the package .desktop files.",
             )
         return {
             "has_menu_entry": False,
@@ -1289,7 +1289,7 @@ def op_install_menu_entry(payload):
             cleanup_written()
             raise HostError(
                 "menu_failed",
-                "Impossible d'écrire l'icône de l'application.",
+                "Cannot write the application icon.",
                 str(error),
             ) from error
         written.append(item["icon_path"])
@@ -1298,7 +1298,7 @@ def op_install_menu_entry(payload):
             cleanup_written()
             raise HostError(
                 "menu_failed",
-                "Le fichier .desktop cible est un lien symbolique.",
+                "The target .desktop file is a symbolic link.",
             )
         try:
             _atomic_write_bytes(
@@ -1308,7 +1308,7 @@ def op_install_menu_entry(payload):
             cleanup_written()
             raise HostError(
                 "menu_failed",
-                "Impossible d'écrire le fichier .desktop.",
+                "Cannot write the .desktop file.",
                 str(error),
             ) from error
         written.append(item["desktop_path"])
@@ -1433,7 +1433,7 @@ def op_arm_idle_timer(payload):
     container = _validate_container(_payload_string(payload, "container"))
     seconds = payload.get("seconds", _idle_seconds())
     if isinstance(seconds, bool) or not isinstance(seconds, int):
-        raise HostError("invalid_argument", "Durée d'inactivité invalide.")
+        raise HostError("invalid_argument", "Invalid inactivity timeout.")
     seconds = max(MIN_IDLE_SECONDS, min(MAX_IDLE_SECONDS, seconds))
     _run(
         ["systemctl", "--user", "stop", _timer_cancel_pattern(container)],
@@ -1454,7 +1454,7 @@ def op_arm_idle_timer(payload):
         timeout=30,
     )
     if completed.returncode != 0:
-        raise HostError("timer_failed", "Impossible d'armer la minuterie d'inactivité.", completed.stderr[-400:])
+        raise HostError("timer_failed", "Cannot arm the inactivity timer.", completed.stderr[-400:])
     return {"armed": True, "unit": unit, "seconds": seconds}
 
 
@@ -1636,7 +1636,7 @@ def _validate_command_payload(command, payload):
     if extra:
         raise HostError(
             "invalid_argument",
-            "Clé(s) de payload inconnue(s) : %s" % ", ".join(extra),
+            "Unknown payload key(s): %s" % ", ".join(extra),
         )
 
 
@@ -1652,7 +1652,7 @@ def main(argv):
                         "ok": False,
                         "error": {
                             "code": "invalid_command",
-                            "message": "Commande hôte inconnue.",
+                            "message": "Unknown host command.",
                             "detail": "",
                         },
                     }
@@ -1673,7 +1673,7 @@ def main(argv):
                         "ok": False,
                         "error": {
                             "code": "invalid_payload",
-                            "message": "Requête JSON invalide.",
+                            "message": "Invalid JSON request.",
                             "detail": "",
                         },
                     }
@@ -1705,7 +1705,7 @@ def main(argv):
                     "ok": False,
                     "error": {
                         "code": "internal_error",
-                        "message": "Erreur interne de l'assistant hôte.",
+                        "message": "Internal host helper error.",
                         "detail": str(error),
                     },
                 },

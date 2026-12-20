@@ -125,7 +125,7 @@ def parse_uninstall_plan(output):
     """Analyse une simulation de désinstallation (remove + autoremove)."""
     plan = parse_plan(output)
     if not plan.removes:
-        raise AptError("La simulation de désinstallation ne liste aucun paquet à retirer.")
+        raise AptError("The uninstall simulation lists no package to remove.")
     return plan
 
 

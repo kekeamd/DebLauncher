@@ -34,14 +34,14 @@ def stable_bin_dir(flatpak_info_path="/.flatpak-info"):
     except OSError as error:
         raise HostBridgeError(
             "flatpak_info_missing",
-            "Les informations de l'application Flatpak sont introuvables.",
+            "The Flatpak application information is missing.",
             str(error),
         ) from error
     app_path = parser.get("Instance", "app-path", fallback="").strip()
     if not app_path:
         raise HostBridgeError(
             "flatpak_app_path_missing",
-            "Le chemin de l'application Flatpak est absent de /.flatpak-info.",
+            "The Flatpak application path is missing from /.flatpak-info.",
         )
     app_path = os.path.normpath(app_path)
     if app_path.endswith(os.sep + "files"):
@@ -53,20 +53,20 @@ def stable_bin_dir(flatpak_info_path="/.flatpak-info"):
     if not os.path.islink(active_link):
         raise HostBridgeError(
             "flatpak_active_missing",
-            "Le lien stable active du Flatpak est absent ou invalide.",
+            "The Flatpak stable active link is missing or invalid.",
             active_link,
         )
     if os.path.realpath(active_link) != os.path.realpath(commit_dir):
         raise HostBridgeError(
             "flatpak_active_mismatch",
-            "Le lien stable active ne pointe pas vers le commit courant.",
+            "The stable active link does not point to the current commit.",
             "%s -> %s" % (active_link, os.path.realpath(active_link)),
         )
     stable_files = os.path.join(active_link, "files")
     if not os.path.isdir(stable_files):
         raise HostBridgeError(
             "flatpak_stable_files_missing",
-            "Le dossier stable des fichiers de l'application est invalide.",
+            "The stable application files folder is invalid.",
             stable_files,
         )
     return os.path.join(stable_files, "bin")
@@ -91,14 +91,14 @@ class HostBridge:
             if not (os.path.isfile(script) and os.access(script, os.X_OK)):
                 raise HostBridgeError(
                     "stable_script_missing",
-                    "Script hôte introuvable ou non exécutable.",
+                    "Host script missing or not executable.",
                     script,
                 )
 
     def call(self, command, payload=None, timeout=HOST_CALL_TIMEOUT):
         """Appelle une commande de l'assistant hôte et renvoie son résultat."""
         if not isinstance(command, str) or not command:
-            raise HostBridgeError("invalid_command", "Commande hôte invalide.")
+            raise HostBridgeError("invalid_command", "Invalid host command.")
         request = json.dumps(payload or {}, ensure_ascii=False)
         argv = [
             self.spawn_program,
@@ -118,13 +118,13 @@ class HostBridge:
         except FileNotFoundError as error:
             raise HostBridgeError(
                 "flatpak_spawn_missing",
-                "flatpak-spawn est introuvable.",
+                "flatpak-spawn is missing.",
                 str(error),
             ) from error
         except subprocess.TimeoutExpired as error:
             raise HostBridgeError(
                 "host_timeout",
-                "L'assistant hôte n'a pas répondu à temps.",
+                "The host helper did not answer in time.",
                 command,
             ) from error
         output = (completed.stdout or "").strip()
@@ -143,14 +143,14 @@ class HostBridge:
         if not isinstance(data, dict):
             raise HostBridgeError(
                 "host_invalid_response",
-                "Réponse invalide de l'assistant hôte.",
+                "Invalid response from the host helper.",
                 (completed.stderr or output)[-500:],
             )
         if not data.get("ok"):
             error = data.get("error") or {}
             raise HostBridgeError(
                 str(error.get("code", "host_error")),
-                str(error.get("message", "L'assistant hôte a échoué.")),
+                str(error.get("message", "The host helper failed.")),
                 str(error.get("detail", "")),
             )
         return data.get("result")

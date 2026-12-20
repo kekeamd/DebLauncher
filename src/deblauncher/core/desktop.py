@@ -17,7 +17,7 @@ class DesktopError(ValueError):
 def quote_exec_arg(argument):
     """Cite un argument pour la clé Exec d'un fichier .desktop."""
     if not isinstance(argument, str) or "\n" in argument or "\x00" in argument:
-        raise DesktopError("Argument Exec invalide.")
+        raise DesktopError("Invalid Exec argument.")
     if argument and _SAFE_ARG_RE.fullmatch(argument):
         return argument
     escaped = (
@@ -37,14 +37,14 @@ def validate_stable_run_path(path):
         or "\n" in path
         or "\x00" in path
     ):
-        raise DesktopError("Chemin de lanceur invalide : %r" % (path,))
+        raise DesktopError("Invalid launcher path: %r" % (path,))
     return path
 
 
 def parse_desktop_keys(text):
     """Lit les clés de la section [Desktop Entry] d'un fichier .desktop."""
     if not isinstance(text, str):
-        raise DesktopError("Contenu .desktop invalide.")
+        raise DesktopError("Invalid .desktop content.")
     keys = {}
     in_entry = True
     for raw in text.splitlines():
@@ -112,22 +112,22 @@ def rewrite_launcher_desktop(existing_text, stable_run_path):
     keys = parse_desktop_keys(existing_text)
     for key in DESKTOP_KEYS:
         if not keys.get(key):
-            raise DesktopError("Le fichier .desktop n'est pas marqué DebLauncher (%s)." % key)
+            raise DesktopError("The .desktop file is not marked DebLauncher (%s)." % key)
     old_exec = keys.get("Exec", "").strip()
     if " -- " not in old_exec:
-        raise DesktopError("La commande Exec du lanceur n'a pas le format attendu.")
+        raise DesktopError("The launcher Exec command has an unexpected format.")
     prefix, original_exec = old_exec.split(" -- ", 1)
     match = re.fullmatch(
         r".+?\s+--container\s+(\S+)\s+--app-id\s+(\S+)", prefix
     )
     if match is None:
-        raise DesktopError("La commande Exec du lanceur est incomplète.")
+        raise DesktopError("The launcher Exec command is incomplete.")
     container = match.group(1).strip('"')
     app_id_value = match.group(2).strip('"')
     if not is_valid_container_name(container):
-        raise DesktopError("Conteneur invalide dans le lanceur.")
+        raise DesktopError("Invalid container in the launcher.")
     if keys.get("X-DebLauncher-Container") != container:
-        raise DesktopError("Le conteneur du lanceur ne correspond pas à ses clés.")
+        raise DesktopError("The launcher container does not match its keys.")
     exec_value = " ".join(
         [
             quote_exec_arg(stable_run_path),

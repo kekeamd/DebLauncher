@@ -460,8 +460,8 @@ class StateExtraTest(unittest.TestCase):
 
     def test_validate_state_explicit_errors_for_lists_and_primary(self):
         cases = [
-            ("containers", {}, "containers doit être une liste."),
-            ("apps", {}, "apps doit être une liste."),
+            ("containers", {}, "containers must be a list."),
+            ("apps", {}, "apps must be a list."),
         ]
         for field, value, message in cases:
             with self.subTest(field=field):
@@ -471,7 +471,7 @@ class StateExtraTest(unittest.TestCase):
                     state.validate_state(bad)
                 self.assertEqual(str(context.exception), message)
         for second, expected in (
-            (primary(), "Nom de conteneur en double : deblauncher"),
+            (primary(), "Duplicate container name: deblauncher"),
             (
                 {
                     "name": "deblauncher-2",
@@ -479,7 +479,7 @@ class StateExtraTest(unittest.TestCase):
                     "image": "debian:stable",
                     "order": 1,
                 },
-                "Le conteneur principal doit s'appeler deblauncher.",
+                "The primary container must be named deblauncher.",
             ),
         ):
             with self.subTest(second=second["name"]):
@@ -838,7 +838,7 @@ class HostBridgeExtraTest(unittest.TestCase):
                 with self.assertRaises(HostBridgeError) as context:
                     bridge.call("package-files", {})
                 self.assertEqual(context.exception.code, "host_error")
-                self.assertEqual(str(context.exception), "L'assistant hôte a échoué.")
+                self.assertEqual(str(context.exception), "The host helper failed.")
                 self.assertEqual(context.exception.detail, "")
 
 

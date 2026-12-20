@@ -343,6 +343,75 @@ class GuiSkeletonTest(unittest.TestCase):
         end = text.index("@Gtk.Template", start)
         self.assertNotIn('connect("closed"', text[start:end])
 
+    def test_aucun_texte_francais_hors_traduction(self):
+        """Les chaînes techniques ne contiennent pas de français."""
+        paths = sorted(
+            glob.glob(os.path.join(SRC_PY, "*.py"))
+            + glob.glob(os.path.join(SRC_PY, "core", "*.py"))
+        )
+        paths += [
+            os.path.join(ROOT, "src", "bin", "deblauncher-host"),
+            os.path.join(ROOT, "src", "bin", "deblauncher-run"),
+        ]
+        accents = set("éèêàçùôîâ")
+        words = {
+            "le", "la", "les", "des", "une", "est", "pas",
+            "pour", "avec", "conteneur", "paquet", "impossible",
+            "invalide",
+        }
+        problems = []
+        for path in paths:
+            tree = ast.parse(read(path))
+            excluded = set()
+            for node in ast.walk(tree):
+                if isinstance(
+                    node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
+                    body = node.body
+                    if (
+                        body
+                        and isinstance(body[0], ast.Expr)
+                        and isinstance(body[0].value, ast.Constant)
+                        and isinstance(body[0].value.value, str)
+                    ):
+                        excluded.add(id(body[0].value))
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "_"
+                ):
+                    for argument in node.args:
+                        if isinstance(argument, ast.Constant):
+                            excluded.add(id(argument))
+                if (
+                    isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name)
+                        and target.id == "FRENCH_MESSAGES"
+                        for target in node.targets
+                    )
+                    and isinstance(node.value, ast.Dict)
+                ):
+                    for value in node.value.values:
+                        if isinstance(value, ast.Constant):
+                            excluded.add(id(value))
+            for node in ast.walk(tree):
+                if not (
+                    isinstance(node, ast.Constant)
+                    and isinstance(node.value, str)
+                    and id(node) not in excluded
+                ):
+                    continue
+                text = node.value
+                lowered = text.lower()
+                found = set(re.findall(r"[a-zà-ÿ]+", lowered)) & words
+                if any(character in accents for character in lowered) or found:
+                    problems.append(
+                        "%s:%d: %s"
+                        % (os.path.relpath(path, ROOT), node.lineno, text)
+                    )
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_french_translations_are_complete(self):
         """Chaque texte traduisible a une traduction française unique et non vide."""
         msgids = []
