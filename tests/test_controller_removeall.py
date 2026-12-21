@@ -436,7 +436,7 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertEqual(
             result["errors"],
             [
-                "Erreur sur le premier.",
+                "deblauncher: The container could not be removed.",
                 "The container deblauncher-2 was not removed.",
             ],
         )
@@ -762,14 +762,13 @@ class RemoveAllSectionPTest(ControllerTestBase):
         result = self.controller.remove_all([], confirmed=True)
         self.assertEqual(result["status"], "partial")
         self.assertEqual(
-            result["errors"], ["Impossible de supprimer le conteneur."]
+            result["errors"],
+            ["deblauncher-2: The container could not be removed."],
         )
         self.assertEqual(
             result["warnings"],
             [
-                "The automatic stop of container deblauncher-2 could not be "
-                "scheduled.\nTechnical details:\n"
-                "Impossible d'armer la minuterie."
+                "The automatic stop of container deblauncher-2 could not be scheduled."
             ],
         )
 

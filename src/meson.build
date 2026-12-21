@@ -24,6 +24,7 @@ py.install_sources(
   'deblauncher/controller_common.py',
   'deblauncher/controller_install.py',
   'deblauncher/dialogs.py',
+  'deblauncher/error_texts.py',
   'deblauncher/main.py',
   'deblauncher/prerequisites_window.py',
   'deblauncher/ui_messages.py',

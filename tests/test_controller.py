@@ -1148,7 +1148,7 @@ class RepairLauncherTest(ControllerTestBase):
         )
         with self.assertRaises(ControllerError) as context:
             self.controller.repair_launcher("gimp")
-        self.assertEqual(context.exception.code, "repair_failed")
+        self.assertEqual(context.exception.code, "write_failed")
         saved = self.store.load().state
         self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
         self.assertEqual(saved["apps"][0]["repair_reason"], REPAIR_LAUNCHER_PATH_CHANGED)

@@ -556,16 +556,17 @@ class UiModelTest(unittest.TestCase):
         )
         self.assertEqual(host[0], "Operation failed")
         self.assertIn(
-            "DebLauncher cannot use its helper scripts on the host.", host[1]
+            "The stable Flatpak link is missing or invalid.", host[1]
         )
-        self.assertIn("Erreur brute", host[1])
+        self.assertNotIn("Erreur brute", host[1])
         self.assertIn("Technical details:", host[1])
-        self.assertNotIn("Erreur brute", host[1].split("Technical details:")[0])
+        self.assertIn("détail", host[1].split("Technical details:")[1])
         other = ui_model.error_message(RuntimeError("simple"))
         self.assertEqual(other[0], "Operation failed")
         self.assertIn("An unexpected error occurred.", other[1])
         self.assertIn("Technical details:", other[1])
-        self.assertIn("simple", other[1])
+        self.assertIn("RuntimeError", other[1])
+        self.assertNotIn("simple", other[1])
 
 
 if __name__ == "__main__":

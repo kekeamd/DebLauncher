@@ -853,8 +853,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual(
             result["warnings"],
             [
-                "The automatic stop of container deblauncher-2 could not be "
-                "scheduled.\nTechnical details:\npanne"
+                "The automatic stop of container deblauncher-2 could not be scheduled."
             ],
         )
         saved = self.store.load().state
@@ -897,9 +896,7 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertEqual(
             result["warnings"],
             [
-                "The automatic stop of container deblauncher could not be "
-                "scheduled.\nTechnical details:\n"
-                "Impossible d'armer la minuterie."
+                "The automatic stop of container deblauncher could not be scheduled."
             ],
         )
         self.assertEqual(result["errors"], [])
@@ -962,7 +959,7 @@ class UninstallSectionNTest(ControllerTestBase):
         with self.assertRaises(ControllerError) as context:
             self.controller.install_deb(self.make_source(), FakePrompts())
         self.assertEqual(context.exception.code, "operation_pending")
-        self.assertIn("data_paths_to_delete", context.exception.detail)
+        self.assertIn("data folders", context.exception.detail)
         self.assertIn(DATA_PATH, context.exception.detail)
         self.assertIn("delete-data-path", self.host.commands())
         self.assertNotIn("read-deb-metadata", self.host.commands())
@@ -1158,7 +1155,7 @@ class RepairLauncherSectionOTest(ControllerTestBase):
         self.host.responses["write-desktop-entry"] = write_desktop
         with self.assertRaises(ControllerError) as context:
             self.controller.repair_launcher("gimp")
-        self.assertEqual(context.exception.code, "repair_failed")
+        self.assertEqual(context.exception.code, "write_failed")
         saved = self.store.load().state
         self.assertEqual(saved["apps"][0]["status"], STATUS_NEEDS_REPAIR)
         self.assertEqual(

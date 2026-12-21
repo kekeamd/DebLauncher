@@ -13,7 +13,6 @@ from deblauncher.controller_common import (
     UninstallPlan,
     _clean_hints,
     _dedupe,
-    _host_error_detail,
     _result_ok,
     _result_text,
     _with_warnings,
@@ -39,6 +38,12 @@ from deblauncher.core.desktop import (
     validate_stable_run_path,
 )
 from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.error_texts import (
+    host_error_item_text,
+    host_error_text,
+    item_error_text,
+    technical_detail,
+)
 from deblauncher.core.state import StateError, clamp_idle_seconds
 from deblauncher.core.versions import VersionError, validate_package_name, validate_version
 
@@ -109,7 +114,7 @@ class AppsMixin:
                     validate_package_name(package)
                     validate_version(version)
                 except VersionError as error:
-                    raise ControllerError("invalid_desktop_entry", _("Invalid menu entry."), str(error)) from error
+                    raise ControllerError("invalid_desktop_entry", _("Invalid menu entry.")) from error
                 if not isinstance(path, str) or not os.path.isabs(path):
                     raise ControllerError("invalid_desktop_entry", _("Invalid menu entry path."))
                 if package not in grouped:
@@ -236,7 +241,6 @@ class AppsMixin:
                 raise ControllerError(
                     "invalid_argument",
                     _("Invalid inactivity timeout."),
-                    str(error),
                 ) from error
             self.state["settings"]["container_idle_stop_seconds"] = clamped
             self._save()
@@ -374,7 +378,6 @@ class AppsMixin:
                 raise ControllerError(
                     "simulation_failed",
                     _("The uninstall simulation lists no package to remove."),
-                    str(error),
                 ) from error
             hints, reserved = self._uninstall_data_names(app)
             folders = self._find_data_folders(hints, reserved)
@@ -460,21 +463,34 @@ class AppsMixin:
             for key in ("autoremove", "clean"):
                 result = response.get(key)
                 if result is not None and not _result_ok(result):
-                    errors.append(_result_text(result) or _("%s failed") % key)
+                    item = (
+                        _("Dependency cleanup")
+                        if key == "autoremove"
+                        else _("Package cache cleanup")
+                    )
+                    text = item_error_text(item, _("The step failed."))
+                    detail = _result_text(result)
+                    if detail:
+                        text = "%s\n%s\n%s" % (
+                            text,
+                            _("Technical details:"),
+                            detail,
+                        )
+                    errors.append(text)
             managed_files_left = []
             for path in managed_paths:
                 try:
                     self.host.call("remove-managed-file", {"path": path})
                 except HostBridgeError as error:
                     managed_files_left.append(path)
-                    errors.append(str(error))
+                    errors.append(host_error_item_text(path, error))
             remaining_data_paths = []
             for path in data_paths:
                 try:
                     self.host.call("delete-data-path", {"path": path})
                 except HostBridgeError as error:
                     remaining_data_paths.append(path)
-                    errors.append(str(error))
+                    errors.append(host_error_item_text(path, error))
             self.state["apps"] = [
                 item for item in self.state.get("apps", [])
                 if item.get("id") != app_id
@@ -489,7 +505,7 @@ class AppsMixin:
                     busy = self._container_has_active_references(container)
                 except HostBridgeError as error:
                     busy = True
-                    busy_message = str(error)
+                    busy_message = host_error_item_text(container, error)
                 else:
                     busy_message = (
                         _("The secondary container %s is still in use.") % container
@@ -517,7 +533,7 @@ class AppsMixin:
                             tracker.discard(container)
                     except HostBridgeError as error:
                         containers_left.append(container)
-                        errors.append(str(error))
+                        errors.append(host_error_item_text(container, error))
             if remaining_data_paths or managed_files_left or containers_left:
                 pending["step"] = "cleanup"
                 pending["data_paths_to_delete"] = remaining_data_paths
@@ -561,7 +577,6 @@ class AppsMixin:
                 raise ControllerError(
                     "repair_failed",
                     _("The launcher path is invalid."),
-                    str(error),
                 ) from error
             prepared = []
             for path in paths:
@@ -576,7 +591,6 @@ class AppsMixin:
                     raise ControllerError(
                         "repair_failed",
                         _("The .desktop file could not be rewritten."),
-                        str(error),
                     ) from error
                 if (
                     keys.get("X-DebLauncher-Container") != app["container_name"]
@@ -599,9 +613,9 @@ class AppsMixin:
                     )
                 except HostBridgeError as error:
                     raise ControllerError(
-                        "repair_failed",
-                        _("The host helper reported an error."),
-                        _host_error_detail(error),
+                        error.code,
+                        host_error_text(error.code),
+                        technical_detail(error),
                     ) from error
             app["status"] = STATUS_OK
             app["repair_reason"] = ""
@@ -767,7 +781,7 @@ class AppsMixin:
                 except HostBridgeError as error:
                     success = False
                     failed_with_error = True
-                    errors.append(str(error))
+                    errors.append(host_error_item_text(name, error))
                 if not success:
                     containers_left.append(name)
                     if not failed_with_error:
@@ -788,14 +802,14 @@ class AppsMixin:
                     self.host.call("remove-managed-file", {"path": path})
                 except HostBridgeError as error:
                     managed_files_left.append(path)
-                    errors.append(str(error))
+                    errors.append(host_error_item_text(path, error))
             data_paths_left = []
             for path in data_paths:
                 try:
                     self.host.call("delete-data-path", {"path": path})
                 except HostBridgeError as error:
                     data_paths_left.append(path)
-                    errors.append(str(error))
+                    errors.append(host_error_item_text(path, error))
             self.state["apps"] = []
             if containers_left or managed_files_left or data_paths_left:
                 pending["step"] = "cleanup"

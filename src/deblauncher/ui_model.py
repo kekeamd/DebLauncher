@@ -19,6 +19,7 @@ from deblauncher.core.constants import (
     STATUS_OK,
 )
 from deblauncher.core.host_bridge import HostBridge, HostBridgeError
+from deblauncher.error_texts import host_error_text, technical_detail
 from deblauncher.core.state import StateStore
 
 
@@ -383,14 +384,14 @@ def error_message(error):
     """Prépare un message d'erreur explicite pour l'utilisateur."""
     heading = _("Operation failed")
     if isinstance(error, ControllerError):
-        message = getattr(error, "message", None) or str(error)
+        message = getattr(error, "message", None) or _("An unexpected error occurred.")
         detail = getattr(error, "detail", "")
     elif isinstance(error, HostBridgeError):
-        message = _("DebLauncher cannot use its helper scripts on the host.")
-        detail = str(error)
+        message = host_error_text(getattr(error, "code", ""))
+        detail = technical_detail(error)
     else:
         message = _("An unexpected error occurred.")
-        detail = str(error)
+        detail = type(error).__name__
     body = str(message)
     if isinstance(detail, str) and detail.strip():
         body = "%s\n\n%s\n%s" % (

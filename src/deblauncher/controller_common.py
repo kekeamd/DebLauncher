@@ -57,6 +57,7 @@ from deblauncher.core.desktop import (
     validate_stable_run_path,
 )
 from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.error_texts import host_error_text, item_error_text, technical_detail
 from deblauncher.core.locks import (
     OperationBusy,
     OperationLock,
@@ -136,14 +137,6 @@ def _result_text(result):
     if not isinstance(result, dict):
         return ""
     return (str(result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")).strip()
-
-
-def _host_error_detail(error):
-    """Place le texte de l'hôte devant le détail existant."""
-    text = str(error)
-    if error.detail:
-        return text + "\n" + error.detail
-    return text
 
 
 class ControllerError(RuntimeError):
@@ -270,8 +263,19 @@ class ControllerBase:
     def _pending_remaining_detail(self, pending):
         """Résume les éléments encore inscrits dans un journal d'opération."""
         remaining = self._pending_remaining_fields(pending)
+        labels = {
+            "created_paths": _("menu files"),
+            "managed_files": _("menu files"),
+            "target_paths": _("menu files"),
+            "created_containers": _("containers"),
+            "containers_left": _("containers"),
+            "data_paths_to_delete": _("data folders"),
+        }
         parts = [
-            "%s : %s" % (field, ", ".join(str(value) for value in values))
+            item_error_text(
+                labels.get(field, field),
+                ", ".join(str(value) for value in values),
+            )
             for field, values in remaining.items()
         ]
         if not parts:
@@ -346,7 +350,6 @@ class ControllerBase:
             raise ControllerError(
                 "operation_busy",
                 _("An operation is already in progress."),
-                str(error),
             ) from error
         try:
             if resume_pending:
@@ -372,8 +375,8 @@ class ControllerBase:
         except HostBridgeError as error:
             raise ControllerError(
                 error.code,
-                _("The host helper reported an error."),
-                _host_error_detail(error),
+                host_error_text(error.code),
+                technical_detail(error),
             ) from error
 
     def _container_has_active_references(self, container):
@@ -400,12 +403,18 @@ class ControllerBase:
                 return None
             self.host.call("arm-idle-timer", {"container": container})
         except HostBridgeError as error:
-            return "%s\n%s\n%s" % (
+            message = (
                 _("The automatic stop of container %s could not be scheduled.")
-                % container,
-                _("Technical details:"),
-                str(error),
+                % container
             )
+            detail = technical_detail(error)
+            if detail:
+                message = "%s\n%s\n%s" % (
+                    message,
+                    _("Technical details:"),
+                    detail,
+                )
+            return message
         return None
 
     @contextlib.contextmanager
@@ -471,7 +480,6 @@ class ControllerBase:
             raise ControllerError(
                 "invalid_deb",
                 _("The .deb file was not found."),
-                str(error),
             ) from error
         if not stat.S_ISREG(info.st_mode):
             raise ControllerError(
@@ -494,7 +502,6 @@ class ControllerBase:
             raise ControllerError(
                 "invalid_deb",
                 _("The .deb file could not be copied."),
-                str(error),
             ) from error
         return temporary
 

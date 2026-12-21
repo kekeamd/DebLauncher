@@ -340,7 +340,7 @@ class JournalReloadTest(ControllerLifecycleBase):
         )
         with self.assertRaises(ControllerError) as context:
             self.controller.repair_launcher("gimp")
-        self.assertEqual(context.exception.code, "repair_failed")
+        self.assertEqual(context.exception.code, "menu_failed")
         saved = self.assert_valid_state()
         pending = saved["pending_operation"]
         self.assertIsNotNone(pending)

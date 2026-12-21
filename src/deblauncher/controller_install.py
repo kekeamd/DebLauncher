@@ -9,7 +9,6 @@ from deblauncher.controller_common import (
     UpdatePlan,
     _clean_hints,
     _dedupe,
-    _host_error_detail,
     _result_ok,
     _result_text,
     _with_warnings,
@@ -26,6 +25,7 @@ from deblauncher.core.constants import (
     STATUS_OK,
 )
 from deblauncher.core.host_bridge import HostBridgeError
+from deblauncher.error_texts import host_error_text, technical_detail
 from deblauncher.core.versions import (
     VersionError,
     architecture_compatible,
@@ -138,8 +138,8 @@ class InstallMixin:
             self._save()
             raise ControllerError(
                 error.code,
-                _("The host helper reported an error."),
-                _host_error_detail(error),
+                host_error_text(error.code),
+                technical_detail(error),
             ) from error
         containers = self.state.get("containers", [])
         existing_record = any(
@@ -173,8 +173,8 @@ class InstallMixin:
             self._save()
             raise ControllerError(
                 error.code,
-                _("The host helper reported an error."),
-                _host_error_detail(error),
+                host_error_text(error.code),
+                technical_detail(error),
             ) from error
         return name
 
@@ -199,9 +199,9 @@ class InstallMixin:
             response = self.host.call("simulate-install", payload)
         except HostBridgeError as error:
             raise ControllerError(
-                "simulation_failed",
-                _("The host helper reported an error."),
-                _host_error_detail(error),
+                error.code,
+                host_error_text(error.code),
+                technical_detail(error),
             ) from error
         if not isinstance(response, dict):
             raise ControllerError("simulation_failed", _("Invalid simulation response."))
@@ -217,7 +217,7 @@ class InstallMixin:
         try:
             plan = parse_plan(simulate.get("stdout") or "")
         except Exception as error:
-            raise ControllerError("simulation_failed", _("Unreadable simulation output."), str(error)) from error
+            raise ControllerError("simulation_failed", _("Unreadable simulation output.")) from error
         sizes = response.get("sizes")
         if (
             (not plan.download_size or not plan.disk_space)
@@ -245,9 +245,9 @@ class InstallMixin:
             result = self.host.call("install-menu-entry", payload)
         except HostBridgeError as error:
             raise ControllerError(
-                "menu_failed",
-                _("The host helper reported an error."),
-                _host_error_detail(error),
+                error.code,
+                host_error_text(error.code),
+                technical_detail(error),
             ) from error
         if not isinstance(result, dict):
             raise ControllerError("menu_failed", _("Invalid menu entry response."))
@@ -464,7 +464,12 @@ class InstallMixin:
                     version = validate_version(metadata.get("version"))
                     architecture = validate_architecture(metadata.get("architecture"))
                 except VersionError as error:
-                    raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), str(error)) from error
+                    detail = _("Package: %s, version: %s, architecture: %s.") % (
+                        metadata.get("package"),
+                        metadata.get("version"),
+                        metadata.get("architecture"),
+                    )
+                    raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), detail) from error
                 has_install_scripts = bool(metadata.get("has_install_scripts"))
                 has_menu_entry = bool(metadata.get("has_menu_entry"))
                 existing = None
@@ -505,7 +510,7 @@ class InstallMixin:
                     try:
                         compatible = architecture_compatible(architecture, container_arch)
                     except VersionError as error:
-                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), str(error)) from error
+                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), _("Architecture read: %s.") % container_arch) from error
                     if not compatible:
                         continue
                     compatible_any = True
@@ -542,7 +547,7 @@ class InstallMixin:
                     try:
                         compatible = architecture_compatible(architecture, container_arch)
                     except VersionError as error:
-                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), str(error)) from error
+                        raise ControllerError("architecture_mismatch", _("Invalid container architecture."), _("Architecture read: %s.") % container_arch) from error
                     if not compatible:
                         raise ControllerError("architecture_mismatch", _("The package architecture does not match the container."))
                     plan = self._simulate_install(new_name, temporary, reinstall=False)
@@ -629,7 +634,7 @@ class InstallMixin:
                         package,
                         new_names,
                         "menu_failed",
-                        str(error),
+                        error.message,
                         tracker,
                     )
                 created_paths = list(menu["desktop_paths"]) + list(
@@ -757,21 +762,27 @@ class InstallMixin:
             version = validate_version(metadata.get("version"))
             architecture = validate_architecture(metadata.get("architecture"))
         except VersionError as error:
-            raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), str(error)) from error
+            detail = _("Package: %s, version: %s, architecture: %s.") % (
+                metadata.get("package"),
+                metadata.get("version"),
+                metadata.get("architecture"),
+            )
+            raise ControllerError("invalid_deb", _("Invalid .deb package metadata."), detail) from error
         if package != app.get("package_name"):
             raise ControllerError("package_mismatch", _("This package does not match the application."))
         try:
             decision = decide_update(app["version"], version, app["status"])
+            relation = compare_versions(version, app["version"])
         except VersionError as error:
-            if compare_versions(version, app["version"]) < 0:
-                detail = _("Version %s is older than the installed version %s.")
-            else:
-                detail = _("Version %s is not newer than the installed version %s.")
             raise ControllerError(
                 "version_rejected",
                 _("This version cannot be installed over the current one."),
-                detail % (version, app["version"]),
+                _("Version %s cannot be compared with the installed version.") % version,
             ) from error
+        if relation < 0:
+            detail = _("Version %s is older than the installed version %s.")
+        else:
+            detail = _("Version %s is not newer than the installed version %s.")
         reinstall = decision == "reinstall"
         arch_result = self._host("container-architecture", {"name": container})
         container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""
@@ -781,7 +792,7 @@ class InstallMixin:
             if compatible and app_arch not in (None, "unknown", "all"):
                 compatible = architecture_compatible(architecture, app_arch)
         except VersionError as error:
-            raise ControllerError("architecture_mismatch", _("Invalid architecture."), str(error)) from error
+            raise ControllerError("architecture_mismatch", _("Invalid architecture."), _("Architecture read: %s.") % container_arch) from error
         if not compatible:
             raise ControllerError("architecture_mismatch", _("The package architecture does not match the application."))
         apt_plan = self._simulate_install(container, temporary, reinstall=reinstall)
@@ -840,7 +851,7 @@ class InstallMixin:
             app["repair_reason"] = REPAIR_UPDATE_INCOMPLETE
             self.state["pending_operation"] = None
             self._save()
-            raise ControllerError("menu_failed", str(error), error.detail) from error
+            raise ControllerError("menu_failed", error.message, error.detail) from error
         if (
             bool(metadata.get("has_menu_entry"))
             and not menu["desktop_paths"]

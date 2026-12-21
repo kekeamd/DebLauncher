@@ -207,9 +207,6 @@ msgstr "Résultat de la simulation, dépendances devenues inutiles comprises :"
 msgid "Distrobox and Podman"
 msgstr "Distrobox et Podman"
 
-msgid "DebLauncher cannot use its helper scripts on the host."
-msgstr "DebLauncher ne peut pas utiliser ses scripts d'aide sur l'hôte."
-
 msgid "An unexpected error occurred."
 msgstr "Une erreur inattendue s'est produite."
 
@@ -540,9 +537,6 @@ msgstr "L'application a changé depuis la préparation, recommencez la désinsta
 msgid "The package uninstall failed."
 msgstr "La désinstallation du paquet a échoué."
 
-msgid "%s failed"
-msgstr "%s a échoué"
-
 msgid "The secondary container %s is still in use."
 msgstr "Le conteneur secondaire %s est encore utilisé."
 
@@ -653,3 +647,150 @@ msgstr "Opération en cours"
 
 msgid "Wait for the current operation to finish before closing DebLauncher."
 msgstr "Attendez la fin de l'opération en cours avant de fermer DebLauncher."
+
+msgid "%(item)s: %(message)s"
+msgstr "%(item)s : %(message)s"
+
+msgid "A DebLauncher script is missing or not executable."
+msgstr "Un script de DebLauncher est absent ou non exécutable."
+
+msgid "A host command took too long."
+msgstr "Une commande de l'hôte a pris trop de temps."
+
+msgid "A required tool is missing on the host."
+msgstr "Un outil requis est absent de l'hôte."
+
+msgid "Architecture read: %s."
+msgstr "Architecture lue : %s."
+
+msgid "Dependency cleanup"
+msgstr "Nettoyage des dépendances"
+
+msgid "Package cache cleanup"
+msgstr "Nettoyage du cache des paquets"
+
+msgid "Podman could not list the containers."
+msgstr "Podman n'a pas pu lister les conteneurs."
+
+msgid "Podman returned an unreadable response."
+msgstr "Podman a renvoyé une réponse illisible."
+
+msgid "The .deb association could not be updated."
+msgstr "L'association des fichiers .deb n'a pas pu être mise à jour."
+
+msgid "The .deb package is invalid or incomplete."
+msgstr "Le paquet .deb est invalide ou incomplet."
+
+msgid "The Flatpak application information is missing."
+msgstr "Les informations de l'application Flatpak sont absentes."
+
+msgid "The Flatpak application path is missing."
+msgstr "Le chemin de l'application Flatpak est absent."
+
+msgid "The automatic stop could not be scheduled."
+msgstr "L'arrêt automatique n'a pas pu être programmé."
+
+msgid "The container already exists."
+msgstr "Le conteneur existe déjà."
+
+msgid "The container architecture could not be read."
+msgstr "L'architecture du conteneur n'a pas pu être lue."
+
+msgid "The container could not be created."
+msgstr "Le conteneur n'a pas pu être créé."
+
+msgid "The container could not be removed."
+msgstr "Le conteneur n'a pas pu être supprimé."
+
+msgid "The container could not be started."
+msgstr "Le conteneur n'a pas pu être démarré."
+
+msgid "The container could not be stopped."
+msgstr "Le conteneur n'a pas pu être arrêté."
+
+msgid "The container does not exist."
+msgstr "Le conteneur n'existe pas."
+
+msgid "The container is not managed by DebLauncher."
+msgstr "Le conteneur n'appartient pas à DebLauncher."
+
+msgid "The container is still in use."
+msgstr "Le conteneur est encore utilisé."
+
+msgid "The container name is invalid."
+msgstr "Le nom du conteneur est invalide."
+
+msgid "The data folder could not be removed."
+msgstr "Le dossier de données n'a pas pu être supprimé."
+
+msgid "The desktop entry could not be created."
+msgstr "L'entrée du bureau n'a pas pu être créée."
+
+msgid "The file is not managed by DebLauncher."
+msgstr "Le fichier n'appartient pas à DebLauncher."
+
+msgid "The file path is invalid."
+msgstr "Le chemin du fichier est invalide."
+
+msgid "The free disk space could not be read."
+msgstr "L'espace disque libre n'a pas pu être lu."
+
+msgid "The host command is invalid."
+msgstr "La commande de l'hôte est invalide."
+
+msgid "The host helper did not answer in time."
+msgstr "L'assistant de l'hôte n'a pas répondu à temps."
+
+msgid "The host helper failed."
+msgstr "L'assistant de l'hôte a échoué."
+
+msgid "The host helper hit an unexpected error."
+msgstr "L'assistant de l'hôte a rencontré une erreur inattendue."
+
+msgid "The host helper returned an unreadable response."
+msgstr "L'assistant de l'hôte a renvoyé une réponse illisible."
+
+msgid "The package files could not be listed."
+msgstr "Les fichiers du paquet n'ont pas pu être listés."
+
+msgid "The package name is invalid."
+msgstr "Le nom du paquet est invalide."
+
+msgid "The package revision is invalid."
+msgstr "La révision du paquet est invalide."
+
+msgid "The request is invalid."
+msgstr "La demande est invalide."
+
+msgid "The request sent to the host is invalid."
+msgstr "La demande envoyée à l'hôte est invalide."
+
+msgid "The stable Flatpak files folder is invalid."
+msgstr "Le dossier stable des fichiers Flatpak est invalide."
+
+msgid "The stable Flatpak link does not point to the current commit."
+msgstr "Le lien stable du Flatpak ne pointe pas vers le paquet actuel."
+
+msgid "The stable Flatpak link is missing or invalid."
+msgstr "Le lien stable du Flatpak est absent ou invalide."
+
+msgid "The step failed."
+msgstr "L'étape a échoué."
+
+msgid "Version %s cannot be compared with the installed version."
+msgstr "La version %s ne peut pas être comparée avec la version installée."
+
+msgid "containers"
+msgstr "conteneurs"
+
+msgid "data folders"
+msgstr "dossiers de données"
+
+msgid "flatpak-spawn is missing."
+msgstr "flatpak-spawn est absent."
+
+msgid "menu files"
+msgstr "fichiers du bureau"
+
+msgid "Package: %s, version: %s, architecture: %s."
+msgstr "Paquet : %s, version : %s, architecture : %s."

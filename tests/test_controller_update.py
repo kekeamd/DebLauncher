@@ -490,9 +490,7 @@ class UpdateSectionMTest(InstallUpdateBase):
         self.assertEqual(
             result["warnings"],
             [
-                "The automatic stop of container deblauncher could not be "
-                "scheduled.\nTechnical details:\n"
-                "Impossible d'armer la minuterie."
+                "The automatic stop of container deblauncher could not be scheduled."
             ],
         )
 

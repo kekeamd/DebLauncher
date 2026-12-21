@@ -12,6 +12,7 @@ src/ui/uninstall-dialog.blp
 src/ui/update-plan-dialog.blp
 src/ui/window.blp
 src/deblauncher/application.py
+src/deblauncher/error_texts.py
 src/deblauncher/dialogs.py
 src/deblauncher/window.py
 src/deblauncher/ui_model.py
