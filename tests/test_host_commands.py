@@ -674,15 +674,111 @@ class PackageCommandsTest(HostTestCase):
         )
 
     def test_install_deb_marks_manual_only_on_success(self):
-        with mock.patch.object(self.module, "_enter", side_effect=[proc(0, "", ""), proc(0, "", "")]) as enter:
+        installed = proc(0, "libasound2t64 installed\nlibpulse0 installed\n", "")
+        with mock.patch.object(
+            self.module,
+            "_enter",
+            side_effect=[installed, proc(0, "", ""), proc(0, "", "")],
+        ) as enter:
             result = self.module.op_install_deb({"container": "deblauncher", "path": self.deb, "package": "gimp", "reinstall": True})
         self.assertIsNotNone(result["mark_manual"])
-        self.assertEqual(enter.call_args_list[0][0][1], ROOT_APT + ["apt-get", "install", "-y", "--reinstall", self.deb])
-        self.assertEqual(enter.call_args_list[1][0][1], ROOT_APT + ["apt-mark", "manual", "gimp"])
-        with mock.patch.object(self.module, "_enter", side_effect=[proc(1, "", "échec")]) as enter:
+        self.assertEqual(
+            result["base_libraries"], {"installed": [], "result": None}
+        )
+        self.assertEqual(
+            enter.call_args_list[0][0][1],
+            APT_ENV
+            + ["dpkg-query", "-W", "-f=${Package} ${db:Status-Status}\\n",
+               "libasound2t64", "libasound2", "libpulse0"],
+        )
+        self.assertEqual(enter.call_args_list[1][0][1], ROOT_APT + ["apt-get", "install", "-y", "--reinstall", self.deb])
+        self.assertEqual(enter.call_args_list[2][0][1], ROOT_APT + ["apt-mark", "manual", "gimp"])
+        with mock.patch.object(
+            self.module,
+            "_enter",
+            side_effect=[installed, proc(1, "", "échec")],
+        ) as enter:
             result = self.module.op_install_deb({"container": "deblauncher", "path": self.deb, "package": "gimp"})
         self.assertIsNone(result["mark_manual"])
+        self.assertEqual(enter.call_count, 2)
+
+    def test_base_libraries_all_installed_runs_only_dpkg_query(self):
+        with mock.patch.object(
+            self.module,
+            "_enter",
+            return_value=proc(
+                0, "libasound2t64 installed\nlibpulse0 installed\n", ""
+            ),
+        ) as enter:
+            result = self.module._ensure_base_libraries("deblauncher")
+        self.assertEqual(result, {"installed": [], "result": None})
         self.assertEqual(enter.call_count, 1)
+        self.assertEqual(enter.call_args[0][1][:4], APT_ENV)
+        self.assertEqual(enter.call_args[0][1][4], "dpkg-query")
+
+    def test_base_libraries_prefers_libasound2t64_when_available(self):
+        policy = (
+            "libasound2t64:\n"
+            "  Installed: (none)\n"
+            "  Candidate: 1.2.12-1\n"
+            "libasound2:\n"
+            "  Installed: (none)\n"
+            "  Candidate: (none)\n"
+        )
+        responses = [
+            proc(0, "libasound2t64 not-installed\nlibasound2 not-installed\nlibpulse0 installed\n", ""),
+            proc(0, policy, ""),
+            proc(0, "ok", ""),
+        ]
+        with mock.patch.object(self.module, "_enter", side_effect=responses) as enter:
+            result = self.module._ensure_base_libraries("deblauncher")
+        self.assertEqual(result["installed"], ["libasound2t64"])
+        self.assertEqual(result["result"]["returncode"], 0)
+        self.assertEqual(
+            enter.call_args_list[1][0][1],
+            APT_ENV + ["apt-cache", "policy", "libasound2t64", "libasound2"],
+        )
+        self.assertEqual(
+            enter.call_args_list[2][0][1],
+            ROOT_APT + ["apt-get", "install", "-y", "libasound2t64"],
+        )
+
+    def test_base_libraries_falls_back_to_libasound2_without_t64_candidate(self):
+        policy = (
+            "libasound2t64:\n"
+            "  Installed: (none)\n"
+            "  Candidate: (none)\n"
+            "libasound2:\n"
+            "  Installed: (none)\n"
+            "  Candidate: 1.2.12-1\n"
+        )
+        responses = [
+            proc(0, "libasound2t64 not-installed\nlibasound2 not-installed\nlibpulse0 installed\n", ""),
+            proc(0, policy, ""),
+            proc(0, "ok", ""),
+        ]
+        with mock.patch.object(self.module, "_enter", side_effect=responses) as enter:
+            result = self.module._ensure_base_libraries("deblauncher")
+        self.assertEqual(result["installed"], ["libasound2"])
+        self.assertEqual(
+            enter.call_args_list[2][0][1],
+            ROOT_APT + ["apt-get", "install", "-y", "libasound2"],
+        )
+
+    def test_base_libraries_no_candidate_is_ignored_and_never_raises(self):
+        responses = [
+            proc(0, "libasound2t64 not-installed\nlibasound2 not-installed\nlibpulse0 not-installed\n", ""),
+            proc(0, "libasound2t64:\n  Candidate: (none)\n", ""),
+        ]
+        with mock.patch.object(self.module, "_enter", side_effect=responses) as enter:
+            result = self.module._ensure_base_libraries("deblauncher")
+        self.assertEqual(result, {"installed": [], "result": None})
+        self.assertEqual(enter.call_count, 2)
+        with mock.patch.object(
+            self.module, "_enter", side_effect=self.module.HostError("timeout", "expiré")
+        ):
+            result = self.module._ensure_base_libraries("deblauncher")
+        self.assertEqual(result, {"installed": [], "result": None})
 
     def test_install_deb_rejects_unowned_before_command(self):
         with mock.patch.object(self.module, "_require_owned", side_effect=self.module.HostError("container_not_owned", "x")), \

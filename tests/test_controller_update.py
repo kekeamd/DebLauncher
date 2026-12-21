@@ -186,6 +186,29 @@ class UpdateSectionMTest(InstallUpdateBase):
             [entry.name for entry in plan.apt_plan.dependencies("gimp")],
         )
 
+    def test_update_warns_when_base_libraries_fail(self):
+        app = self.gimp_app()
+        self.startup_with(base_state(apps=[app], containers=[make_container()]))
+        configure_install_responses(self.host, package="gimp", version="1.1-1")
+        self.host.responses["install-deb"]["base_libraries"] = {
+            "installed": ["libpulse0"],
+            "result": {
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "ERREUR-AUDIO\n",
+            },
+        }
+        result = self.controller.update_app(
+            "gimp", self.make_source(), FakePrompts()
+        )
+        self.assertEqual(result["status"], "updated")
+        self.assertIn(
+            "The basic audio libraries could not be installed in the "
+            "container. Some applications may not start or have no sound.\n"
+            "Technical details:\nERREUR-AUDIO",
+            result["warnings"],
+        )
+
     def test_update_journal_written_before_install_deb(self):
         app = self.gimp_app()
         self.startup_with(base_state(apps=[app], containers=[make_container()]))

@@ -191,6 +191,32 @@ class CasLangueTest(LangueBaseTest):
         )
         self.assertEqual(texte.split("Détails techniques :", 1)[1].strip(), "BRUT")
 
+    def test_bibliotheques_audio_echec_non_bloquant(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        self.host.responses["install-deb"]["base_libraries"] = {
+            "installed": ["libasound2t64"],
+            "result": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: audio brut\n",
+            },
+        }
+        result = self.controller.install_deb(self.make_source(), FakePrompts())
+        self.assertEqual(result["status"], "installed")
+        texte = texte_messages(ui_messages.warning_messages(result))
+        self.assertEqual(mots_anglais(texte), [])
+        self.assertIn(
+            "Les bibliothèques audio de base n'ont pas pu être installées "
+            "dans le conteneur. Certaines applications risquent de ne pas "
+            "démarrer ou de ne pas avoir de son.",
+            texte,
+        )
+        self.assertEqual(
+            texte.split("Détails techniques :", 1)[1].strip(),
+            "E: audio brut",
+        )
+
     def test_desinstallation_partielle(self):
         containers = [
             make_container(PRIMARY_CONTAINER, True, 0),

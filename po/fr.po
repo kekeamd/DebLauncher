@@ -759,6 +759,9 @@ msgstr "Le nom du paquet est invalide."
 msgid "The package version is invalid."
 msgstr "La version du paquet est invalide."
 
+msgid "The basic audio libraries could not be installed in the container. Some applications may not start or have no sound."
+msgstr "Les bibliothèques audio de base n'ont pas pu être installées dans le conteneur. Certaines applications risquent de ne pas démarrer ou de ne pas avoir de son."
+
 msgid "The request is invalid."
 msgstr "La demande est invalide."
 

@@ -614,18 +614,94 @@ def op_simulate_install(payload):
     }
 
 
+BASE_LIBRARY_GROUPS = (
+    ("libasound2t64", "libasound2"),
+    ("libpulse0",),
+)
+
+
+def _candidate_available(policy_output, package):
+    """Indique si apt-cache policy propose un candidat pour ce paquet."""
+    current = None
+    for raw in policy_output.splitlines():
+        if raw and not raw[0].isspace() and raw.rstrip().endswith(":"):
+            current = raw.strip()[:-1].strip()
+            continue
+        if current != package:
+            continue
+        stripped = raw.strip()
+        if stripped.startswith("Candidate:"):
+            value = stripped.split(":", 1)[1].strip()
+            return bool(value) and value != "(none)"
+    return False
+
+
+def _ensure_base_libraries(container):
+    """Installe les bibliothèques audio de base absentes, sans bloquer."""
+    try:
+        names = [name for group in BASE_LIBRARY_GROUPS for name in group]
+        query = _enter(
+            container,
+            _APT_ENV
+            + ["dpkg-query", "-W", "-f=${Package} ${db:Status-Status}\\n"]
+            + names,
+            timeout=60,
+        )
+        statuses = {}
+        for raw in (query.stdout or "").splitlines():
+            parts = raw.strip().split()
+            if len(parts) >= 2:
+                statuses[parts[0]] = parts[1]
+        missing = []
+        for group in BASE_LIBRARY_GROUPS:
+            if any(statuses.get(name) == "installed" for name in group):
+                continue
+            missing.extend(group)
+        if not missing:
+            return {"installed": [], "result": None}
+        policy = _enter(
+            container,
+            _APT_ENV + ["apt-cache", "policy"] + missing,
+            timeout=60,
+        )
+        policy_output = policy.stdout or ""
+        chosen = []
+        for group in BASE_LIBRARY_GROUPS:
+            if any(statuses.get(name) == "installed" for name in group):
+                continue
+            for name in group:
+                if _candidate_available(policy_output, name):
+                    chosen.append(name)
+                    break
+        if not chosen:
+            return {"installed": [], "result": None}
+        install = _enter_root(
+            container,
+            ["apt-get", "install", "-y"] + chosen,
+            timeout=600,
+        )
+        return {"installed": chosen, "result": _result(install)}
+    except Exception:
+        return {"installed": [], "result": None}
+
+
 def op_install_deb(payload):
     container = _validate_container(_payload_string(payload, "container"))
     path = _validate_work_path(_payload_string(payload, "path"))
     package = _validate_package(_payload_string(payload, "package"))
     reinstall = _payload_bool(payload, "reinstall", False)
     _require_owned(container)
+    base_libraries = _ensure_base_libraries(container)
     args = ["apt-get", "install", "-y"]
     if reinstall:
         args.append("--reinstall")
     args.append(path)
     install = _enter_root(container, args, timeout=900)
-    result = {"install": _result(install), "mark_manual": None}
+    result = {
+        "install": _result(install),
+        "mark_manual": None,
+        "base_libraries": base_libraries,
+    }
     if install.returncode == 0:
         manual = _enter_root(container, ["apt-mark", "manual", package], timeout=60)
         result["mark_manual"] = _result(manual)

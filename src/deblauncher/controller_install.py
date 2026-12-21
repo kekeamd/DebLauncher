@@ -37,6 +37,33 @@ from deblauncher.core.versions import (
 )
 
 
+def _base_libraries_warning(response):
+    """Renvoie l'avertissement si les bibliothèques audio de base ont échoué."""
+    if not isinstance(response, dict):
+        return None
+    base = response.get("base_libraries")
+    if not isinstance(base, dict):
+        return None
+    result = base.get("result")
+    if result is None or _result_ok(result):
+        return None
+    message = _("The basic audio libraries could not be installed in the container. Some applications may not start or have no sound.")
+    detail = ""
+    if isinstance(result, dict):
+        raw_detail = result.get("stderr")
+        if isinstance(raw_detail, str):
+            detail = raw_detail.replace("\x00", "").strip()
+    if len(detail) > 500:
+        detail = detail[-500:].strip()
+    if detail:
+        message = "%s\n%s\n%s" % (
+            message,
+            _("Technical details:"),
+            detail,
+        )
+    return message
+
+
 class InstallMixin:
     def _check_disk_space(self):
         """Refuse la création d'un conteneur si l'espace libre est trop faible."""
@@ -620,6 +647,9 @@ class InstallMixin:
                         _("The package installation failed."),
                         tracker,
                     )
+                base_warning = _base_libraries_warning(response)
+                if base_warning:
+                    warnings.append(base_warning)
                 try:
                     menu = self._install_menu_entry(
                         selected, package, version, package
@@ -851,6 +881,9 @@ class InstallMixin:
                 previous_status=previous_status,
                 previous_reason=previous_reason,
             )
+        base_warning = _base_libraries_warning(response)
+        if base_warning and warnings is not None:
+            warnings.append(base_warning)
         try:
             menu = self._install_menu_entry(container, package, version, app_id)
         except ControllerError as error:
