@@ -54,6 +54,32 @@ def install_error_payload(stderr="dpkg: error\n"):
     }
 
 
+class ChoicePrompts(FakePrompts):
+    """Confirmations de création de conteneur données dans l'ordre."""
+
+    def __init__(self, create_answers, **kwargs):
+        super().__init__(**kwargs)
+        self.create_answers = list(create_answers)
+
+    def confirm_create_container(self, container_name, image):
+        self.events.append(("create_container", container_name, image))
+        return self.create_answers.pop(0) if self.create_answers else False
+
+
+def enable_container_creation(host):
+    """Configure le faux hôte pour créer et démarrer un conteneur."""
+    host.responses["create-container"] = lambda payload: {
+        "name": payload["name"],
+        "image": payload["image"],
+        "created": True,
+    }
+    host.responses["start-container"] = lambda payload: {
+        "name": payload["name"],
+        "running": True,
+        "already_running": False,
+    }
+
+
 def stop_and_start_responses(host):
     """Configure un conteneur arrêté puis démarré par start-container."""
     started = {"done": False}
@@ -1029,6 +1055,172 @@ class InstallSectionLTest(InstallUpdateBase):
         self.assertEqual(destroyed, {PRIMARY_CONTAINER, "deblauncher-2"})
         saved = self.store.load().state
         self.assertEqual(saved["containers"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_conflict_refused_after_new_primary_destroys_it(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        enable_container_creation(self.host)
+        self.host.responses["simulate-install"] = {
+            "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+            "simulate": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: Unmet dependencies. Try 'apt --fix-broken install'.\n",
+            },
+        }
+        prompts = ChoicePrompts([True, False])
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": PRIMARY_CONTAINER}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_no_menu_refused_after_new_primary_destroys_it(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host, has_menu=False)
+        enable_container_creation(self.host)
+        prompts = ChoicePrompts([True], no_menu=False)
+        result = self.controller.install_deb(self.make_source(), prompts)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": PRIMARY_CONTAINER}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(saved["containers"], [])
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_conflict_refused_after_new_primary_cleanup_failure(self):
+        self.startup_with(base_state(containers=[]))
+        configure_install_responses(self.host)
+        enable_container_creation(self.host)
+        self.host.responses["simulate-install"] = {
+            "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+            "simulate": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: Unmet dependencies.\n",
+            },
+        }
+        self.host.responses["destroy-container"] = HostBridgeError(
+            "destroy_failed", "Impossible de supprimer le conteneur."
+        )
+        self.assert_controller_error(
+            "cleanup_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), ChoicePrompts([True, False])
+            ),
+        )
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": PRIMARY_CONTAINER}],
+        )
+
+    def test_install_new_fallback_container_architecture_mismatch_cleans_up(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        enable_container_creation(self.host)
+
+        def simulate(payload):
+            if payload["container"] == PRIMARY_CONTAINER:
+                return {
+                    "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                    "simulate": {
+                        "returncode": 100,
+                        "stdout": "",
+                        "stderr": "E: Unmet dependencies.\n",
+                    },
+                }
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 0,
+                    "stdout": "Inst gimp (2.10.36-2 amd64 [121.5 MB])\n",
+                    "stderr": "",
+                },
+            }
+
+        def architecture(payload):
+            return {
+                "architecture": (
+                    "arm64"
+                    if payload["name"] == "deblauncher-2"
+                    else "amd64"
+                )
+            }
+
+        self.host.responses["simulate-install"] = simulate
+        self.host.responses["container-architecture"] = architecture
+        self.assert_controller_error(
+            "architecture_mismatch",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": "deblauncher-2"}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER],
+        )
+        self.assertEqual(saved["apps"], [])
+        self.assertIsNone(saved["pending_operation"])
+        self.assertEqual(self.work_entries(), [])
+
+    def test_install_new_fallback_container_simulation_failure_cleans_up(self):
+        self.startup_with(base_state(containers=[make_container()]))
+        configure_install_responses(self.host)
+        enable_container_creation(self.host)
+
+        def simulate(payload):
+            if payload["container"] == PRIMARY_CONTAINER:
+                return {
+                    "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                    "simulate": {
+                        "returncode": 100,
+                        "stdout": "",
+                        "stderr": "E: Unmet dependencies.\n",
+                    },
+                }
+            return {
+                "update": {"returncode": 0, "stdout": "Hit:1\n", "stderr": ""},
+                "simulate": {
+                    "returncode": 100,
+                    "stdout": "",
+                    "stderr": "E: No space left on device\n",
+                },
+            }
+
+        self.host.responses["simulate-install"] = simulate
+        self.assert_controller_error(
+            "simulation_failed",
+            lambda: self.controller.install_deb(
+                self.make_source(), FakePrompts()
+            ),
+        )
+        self.assertEqual(
+            self.host.calls_for("destroy-container"),
+            [{"name": "deblauncher-2"}],
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            [item["name"] for item in saved["containers"]],
+            [PRIMARY_CONTAINER],
+        )
+        self.assertEqual(saved["apps"], [])
         self.assertIsNone(saved["pending_operation"])
         self.assertEqual(self.work_entries(), [])
 

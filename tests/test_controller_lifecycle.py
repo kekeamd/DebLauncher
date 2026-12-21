@@ -657,6 +657,158 @@ class StartupLifecycleTest(ControllerLifecycleBase):
         self.assertEqual(self.work_entries(), [])
         self.assertFalse(os.path.exists(leftover))
 
+    def test_startup_resume_install_scan_removes_only_stray_desktop_entry(self):
+        kept_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.autre.desktop"
+        )
+        stray_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.paquet.desktop"
+        )
+        created_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.ancien.desktop"
+        )
+        other_container_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.autre-conteneur.desktop"
+        )
+        other_package_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.autre-paquet.desktop"
+        )
+        other_app = make_app(
+            app_id="autre",
+            package="autre",
+            container=PRIMARY_CONTAINER,
+            desktop_paths=[kept_path],
+        )
+        state = base_state(apps=[other_app], containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_INSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="paquet",
+            created_paths=[created_path],
+            created_containers=[],
+        )
+        self.store.save(state)
+        self.host.responses["package-status"] = package_status(
+            installed=False, status="install ok not-installed", version=""
+        )
+        self.host.responses["scan-desktop-entries"] = {
+            "entries": [
+                scan_entry(
+                    path=stray_path,
+                    container=PRIMARY_CONTAINER,
+                    package="paquet",
+                    app_id="paquet",
+                ),
+                scan_entry(
+                    path=kept_path,
+                    container=PRIMARY_CONTAINER,
+                    package="paquet",
+                    app_id="paquet",
+                ),
+                scan_entry(
+                    path=other_container_path,
+                    container="deblauncher-2",
+                    package="paquet",
+                    app_id="paquet",
+                ),
+                scan_entry(
+                    path=other_package_path,
+                    container=PRIMARY_CONTAINER,
+                    package="autre",
+                    app_id="autre",
+                ),
+            ]
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("remove-managed-file"),
+            [{"path": created_path}, {"path": stray_path}],
+        )
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_startup_resume_install_scan_error_still_removes_created_paths(self):
+        created_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.ancien.desktop"
+        )
+        state = base_state(containers=[make_container()])
+        state["pending_operation"] = pending_operation(
+            OP_INSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="paquet",
+            created_paths=[created_path],
+            created_containers=[],
+        )
+        self.store.save(state)
+        self.host.responses["package-status"] = package_status(
+            installed=False, status="install ok not-installed", version=""
+        )
+        self.host.responses["scan-desktop-entries"] = HostBridgeError(
+            "host_error", "Le scan des entrées de menu a échoué."
+        )
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(
+            self.host.calls_for("remove-managed-file"),
+            [{"path": created_path}],
+        )
+        saved = self.store.load().state
+        self.assertIsNone(saved["pending_operation"])
+
+    def test_startup_resume_install_uninstall_failure_keeps_everything(self):
+        created_path = (
+            "/home/user/.local/share/applications/"
+            "io.github.kekeamd.DebLauncher.paquet.desktop"
+        )
+        state = base_state(
+            containers=[
+                make_container(PRIMARY_CONTAINER, True, 0),
+                make_container("deblauncher-2", False, 1),
+            ]
+        )
+        state["pending_operation"] = pending_operation(
+            OP_INSTALL,
+            container_name=PRIMARY_CONTAINER,
+            package_name="paquet",
+            created_paths=[created_path],
+            created_containers=["deblauncher-2"],
+        )
+        self.store.save(state)
+        self.host.responses["package-status"] = package_status(installed=True)
+        self.host.responses["repair-dpkg"] = {
+            "configure": {"returncode": 0, "stdout": "", "stderr": ""},
+            "fix": {"returncode": 0, "stdout": "", "stderr": ""},
+            "status": package_status(installed=True),
+        }
+        self.host.responses["uninstall-package"] = {
+            "remove": {
+                "returncode": 100,
+                "stdout": "",
+                "stderr": "E: échec de désinstallation\n",
+            },
+            "autoremove": None,
+            "clean": None,
+        }
+        report = self.controller.startup()
+        self.assertTrue(report.resumed_operation)
+        self.assertEqual(self.host.calls_for("remove-managed-file"), [])
+        self.assertEqual(self.host.calls_for("destroy-container"), [])
+        saved = self.store.load().state
+        pending = saved["pending_operation"]
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending["type"], OP_INSTALL)
+        self.assertEqual(pending["container_name"], PRIMARY_CONTAINER)
+        self.assertEqual(pending["package_name"], "paquet")
+        self.assertEqual(pending["created_paths"], [created_path])
+        self.assertEqual(pending["created_containers"], ["deblauncher-2"])
+
     def test_startup_resume_install_removes_stray_desktop_after_menu(self):
         state = base_state(containers=[make_container()])
         state["pending_operation"] = pending_operation(
