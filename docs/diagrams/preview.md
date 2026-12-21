@@ -397,6 +397,7 @@ sequenceDiagram
 
         CORE->>CORE: Écrit le journal d'opération, étape installing
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
+        HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./paquet.deb
         HOST->>DBX: apt-mark manual paquet
         opt Échec : l'installation échoue malgré la simulation
@@ -511,6 +512,7 @@ sequenceDiagram
 
         CORE->>CORE: Écrit le journal d'opération, étape updating, avec la version précédente (previous_version)
         CORE->>HOST: Installe, ou réinstalle pour une même version, sans rafraîchir les index APT
+        HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./nouveau.deb (--reinstall si version égale)
         HOST->>DBX: apt-mark manual paquet
 
@@ -917,12 +919,17 @@ sequenceDiagram
             end
             RUN->>LOCK: Libère le verrou
             RUN->>APP: Lance l'application avec distrobox enter
+            APP-->>RUN: La sortie d'erreur est recopiée sur stderr
 
             U->>APP: Utilise l'application
             APP-->>RUN: L'application se termine avec un code de sortie
 
-            opt Sortie en erreur dans les premières secondes
-                RUN->>NOTIF: L'application s'est fermée de façon inattendue
+            opt Échec du lancement
+                alt Bibliothèque manquante
+                    RUN->>NOTIF: L'application ne peut pas démarrer : la bibliothèque manque dans le conteneur
+                else Sortie en erreur dans les premières secondes
+                    RUN->>NOTIF: L'application s'est fermée de façon inattendue, avec la dernière ligne d'erreur
+                end
             end
 
             RUN->>LOCK: Demande le verrou, retire sa référence

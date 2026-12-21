@@ -42,12 +42,17 @@ sequenceDiagram
             end
             RUN->>LOCK: Libère le verrou
             RUN->>APP: Lance l'application avec distrobox enter
+            APP-->>RUN: La sortie d'erreur est recopiée sur stderr
 
             U->>APP: Utilise l'application
             APP-->>RUN: L'application se termine avec un code de sortie
 
-            opt Sortie en erreur dans les premières secondes
-                RUN->>NOTIF: L'application s'est fermée de façon inattendue
+            opt Échec du lancement
+                alt Bibliothèque manquante
+                    RUN->>NOTIF: L'application ne peut pas démarrer : la bibliothèque manque dans le conteneur
+                else Sortie en erreur dans les premières secondes
+                    RUN->>NOTIF: L'application s'est fermée de façon inattendue, avec la dernière ligne d'erreur
+                end
             end
 
             RUN->>LOCK: Demande le verrou, retire sa référence

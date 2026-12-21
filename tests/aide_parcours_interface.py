@@ -650,6 +650,26 @@ def verif_h31(_ctx):
     ]
 
 
+def _verif_bibliotheques_audio():
+    """Vérifie que libpulse0 et un paquet libasound2* sont installés."""
+    ok_pulse, pulse = _version_paquet("deblauncher", "libpulse0")
+    ok_asound, asound = _version_paquet("deblauncher", "libasound2t64")
+    if ok_asound and not asound:
+        ok_asound, asound = _version_paquet("deblauncher", "libasound2")
+    etat_pulse = pulse if ok_pulse and pulse else (
+        "absent" if ok_pulse else "requête impossible"
+    )
+    etat_asound = asound if ok_asound and asound else (
+        "absent" if ok_asound else "requête impossible"
+    )
+    detail = "libpulse0=%s, libasound2*=%s" % (etat_pulse, etat_asound)
+    return _v(
+        "bibliothèques audio de base installées dans deblauncher",
+        ok_pulse and bool(pulse) and ok_asound and bool(asound),
+        detail,
+    )
+
+
 def verif_h41(_ctx):
     state = lire_etat()
     app = app_par_paquet(state, "dl-test-app")
@@ -699,6 +719,7 @@ def verif_h41(_ctx):
             requete_figlet_ok and bool(figlet),
             figlet or ("requête impossible" if not requete_figlet_ok else "absent"),
         ),
+        _verif_bibliotheques_audio(),
     ]
 
 

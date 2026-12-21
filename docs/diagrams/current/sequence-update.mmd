@@ -71,6 +71,7 @@ sequenceDiagram
 
         CORE->>CORE: Écrit le journal d'opération, étape updating, avec la version précédente (previous_version)
         CORE->>HOST: Installe, ou réinstalle pour une même version, sans rafraîchir les index APT
+        HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./nouveau.deb (--reinstall si version égale)
         HOST->>DBX: apt-mark manual paquet
 

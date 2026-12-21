@@ -98,6 +98,7 @@ sequenceDiagram
 
         CORE->>CORE: Écrit le journal d'opération, étape installing
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
+        HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./paquet.deb
         HOST->>DBX: apt-mark manual paquet
         opt Échec : l'installation échoue malgré la simulation

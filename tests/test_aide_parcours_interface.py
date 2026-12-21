@@ -327,6 +327,56 @@ class DeplacementEtatH412Test(unittest.TestCase):
             )
 
 
+class BibliothequesAudioH41Test(unittest.TestCase):
+    def test_libpulse0_et_libasound2t64_presents(self):
+        with mock.patch.object(
+            parcours,
+            "_version_paquet",
+            side_effect=[(True, "1.2.12"), (True, "1.2.12")],
+        ) as version:
+            resultat = parcours._verif_bibliotheques_audio()
+        self.assertTrue(resultat["ok"])
+        self.assertIn("libpulse0", resultat["detail"])
+        self.assertIn("libasound2*", resultat["detail"])
+        self.assertEqual(
+            version.call_args_list[0][0], ("deblauncher", "libpulse0")
+        )
+        self.assertEqual(
+            version.call_args_list[1][0], ("deblauncher", "libasound2t64")
+        )
+
+    def test_libasound2_utilise_si_libasound2t64_absent(self):
+        with mock.patch.object(
+            parcours,
+            "_version_paquet",
+            side_effect=[(True, "1.2.12"), (True, ""), (True, "1.2.12")],
+        ) as version:
+            resultat = parcours._verif_bibliotheques_audio()
+        self.assertTrue(resultat["ok"])
+        self.assertEqual(version.call_count, 3)
+        self.assertEqual(
+            version.call_args_list[2][0], ("deblauncher", "libasound2")
+        )
+
+    def test_bibliotheque_absente_marque_echec(self):
+        with mock.patch.object(
+            parcours,
+            "_version_paquet",
+            side_effect=[(True, ""), (True, ""), (True, "")],
+        ):
+            resultat = parcours._verif_bibliotheques_audio()
+        self.assertFalse(resultat["ok"])
+        self.assertIn("absent", resultat["detail"])
+
+    def test_requete_impossible_marque_echec(self):
+        with mock.patch.object(
+            parcours, "_version_paquet", return_value=(False, "podman indisponible")
+        ):
+            resultat = parcours._verif_bibliotheques_audio()
+        self.assertFalse(resultat["ok"])
+        self.assertIn("requête impossible", resultat["detail"])
+
+
 class VerrouH55Test(unittest.TestCase):
     def test_h55_n_a_plus_de_fonction_avant(self):
         etape = parcours.ETAPES_PAR_ID["H5.5"]

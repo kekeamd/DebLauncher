@@ -86,6 +86,10 @@ Présentation :
 - un score simple, par exemple de A à E, toujours accompagné du détail des signaux ;
 - jamais présenté comme une garantie. Un paquet bien noté peut être dangereux, un paquet mal noté peut être légitime.
 
+## Bibliothèques manquantes après installation
+
+Après installation, lancer `ldd` sur les binaires des entrées de menu. Si des bibliothèques manquent, prévenir et proposer d'installer les paquets qui les fournissent (`apt-file` ou index Contents).
+
 ## Isolation du dossier personnel
 
 Option pour créer un conteneur avec un dossier personnel séparé (`distrobox create --home`). Elle limite ce qu'une application peut lire, mais elle empêche le partage de fichiers avec l'hôte. À réserver aux paquets peu fiables.
