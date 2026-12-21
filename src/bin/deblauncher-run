@@ -541,7 +541,7 @@ def main(argv):
     if reader is not None:
         reader.join(timeout=5)
     if not launch_failed:
-        library = _missing_library(stderr_lines)
+        library = _missing_library(stderr_lines) if returncode != 0 else None
         if library:
             _notify(
                 _t("The application cannot start: the library %s is missing from the container.")

@@ -1330,6 +1330,34 @@ class LaunchErrorMessagesTest(RunnerTestBase):
         self.assertFalse(notify.called)
         self.assertEqual(capture.buffer.getvalue(), stderr)
 
+    def test_missing_library_line_with_zero_code_does_not_notify(self):
+        stderr = (
+            b"error while loading shared libraries: libasound.so.2: "
+            b"cannot open shared object file\n"
+        )
+        capture = SimpleNamespace(buffer=io.BytesIO())
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 12.0])
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess,
+                    "Popen",
+                    return_value=fake_process(0, stderr),
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.sys, "stderr", capture)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(notify.called)
+
     def test_new_messages_are_translated_in_french(self):
         with mock.patch.dict(
             os.environ,
