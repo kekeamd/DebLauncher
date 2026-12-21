@@ -1545,7 +1545,8 @@ def entree_h55(ctx):
         if fd is None:
             ctx["verrou_erreur"] = (
                 "Verrou indisponible : une opération DebLauncher est peut-être "
-                "en cours. Réessayez l'étape."
+                "en cours. Choisissez « q », attendez la fin de l'opération, "
+                "puis relancez avec « --depuis H5.5 »."
             )
             print(ctx["verrou_erreur"])
             sys.stdout.flush()
