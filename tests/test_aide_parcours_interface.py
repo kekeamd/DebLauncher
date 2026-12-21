@@ -327,5 +327,55 @@ class DeplacementEtatH412Test(unittest.TestCase):
             )
 
 
+class VerrouH55Test(unittest.TestCase):
+    def test_h55_n_a_plus_de_fonction_avant(self):
+        etape = parcours.ETAPES_PAR_ID["H5.5"]
+        self.assertIsNone(etape["avant"])
+        self.assertFalse(hasattr(parcours, "action_avant_h55"))
+
+    def test_prise_et_liberation_du_verrou(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = (
+                Path(dossier) / "locks" / "container-deblauncher.lock"
+            )
+            fd = parcours.prendre_verrou(chemin)
+            self.assertIsNotNone(fd)
+            self.assertIsNone(parcours.prendre_verrou(chemin, delai=0))
+            ctx = {"verrou_fd": fd}
+            self.assertTrue(parcours.liberer_verrou(ctx))
+            self.assertIsNone(ctx["verrou_fd"])
+            self.assertTrue(ctx["verrou_libere"])
+            autre = parcours.prendre_verrou(chemin, delai=0)
+            self.assertIsNotNone(autre)
+            self.assertTrue(parcours.liberer_verrou({"verrou_fd": autre}))
+
+    def test_verrou_indisponible_marque_la_verification_en_echec(self):
+        ctx = {
+            "verrou_pris": False,
+            "verrou_erreur": "Verrou indisponible : réessayez l'étape.",
+        }
+        verifications = parcours.verif_h55(ctx)
+        self.assertEqual(len(verifications), 1)
+        self.assertFalse(verifications[0]["ok"])
+        self.assertIn("indisponible", verifications[0]["detail"])
+
+    def test_entree_h55_libere_le_verrou_si_interrompue(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = Path(dossier) / "container-deblauncher.lock"
+            ctx = {}
+            with mock.patch.object(
+                parcours, "LOCKS_DIR", Path(dossier)
+            ), mock.patch.object(
+                parcours.time, "sleep", side_effect=KeyboardInterrupt
+            ):
+                with self.assertRaises(KeyboardInterrupt):
+                    parcours.entree_h55(ctx)
+            self.assertIsNone(ctx["verrou_fd"])
+            self.assertTrue(ctx["verrou_libere"])
+            fd = parcours.prendre_verrou(chemin, delai=0)
+            self.assertIsNotNone(fd)
+            parcours.liberer_verrou({"verrou_fd": fd})
+
+
 if __name__ == "__main__":
     unittest.main()

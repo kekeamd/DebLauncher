@@ -8,6 +8,8 @@ machine, pose des questions oui/non et écrit un rapport après chaque étape.
 
 import argparse
 import contextlib
+import errno
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -1283,6 +1285,18 @@ def verif_h54(_ctx):
     ]
 
 
+def verif_h55(ctx):
+    if ctx.get("verrou_pris"):
+        return [_v("le verrou du conteneur est pris", True, "")]
+    return [
+        _v(
+            "le verrou du conteneur est pris",
+            False,
+            ctx.get("verrou_erreur", "verrou indisponible"),
+        )
+    ]
+
+
 def verif_h56(_ctx):
     conteneurs = conteneurs_deblauncher()
     unites = _minuteries()
@@ -1484,57 +1498,87 @@ def action_avant_h52(_ctx):
         print("Le conteneur n'a pas été arrêté par l'outil.")
 
 
-def action_avant_h55(ctx):
-    script = Path(__file__).with_name("aide_tests_hote.py")
-    try:
-        processus = subprocess.Popen(
-            [sys.executable, str(script), "verrou", "20"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError as erreur:
-        print("Impossible de prendre le verrou : %s" % erreur)
-        ctx["verrou"] = None
-        return
-    ctx["verrou"] = processus
-    ctx["verrou_debut"] = time.monotonic()
-    time.sleep(0.5)
-    print("Verrou du conteneur deblauncher pris pour 20 s.")
+def prendre_verrou(chemin=None, delai=10.0):
+    """Prend le verrou du conteneur, en réessayant pendant delai secondes."""
+    if chemin is None:
+        chemin = LOCKS_DIR / "container-deblauncher.lock"
+    chemin = Path(chemin)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(chemin), os.O_RDWR | os.O_CREAT, 0o600)
+    fin = time.monotonic() + max(0.0, delai)
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError as erreur:
+            if erreur.errno not in (errno.EACCES, errno.EAGAIN):
+                os.close(fd)
+                raise
+            reste = fin - time.monotonic()
+            if reste <= 0:
+                os.close(fd)
+                return None
+            time.sleep(min(0.25, reste))
+
+
+def liberer_verrou(ctx):
+    """Libère le verrou gardé dans ctx et ferme son descripteur."""
+    fd = ctx.get("verrou_fd")
+    if fd is None:
+        return False
+    ctx["verrou_fd"] = None
+    with contextlib.suppress(OSError):
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    with contextlib.suppress(OSError):
+        os.close(fd)
+    ctx["verrou_libere"] = True
+    return True
 
 
 def entree_h55(ctx):
-    processus = ctx.get("verrou")
-    debut = ctx.get("verrou_debut")
-    if processus is None or debut is None:
-        return
-    fin = debut + 20
-    while True:
-        restant = fin - time.monotonic()
-        if restant <= 0:
-            break
-        print("Verrou encore tenu : %d s" % int(restant + 0.999))
+    ctx["verrou_pris"] = False
+    ctx["verrou_libere"] = False
+    ctx.pop("verrou_fd", None)
+    ctx.pop("verrou_erreur", None)
+    try:
+        fd = prendre_verrou()
+        if fd is None:
+            ctx["verrou_erreur"] = (
+                "Verrou indisponible : une opération DebLauncher est peut-être "
+                "en cours. Réessayez l'étape."
+            )
+            print(ctx["verrou_erreur"])
+            sys.stdout.flush()
+            return
+        ctx["verrou_fd"] = fd
+        ctx["verrou_pris"] = True
+        print(
+            "Verrou pris pour 25 s. Lancez maintenant « DL Test App » depuis "
+            "le menu (dans les 10 secondes)."
+        )
         sys.stdout.flush()
-        time.sleep(min(5.0, restant))
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        processus.wait(timeout=2)
-    print("Verrou libéré : la fenêtre doit s'ouvrir maintenant")
-    sys.stdout.flush()
-    time.sleep(2)
+        fin = time.monotonic() + 25
+        while True:
+            restant = fin - time.monotonic()
+            if restant <= 0:
+                break
+            print("Verrou encore tenu : %d s" % int(restant + 0.999))
+            sys.stdout.flush()
+            time.sleep(min(5.0, restant))
+        liberer_verrou(ctx)
+        print(
+            "Verrou libéré : la fenêtre doit s'ouvrir dans les secondes qui "
+            "viennent."
+        )
+        sys.stdout.flush()
+        time.sleep(8)
+    finally:
+        liberer_verrou(ctx)
 
 
 def apres_h55(ctx, _reponses):
-    processus = ctx.get("verrou")
-    if processus is None:
-        return
-    if processus.poll() is not None:
-        return
-    try:
-        processus.wait(timeout=21)
-    except subprocess.TimeoutExpired:
-        processus.terminate()
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            processus.wait(timeout=3)
-    print("Verrou libéré (filet de sécurité).")
+    if liberer_verrou(ctx):
+        print("Verrou libéré (filet de sécurité).")
 
 
 # ---------------------------------------------------------------------------
@@ -1858,16 +1902,21 @@ ETAPES = [
     _etape(
         "H5.5",
         "Verrou occupé",
-        "Lancez « DL Test App » depuis le menu, puis appuyez tout de suite "
-        "sur Entrée. La fenêtre ne doit pas s'ouvrir pendant le compte à "
-        "rebours.",
+        "1. Fermez la fenêtre de DL Test App si elle est ouverte, et "
+        "préparez le menu du bureau.\n"
+        "2. Appuyez sur Entrée : l'outil prend le verrou du conteneur "
+        "pendant 25 s.\n"
+        "3. Dès que l'outil affiche « Verrou pris », lancez « DL Test App » "
+        "depuis le menu.\n"
+        "4. La fenêtre ne doit PAS s'ouvrir avant « Verrou libéré ».",
+        auto=verif_h55,
         questions=[
-            "La fenêtre est-elle restée fermée pendant le compte à "
-            "rebours ?",
+            "Une notification indiquant que l'application démarrera ensuite "
+            "est-elle apparue pendant l'attente ?",
+            "La fenêtre est-elle restée fermée jusqu'à « Verrou libéré » ?",
             "S'est-elle ouverte après « Verrou libéré », sans message "
             "d'erreur ?",
         ],
-        avant=action_avant_h55,
         entree=entree_h55,
         apres=apres_h55,
     ),
