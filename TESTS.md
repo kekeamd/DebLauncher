@@ -301,7 +301,7 @@ Pendant une étape, appuyer sur Entrée quand l'action est faite, sur `p` pour p
 | H5.1 | Délai court | Délai d'arrêt réglé à 30 s |
 | H5.2 | Démarrage par le menu | Conteneur démarré au lancement depuis le menu |
 | H5.3 | Arrêt après fermeture | Minuterie créée puis conteneur arrêté |
-| H5.4 | Relance avant le délai | Minuterie annulée, conteneur toujours démarré |
+| H5.4 | Relance avant le délai | Relance dans les 30 s, minuterie annulée, conteneur démarré pendant 40 s |
 | H5.5 | Verrou occupé | Lancement en attente de la libération du verrou |
 | H5.6 | Déconnexion | Aucun conteneur démarré, aucune minuterie après reconnexion |
 | H5.7 | Mise à jour de DebLauncher | Entrées de menu intactes après réinstallation du Flatpak |

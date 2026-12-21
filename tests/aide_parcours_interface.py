@@ -1836,12 +1836,24 @@ ETAPES = [
     _etape(
         "H5.4",
         "Relance avant le délai",
-        "1. Lancez « DL Test App », fermez la fenêtre, puis relancez-la "
-        "dans les 30 s.\n"
-        "2. Appuyez sur Entrée : l'outil attend 40 s en vérifiant que le "
-        "conteneur reste démarré.\n"
-        "3. Fermez ensuite la fenêtre quand l'outil le demande.",
+        "1. Dans DebLauncher, lancez « DL Test App » depuis le menu du "
+        "bureau, attendez l'ouverture de la fenêtre xterm, puis fermez "
+        "cette fenêtre. Le délai d'arrêt de 30 s commence.\n"
+        "2. Avant la fin des 30 s, relancez « DL Test App » depuis le "
+        "menu du bureau. Laissez la nouvelle fenêtre xterm ouverte.\n"
+        "3. Revenez dans ce terminal et appuyez sur Entrée tout de suite "
+        "après la relance. L'outil vérifie que la minuterie est annulée, "
+        "puis attend 40 s en vérifiant que le conteneur reste démarré.\n"
+        "4. Pendant ces 40 s, ne fermez pas la fenêtre xterm. À la fin de "
+        "l'attente, l'outil affiche « Vous pouvez fermer la fenêtre "
+        "xterm. » : fermez-la à ce moment.",
         auto=verif_h54,
+        notes=[
+            "Les 30 s sont comptées à partir de la fermeture de la première "
+            "fenêtre xterm. Si le conteneur s'est arrêté avant la relance, "
+            "l'étape échoue : relancez l'outil avec « --depuis H5.4 » pour "
+            "la refaire.",
+        ],
     ),
     _etape(
         "H5.5",
