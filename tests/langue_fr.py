@@ -12,6 +12,7 @@ import re
 import struct
 import tempfile
 
+# Ne pas mettre ici de mots qui s'écrivent pareil en français (par exemple « version », « menu »).
 MOTS_ANGLAIS = {
     "the",
     "is",
@@ -32,7 +33,6 @@ MOTS_ANGLAIS = {
     "does",
     "exist",
     "file",
-    "menu",
     "host",
     "helper",
     "unknown",
