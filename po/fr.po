@@ -633,6 +633,12 @@ msgstr "Ce paquet ne correspond pas à l'application."
 msgid "This version cannot be installed over the current one."
 msgstr "Cette version ne peut pas être installée par-dessus la version actuelle."
 
+msgid "Version %s is not newer than the installed version %s."
+msgstr "La version %s n'est pas plus récente que la version installée %s."
+
+msgid "Version %s is older than the installed version %s."
+msgstr "La version %s est plus ancienne que la version installée %s."
+
 msgid "Invalid architecture."
 msgstr "Architecture invalide."
 

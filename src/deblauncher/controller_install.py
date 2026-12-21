@@ -29,6 +29,7 @@ from deblauncher.core.host_bridge import HostBridgeError
 from deblauncher.core.versions import (
     VersionError,
     architecture_compatible,
+    compare_versions,
     decide_update,
     validate_architecture,
     validate_package_name,
@@ -762,10 +763,14 @@ class InstallMixin:
         try:
             decision = decide_update(app["version"], version, app["status"])
         except VersionError as error:
+            if compare_versions(version, app["version"]) < 0:
+                detail = _("Version %s is older than the installed version %s.")
+            else:
+                detail = _("Version %s is not newer than the installed version %s.")
             raise ControllerError(
                 "version_rejected",
                 _("This version cannot be installed over the current one."),
-                str(error),
+                detail % (version, app["version"]),
             ) from error
         reinstall = decision == "reinstall"
         arch_result = self._host("container-architecture", {"name": container})
