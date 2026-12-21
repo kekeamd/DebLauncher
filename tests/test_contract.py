@@ -39,6 +39,13 @@ def proc(returncode=0, stdout="", stderr=""):
     return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
 
 
+def fake_process(returncode=0, stderr=b""):
+    return SimpleNamespace(
+        stderr=io.BytesIO(stderr),
+        wait=mock.Mock(return_value=returncode),
+    )
+
+
 class ParityTest(unittest.TestCase):
     def setUp(self):
         self.host = load_script("deblauncher_host_contract", HOST_SCRIPT)
@@ -657,8 +664,12 @@ class RunnerContractTest(unittest.TestCase):
              mock.patch.object(self.module, "_abort_if_operation", return_value=False), \
              mock.patch.object(self.module, "_container_running", return_value=True), \
              mock.patch.object(self.module, "_cancel_timer"), \
+             mock.patch.object(self.module, "_arm_timer"), \
              mock.patch.object(self.module, "_notify"), \
-             mock.patch.object(self.module.subprocess, "run", return_value=proc(1, "", "échec")):
+             mock.patch.object(
+                 self.module.subprocess, "Popen",
+                 return_value=fake_process(1, "échec\n".encode("utf-8")),
+             ):
             self.assertEqual(self.module.main(["deblauncher-run"]), 1)
             self.assertEqual(self.module._active_refs(), [])
         # Succès : code retour propagé, référence retirée, minuterie armée.
@@ -673,7 +684,10 @@ class RunnerContractTest(unittest.TestCase):
              mock.patch.object(self.module, "_container_running", return_value=True), \
              mock.patch.object(self.module, "_cancel_timer"), \
              mock.patch.object(self.module, "_arm_timer", side_effect=arm), \
-             mock.patch.object(self.module.subprocess, "run", return_value=proc(7, "", "")):
+             mock.patch.object(
+                 self.module.subprocess, "Popen",
+                 return_value=fake_process(7),
+             ):
             self.assertEqual(self.module.main(["deblauncher-run"]), 7)
             self.assertEqual(self.module._active_refs(), [])
             self.assertEqual(calls["timer"], 1)
@@ -685,7 +699,7 @@ class RunnerContractTest(unittest.TestCase):
              mock.patch.object(self.module, "_cancel_timer"), \
              mock.patch.object(self.module, "_arm_timer"), \
              mock.patch.object(self.module, "_notify") as notify, \
-             mock.patch.object(self.module.subprocess, "run", side_effect=OSError("absent")):
+             mock.patch.object(self.module.subprocess, "Popen", side_effect=OSError("absent")):
             self.assertEqual(self.module.main(["deblauncher-run"]), 1)
             self.assertTrue(notify.called)
             self.assertEqual(self.module._active_refs(), [])

@@ -34,6 +34,15 @@ def proc(returncode=0, stdout="", stderr=""):
     return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
 
 
+def fake_process(returncode=0, stderr=b"", wait_error=None):
+    process = SimpleNamespace(stderr=io.BytesIO(stderr), wait=mock.Mock())
+    if wait_error is not None:
+        process.wait.side_effect = wait_error
+    else:
+        process.wait.return_value = returncode
+    return process
+
+
 class RunnerTestBase(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -90,6 +99,31 @@ class RunnerTestBase(unittest.TestCase):
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return fd
+
+    def base_patches(self, stack, parsed=None, running=True):
+        if parsed is None:
+            parsed = ("deblauncher", "gimp", ["gimp"])
+        stack.enter_context(
+            mock.patch.object(self.module, "_parse_args", return_value=parsed)
+        )
+        stack.enter_context(
+            mock.patch.object(self.module, "_acquire_lock", return_value=101)
+        )
+        stack.enter_context(mock.patch.object(self.module, "_release_lock"))
+        stack.enter_context(
+            mock.patch.object(self.module, "_remove_stale_refs")
+        )
+        stack.enter_context(
+            mock.patch.object(
+                self.module, "_container_running", return_value=running
+            )
+        )
+        cancel = stack.enter_context(
+            mock.patch.object(self.module, "_cancel_timer")
+        )
+        arm = stack.enter_context(mock.patch.object(self.module, "_arm_timer"))
+        notify = stack.enter_context(mock.patch.object(self.module, "_notify"))
+        return cancel, arm, notify
 
 
 class ParseArgsTest(RunnerTestBase):
@@ -562,20 +596,11 @@ class RunnerMessagesTest(RunnerTestBase):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            if not isinstance(node.func, ast.Name) or node.func.id != "_notify":
+            if not isinstance(node.func, ast.Name) or node.func.id != "_t":
                 continue
             if not node.args:
                 continue
-            argument = node.args[0]
-            while isinstance(argument, ast.BinOp) and isinstance(argument.op, ast.Mod):
-                argument = argument.left
-            if not isinstance(argument, ast.Call):
-                continue
-            if not isinstance(argument.func, ast.Name) or argument.func.id != "_t":
-                continue
-            if not argument.args:
-                continue
-            literal = argument.args[0]
+            literal = node.args[0]
             if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
                 messages.add(literal.value)
         self.assertTrue(messages)
@@ -620,31 +645,6 @@ class RunnerMessagesTest(RunnerTestBase):
 
 
 class MainTest(RunnerTestBase):
-    def base_patches(self, stack, parsed=None, running=True):
-        if parsed is None:
-            parsed = ("deblauncher", "gimp", ["gimp"])
-        stack.enter_context(
-            mock.patch.object(self.module, "_parse_args", return_value=parsed)
-        )
-        stack.enter_context(
-            mock.patch.object(self.module, "_acquire_lock", return_value=101)
-        )
-        stack.enter_context(mock.patch.object(self.module, "_release_lock"))
-        stack.enter_context(
-            mock.patch.object(self.module, "_remove_stale_refs")
-        )
-        stack.enter_context(
-            mock.patch.object(
-                self.module, "_container_running", return_value=running
-            )
-        )
-        cancel = stack.enter_context(
-            mock.patch.object(self.module, "_cancel_timer")
-        )
-        arm = stack.enter_context(mock.patch.object(self.module, "_arm_timer"))
-        notify = stack.enter_context(mock.patch.object(self.module, "_notify"))
-        return cancel, arm, notify
-
     def test_invalid_arguments_return_2_and_notify(self):
         with mock.patch.object(self.module, "_notify") as notify:
             code = self.module.main(
@@ -726,7 +726,8 @@ class MainTest(RunnerTestBase):
                  mock.patch.object(self.module, "_arm_timer"), \
                  mock.patch.object(self.module, "_notify") as notify, \
                  mock.patch.object(
-                     self.module.subprocess, "run", return_value=proc(0, "", "")
+                     self.module.subprocess, "Popen",
+                     return_value=fake_process(0),
                  ):
                 code = self.module.main(["deblauncher-run"])
             self.assertEqual(code, 0)
@@ -819,9 +820,9 @@ class MainTest(RunnerTestBase):
         def arm(container):
             events.append(("arm", container))
 
-        def run(argv, **kwargs):
+        def popen(argv, **kwargs):
             events.append(("run", list(argv)))
-            return proc(7, "", "")
+            return fake_process(7)
 
         with contextlib.ExitStack() as stack:
             cancel_mock, arm_mock, notify = self.base_patches(stack)
@@ -834,7 +835,7 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             run_mock = stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+                mock.patch.object(self.module.subprocess, "Popen", side_effect=popen)
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 7)
@@ -856,9 +857,13 @@ class MainTest(RunnerTestBase):
         def cancel(container):
             events.append(("cancel", container))
 
-        def run(argv, **kwargs):
+        def start_run(argv, **kwargs):
             events.append(("run", list(argv), kwargs))
             return proc(0, "", "")
+
+        def popen(argv, **kwargs):
+            events.append(("run", list(argv), kwargs))
+            return fake_process(0)
 
         with contextlib.ExitStack() as stack:
             cancel_mock, arm_mock, _notify = self.base_patches(
@@ -872,7 +877,10 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+                mock.patch.object(self.module.subprocess, "run", side_effect=start_run)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.subprocess, "Popen", side_effect=popen)
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
@@ -920,7 +928,10 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 13.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", return_value=proc(3, "", ""))
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(3),
+                )
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 3)
@@ -949,7 +960,7 @@ class MainTest(RunnerTestBase):
                     )
                     stack.enter_context(
                         mock.patch.object(
-                            self.module.subprocess, "run", side_effect=error
+                            self.module.subprocess, "Popen", side_effect=error
                         )
                     )
                     code = self.module.main(["deblauncher-run"])
@@ -980,7 +991,7 @@ class MainTest(RunnerTestBase):
                     )
                     stack.enter_context(
                         mock.patch.object(
-                            self.module.subprocess, "run", side_effect=error
+                            self.module.subprocess, "Popen", side_effect=error
                         )
                     )
                     code = self.module.main(["deblauncher-run"])
@@ -1022,7 +1033,10 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
+                )
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
@@ -1058,7 +1072,10 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
+                )
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
@@ -1087,7 +1104,10 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
+                )
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
@@ -1154,7 +1174,8 @@ class MainTest(RunnerTestBase):
             )
             run = stack.enter_context(
                 mock.patch.object(
-                    self.module.subprocess, "run", return_value=proc(0, "", "")
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
                 )
             )
             code = self.module.main(["deblauncher-run"])
@@ -1165,7 +1186,7 @@ class MainTest(RunnerTestBase):
         self.assertEqual(self.refs_entries(), [])
 
     def test_pending_operation_after_close_prevents_timer_rearm(self):
-        def run(argv, **kwargs):
+        def popen(argv, **kwargs):
             self.write_state(
                 {
                     "apps": [{"id": "gimp", "package_name": "gimp"}],
@@ -1177,7 +1198,7 @@ class MainTest(RunnerTestBase):
                     },
                 }
             )
-            return proc(0, "", "")
+            return fake_process(0)
 
         with contextlib.ExitStack() as stack:
             _cancel, arm, _notify = self.base_patches(stack)
@@ -1188,7 +1209,7 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", side_effect=run)
+                mock.patch.object(self.module.subprocess, "Popen", side_effect=popen)
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
@@ -1210,12 +1231,124 @@ class MainTest(RunnerTestBase):
                 mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
             )
             stack.enter_context(
-                mock.patch.object(self.module.subprocess, "run", return_value=proc(0, "", ""))
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
+                )
             )
             code = self.module.main(["deblauncher-run"])
         self.assertEqual(code, 0)
         self.assertFalse(arm.called)
         self.assertEqual(self.refs_entries(), [])
+
+
+class LaunchErrorMessagesTest(RunnerTestBase):
+    def test_missing_library_notifies_even_after_five_seconds(self):
+        stderr = (
+            b"/opt/Freebuff/freebuff: error while loading shared libraries: "
+            b"libasound.so.2: cannot open shared object file: "
+            b"No such file or directory\n"
+        )
+        capture = SimpleNamespace(buffer=io.BytesIO())
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 40.0])
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess,
+                    "Popen",
+                    return_value=fake_process(127, stderr),
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.sys, "stderr", capture)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 127)
+        notify.assert_called_once_with(
+            "The application cannot start: the library libasound.so.2 "
+            "is missing from the container."
+        )
+
+    def test_short_failure_contains_last_error_line(self):
+        capture = SimpleNamespace(buffer=io.BytesIO())
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 12.0])
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess,
+                    "Popen",
+                    return_value=fake_process(
+                        1, "première ligne\nboom\n".encode("utf-8")
+                    ),
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.sys, "stderr", capture)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        notify.assert_called_once_with(
+            "The application closed unexpectedly (code 1).\n"
+            "Technical details: boom"
+        )
+
+    def test_success_does_not_notify_and_stderr_is_copied(self):
+        stderr = b"ligne 1\nligne 2\n"
+        capture = SimpleNamespace(buffer=io.BytesIO())
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[10.0, 12.0])
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess,
+                    "Popen",
+                    return_value=fake_process(0, stderr),
+                )
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.sys, "stderr", capture)
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(notify.called)
+        self.assertEqual(capture.buffer.getvalue(), stderr)
+
+    def test_new_messages_are_translated_in_french(self):
+        with mock.patch.dict(
+            os.environ,
+            {
+                "LC_ALL": "",
+                "LC_MESSAGES": "",
+                "LANG": "fr_FR.UTF-8",
+                "LANGUAGE": "",
+            },
+        ):
+            self.assertEqual(
+                self.module._t(
+                    "The application cannot start: the library %s is missing from the container."
+                )
+                % "libasound.so.2",
+                "L'application ne peut pas démarrer : la bibliothèque "
+                "libasound.so.2 manque dans le conteneur.",
+            )
+            self.assertEqual(self.module._t("Technical details:"), "Détails techniques :")
 
 
 if __name__ == "__main__":

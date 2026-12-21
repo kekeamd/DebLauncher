@@ -8,6 +8,7 @@ dépendance externe. Il gère les références d'activité, le verrou du contene
 et la minuterie d'inactivité.
 """
 
+import collections
 import errno
 import fcntl
 import json
@@ -16,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 CONTAINER_LABEL = "io.github.kekeamd.DebLauncher"
@@ -30,6 +32,7 @@ MIN_IDLE_SECONDS = 30
 MAX_IDLE_SECONDS = 3600
 IDLE_TIMER_PREFIX = "deblauncher-idle-"
 IDLE_TIMER_SEPARATOR = "--"
+MISSING_LIBRARY_RE = re.compile(r"error while loading shared libraries: ([^:\s]+):")
 
 FRENCH_MESSAGES = {
     "An operation is in progress on this container or this application, try again later.": "Une opération est en cours sur ce conteneur ou cette application, réessayez plus tard.",
@@ -45,6 +48,8 @@ FRENCH_MESSAGES = {
     "Cannot start the container%s": "Impossible de démarrer le conteneur%s",
     "Cannot launch the application: %s": "Impossible de lancer l'application : %s",
     "The application closed unexpectedly (code %d).": "L'application s'est fermée de façon inattendue (code %d).",
+    "The application cannot start: the library %s is missing from the container.": "L'application ne peut pas démarrer : la bibliothèque %s manque dans le conteneur.",
+    "Technical details:": "Détails techniques :",
 }
 
 
@@ -373,6 +378,51 @@ def _arm_timer(container):
         pass
 
 
+def _pump_stderr(stream, lines):
+    """Recopie la sortie d'erreur sur stderr et garde les 20 dernières lignes."""
+    while True:
+        raw = stream.readline()
+        if not raw:
+            break
+        lines.append(raw)
+        try:
+            buffer = getattr(sys.stderr, "buffer", None)
+            if buffer is not None:
+                buffer.write(raw)
+                buffer.flush()
+            else:
+                sys.stderr.write(raw.decode("utf-8", errors="replace"))
+                sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
+
+
+def _decoded_lines(lines):
+    result = []
+    for raw in list(lines):
+        if isinstance(raw, bytes):
+            text = raw.decode("utf-8", errors="replace")
+        else:
+            text = str(raw)
+        result.append(text.strip())
+    return result
+
+
+def _missing_library(lines):
+    for line in _decoded_lines(lines):
+        match = MISSING_LIBRARY_RE.search(line)
+        if match:
+            return match.group(1)
+    return None
+
+
+def _last_error_line(lines):
+    for line in reversed(_decoded_lines(lines)):
+        if line:
+            return line[:200]
+    return ""
+
+
 def _parse_args(argv):
     container = None
     app_id = None
@@ -467,21 +517,46 @@ def main(argv):
 
     started_at = time.monotonic()
     launch_failed = False
+    process = None
+    reader = None
+    stderr_lines = collections.deque(maxlen=20)
     try:
-        completed = subprocess.run(
-            ["distrobox", "enter", container, "--"] + command
+        process = subprocess.Popen(
+            ["distrobox", "enter", container, "--"] + command,
+            stderr=subprocess.PIPE,
         )
-        returncode = completed.returncode
+        reader = threading.Thread(
+            target=_pump_stderr,
+            args=(process.stderr, stderr_lines),
+            daemon=False,
+        )
+        reader.start()
+        returncode = process.wait()
     except (OSError, KeyboardInterrupt) as error:
         launch_failed = True
         returncode = 1
         if isinstance(error, OSError):
             _notify(_t("Cannot launch the application: %s") % error)
     elapsed = time.monotonic() - started_at
-    if not launch_failed and returncode != 0 and elapsed < 5.0:
-        _notify(
-            _t("The application closed unexpectedly (code %d).") % returncode
-        )
+    if reader is not None:
+        reader.join(timeout=5)
+    if not launch_failed:
+        library = _missing_library(stderr_lines)
+        if library:
+            _notify(
+                _t("The application cannot start: the library %s is missing from the container.")
+                % library
+            )
+        elif returncode != 0 and elapsed < 5.0:
+            message = _t("The application closed unexpectedly (code %d).") % returncode
+            last = _last_error_line(stderr_lines)
+            if last:
+                message = "%s\n%s %s" % (
+                    message,
+                    _t("Technical details:"),
+                    last,
+                )
+            _notify(message)
 
     lock_fd = _acquire_lock(lock_path, REF_LOCK_TIMEOUT)
     try:
@@ -494,6 +569,13 @@ def main(argv):
                 _arm_timer(container)
     finally:
         _release_lock(lock_fd)
+    if reader is not None:
+        reader.join()
+    if process is not None and getattr(process, "stderr", None) is not None:
+        try:
+            process.stderr.close()
+        except (OSError, ValueError):
+            pass
     return returncode
 
 
