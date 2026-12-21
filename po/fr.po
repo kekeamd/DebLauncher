@@ -756,8 +756,8 @@ msgstr "Les fichiers du paquet n'ont pas pu être listés."
 msgid "The package name is invalid."
 msgstr "Le nom du paquet est invalide."
 
-msgid "The package revision is invalid."
-msgstr "La révision du paquet est invalide."
+msgid "The package version is invalid."
+msgstr "La version du paquet est invalide."
 
 msgid "The request is invalid."
 msgstr "La demande est invalide."

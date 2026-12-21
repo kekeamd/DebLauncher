@@ -17,7 +17,7 @@ def host_error_text(code):
         "invalid_argument": _("The request is invalid."),
         "invalid_container": _("The container name is invalid."),
         "invalid_package": _("The package name is invalid."),
-        "invalid_version": _("The package revision is invalid."),
+        "invalid_version": _("The package version is invalid."),
         "invalid_path": _("The file path is invalid."),
         "invalid_command": _("The host command is invalid."),
         "invalid_payload": _("The request sent to the host is invalid."),

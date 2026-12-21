@@ -27,7 +27,6 @@ MOTS_ANGLAIS = {
     "older",
     "installed",
     "container",
-    "version",
     "package",
     "error",
     "does",
