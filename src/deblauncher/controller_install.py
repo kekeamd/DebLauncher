@@ -771,7 +771,6 @@ class InstallMixin:
         if package != app.get("package_name"):
             raise ControllerError("package_mismatch", _("This package does not match the application."))
         try:
-            decision = decide_update(app["version"], version, app["status"])
             relation = compare_versions(version, app["version"])
         except VersionError as error:
             raise ControllerError(
@@ -779,10 +778,18 @@ class InstallMixin:
                 _("This version cannot be installed over the current one."),
                 _("Version %s cannot be compared with the installed version.") % version,
             ) from error
-        if relation < 0:
-            detail = _("Version %s is older than the installed version %s.")
-        else:
-            detail = _("Version %s is not newer than the installed version %s.")
+        try:
+            decision = decide_update(app["version"], version, app["status"])
+        except VersionError as error:
+            if relation < 0:
+                detail = _("Version %s is older than the installed version %s.")
+            else:
+                detail = _("Version %s is not newer than the installed version %s.")
+            raise ControllerError(
+                "version_rejected",
+                _("This version cannot be installed over the current one."),
+                detail % (version, app["version"]),
+            ) from error
         reinstall = decision == "reinstall"
         arch_result = self._host("container-architecture", {"name": container})
         container_arch = arch_result.get("architecture") if isinstance(arch_result, dict) else ""

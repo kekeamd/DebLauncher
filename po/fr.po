@@ -625,7 +625,7 @@ msgid "This package does not match the application."
 msgstr "Ce paquet ne correspond pas à l'application."
 
 msgid "This version cannot be installed over the current one."
-msgstr "Cette version ne peut pas être installée par-dessus la version actuelle."
+msgstr "Ce paquet ne peut pas remplacer celui qui est déjà installé."
 
 msgid "Version %s is not newer than the installed version %s."
 msgstr "La version %s n'est pas plus récente que la version installée %s."
