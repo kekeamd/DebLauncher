@@ -60,7 +60,11 @@ Depuis la racine du dépôt :
 flatpak-builder --user --install --force-clean builddir io.github.kekeamd.DebLauncher.yml
 ```
 
-Dans une Distrobox, voir [Dépannage](#dépannage).
+**Dans une Distrobox** (cas habituel sur Bazzite), utiliser cette commande, qui contourne les erreurs FUSE et D-Bus (détails dans [Dépannage](#dépannage)) :
+
+```bash
+dbus-run-session -- sh -c 'DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" flatpak-builder --user --install --force-clean --disable-rofiles-fuse builddir io.github.kekeamd.DebLauncher.yml'
+```
 
 Le dossier `builddir/` est ignoré par Git (`.gitignore`). Le SDK GNOME fournit Python 3, PyGObject, GTK4, Libadwaita, Meson, Blueprint et gettext : aucun paquet Python séparé n'est à installer pour le Flatpak.
 
@@ -78,7 +82,7 @@ flatpak-builder --run builddir io.github.kekeamd.DebLauncher.yml io.github.kekea
 
 ### 4. Mettre à jour après une modification du code
 
-Relancer la même commande que l'étape 2 :
+Relancer la même commande que l'étape 2 (ou sa version Distrobox) :
 
 ```bash
 flatpak-builder --user --install --force-clean builddir io.github.kekeamd.DebLauncher.yml
@@ -116,7 +120,11 @@ Depuis la racine du dépôt :
 flatpak-builder --force-clean --repo="$HOME/deblauncher-repo" builddir io.github.kekeamd.DebLauncher.yml
 ```
 
-Dans une Distrobox, ajouter `--disable-rofiles-fuse` (voir [Dépannage](#dépannage)).
+**Dans une Distrobox :**
+
+```bash
+flatpak-builder --force-clean --repo="$HOME/deblauncher-repo" --disable-rofiles-fuse builddir io.github.kekeamd.DebLauncher.yml
+```
 
 ### 2. Créer le fichier
 
