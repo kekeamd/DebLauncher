@@ -134,6 +134,7 @@ flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakr
 
 - `master` est la branche Flatpak utilisée aujourd'hui par le manifeste.
 - Le runtime GNOME n'est pas inclus dans le fichier. `--runtime-repo` permet à l'autre PC de le télécharger tout seul depuis Flathub.
+- Les traductions sont incluses dans le fichier (`separate-locales: false` dans le manifeste).
 
 Le fichier obtenu est `~/DebLauncher.flatpak`.
 

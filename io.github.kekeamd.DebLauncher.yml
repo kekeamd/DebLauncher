@@ -6,6 +6,8 @@ runtime: org.gnome.Platform
 runtime-version: "51"
 sdk: org.gnome.Sdk
 command: io.github.kekeamd.DebLauncher
+# Garde les traductions dans l'application : un fichier .flatpak (build-bundle) n'inclut pas l'extension .Locale.
+separate-locales: false
 
 finish-args:
   - --share=ipc

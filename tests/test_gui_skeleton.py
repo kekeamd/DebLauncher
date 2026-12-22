@@ -538,6 +538,7 @@ class GuiSkeletonTest(unittest.TestCase):
         manifest = read(os.path.join(ROOT, app_id + ".yml"))
         self.assertIn("app-id: " + app_id, manifest)
         self.assertIn("command: " + app_id, manifest)
+        self.assertIn("separate-locales: false", manifest)
         self.assertIn("org.gnome.Platform", manifest)
         self.assertIn("--talk-name=org.freedesktop.Flatpak", manifest)
         self.assertIn(
