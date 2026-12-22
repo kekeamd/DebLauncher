@@ -219,65 +219,6 @@ class UninstallSectionNTest(ControllerTestBase):
         self.assertIn("GIMP", hints)
         self.assertIn("obsidian", payloads[0]["reserved"])
 
-    def test_prepare_uninstall_passes_before_and_new_folder_is_accepted(self):
-        before = ["/home/user/.config/existant"]
-        new_path = "/home/user/.config/gimp-nouveau"
-        apps = [self.gimp_app(data_folders_before=before)]
-        self.startup_with(base_state(apps=apps, containers=[make_container()]))
-        successful_simulation(self.host)
-        successful_uninstall_responses(self.host)
-        payloads = []
-
-        def find_folders(payload):
-            payloads.append(payload)
-            return {
-                "folders": [
-                    {
-                        "path": new_path,
-                        "size_bytes": 10,
-                        "mtime": 1,
-                        "match": "new",
-                    }
-                ]
-            }
-
-        self.host.responses["find-data-folders"] = find_folders
-        plan = self.controller.prepare_uninstall("gimp")
-        self.assertEqual(payloads[0]["before"], before)
-        self.assertEqual(plan.data_folders[0]["match"], "new")
-        result = self.controller.uninstall_app("gimp", [new_path])
-        self.assertEqual(result["status"], "uninstalled")
-        self.assertGreaterEqual(len(payloads), 2)
-        self.assertEqual(payloads[1]["before"], before)
-        self.assertEqual(
-            self.host.calls_for("delete-data-path"), [{"path": new_path}]
-        )
-
-    def test_uninstall_refuses_path_not_offered_with_before(self):
-        before = ["/home/user/.config/existant"]
-        apps = [self.gimp_app(data_folders_before=before)]
-        self.startup_with(base_state(apps=apps, containers=[make_container()]))
-        successful_uninstall_responses(self.host)
-        self.host.responses["find-data-folders"] = {
-            "folders": [
-                {
-                    "path": DATA_PATH,
-                    "size_bytes": 10,
-                    "mtime": 1,
-                    "match": "new",
-                }
-            ]
-        }
-        with self.assertRaises(ControllerError) as context:
-            self.controller.uninstall_app(
-                "gimp", ["/home/user/.config/non-propose"]
-            )
-        self.assertEqual(context.exception.code, "data_path_not_allowed")
-        self.assertEqual(
-            self.host.calls_for("find-data-folders")[0]["before"], before
-        )
-        self.assertNotIn("delete-data-path", self.host.commands())
-
     def test_prepare_uninstall_does_not_modify_state_or_delete_anything(self):
         state = base_state(apps=[self.gimp_app()], containers=[make_container()])
         self.startup_with(state)

@@ -97,6 +97,16 @@ def _validate_keys(value, allowed, label):
         raise StateError("%s contains unknown keys: %s" % (label, sorted(unknown)))
 
 
+def _drop_data_folders_before(raw):
+    """Retire silencieusement l'ancien champ data_folders_before des applications."""
+    apps = raw.get("apps") if isinstance(raw, dict) else None
+    if not isinstance(apps, list):
+        return
+    for app in apps:
+        if isinstance(app, dict):
+            app.pop("data_folders_before", None)
+
+
 def validate_settings(settings):
     """Vérifie les réglages."""
     _validate_keys(
@@ -148,7 +158,7 @@ def validate_app_record(app, container_names):
         "installed_at",
         "updated_at",
     )
-    _validate_keys(app, keys + ("data_folders_before",), "app")
+    _validate_keys(app, keys, "app")
     for key in keys:
         if key not in app:
             raise StateError("Missing application field: %s" % key)
@@ -177,11 +187,6 @@ def validate_app_record(app, container_names):
             if not os.path.isabs(path):
                 raise StateError("%s must contain absolute paths." % key)
     _require_string_list(app["data_name_hints"], "data_name_hints")
-    if "data_folders_before" in app:
-        _require_string_list(app["data_folders_before"], "data_folders_before")
-        for path in app["data_folders_before"]:
-            if not os.path.isabs(path):
-                raise StateError("data_folders_before must contain absolute paths.")
     _require_string(app["installed_at"], "installed_at")
     _require_string(app["updated_at"], "updated_at")
     if not _TIMESTAMP_RE.match(app["installed_at"]):
@@ -301,6 +306,7 @@ class StateStore:
         raw = _read_json(path)
         if not isinstance(raw, dict):
             raise StateError("The local state is not a JSON object.")
+        _drop_data_folders_before(raw)
         version = raw.get("schema_version")
         if isinstance(version, int) and not isinstance(version, bool):
             if version > STATE_SCHEMA_VERSION:
@@ -324,6 +330,15 @@ class StateStore:
         os.close(fd)
         try:
             shutil.copyfile(self.state_path, temporary)
+            try:
+                raw = _read_json(temporary)
+            except (OSError, ValueError):
+                raw = None
+            if isinstance(raw, dict):
+                _drop_data_folders_before(raw)
+                with open(temporary, "w", encoding="utf-8") as handle:
+                    json.dump(raw, handle, ensure_ascii=False, indent=2)
+                    handle.write("\n")
             os.replace(temporary, self.backup_path)
         except BaseException:
             try:

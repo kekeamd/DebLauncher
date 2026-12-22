@@ -68,7 +68,6 @@ class FakeHost:
             },
             "container-architecture": {"architecture": "amd64"},
             "check-app-running": {"running": False, "references": []},
-            "list-data-folders": {"paths": []},
             "find-data-folders": {"folders": []},
             "check-disk-space": {
                 "path": "/var/lib/containers/storage",
@@ -147,7 +146,6 @@ def make_app(
     icon_paths=None,
     hints=None,
     display_name=None,
-    data_folders_before=None,
 ):
     app = {
         "id": app_id,
@@ -164,8 +162,6 @@ def make_app(
         "installed_at": TIMESTAMP_PREFIX + "+00:00",
         "updated_at": TIMESTAMP_PREFIX + "+00:00",
     }
-    if data_folders_before is not None:
-        app["data_folders_before"] = list(data_folders_before)
     return app
 
 

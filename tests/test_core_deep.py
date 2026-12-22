@@ -293,29 +293,53 @@ class StateDeepTest(unittest.TestCase):
                     make_app(**changes), {PRIMARY_CONTAINER}
                 )
 
-    def test_data_folders_before_is_optional_and_checked(self):
-        state.validate_app_record(make_app(), {PRIMARY_CONTAINER})
-        state.validate_app_record(
-            make_app(
-                data_folders_before=[
-                    "/home/user/.config/gimp",
-                    "/home/user/.local/state/gimp",
-                ]
-            ),
-            {PRIMARY_CONTAINER},
-        )
-        for value in ("chemin", 1, True, {"x": 1}, [1], ["relatif"]):
-            with self.subTest(value=value), self.assertRaises(state.StateError):
-                state.validate_app_record(
-                    make_app(data_folders_before=value),
-                    {PRIMARY_CONTAINER},
-                )
-        current = state_with_app()
-        self.assertNotIn("data_folders_before", current["apps"][0])
-        state.validate_state(current)
-        current["apps"][0]["data_folders_before"] = ["/home/user/.config/gimp"]
-        state.validate_state(current)
-        self.assertEqual(current["schema_version"], STATE_SCHEMA_VERSION)
+    def test_validate_app_rejects_data_folders_before(self):
+        with self.assertRaises(state.StateError):
+            state.validate_app_record(
+                make_app(data_folders_before=["/home/user/.config/gimp"]),
+                {PRIMARY_CONTAINER},
+            )
+
+    def test_load_drops_data_folders_before_and_saves_without_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = state.StateStore(directory)
+            for value in ("chemin", ["relatif"], ["/home/user/.config/gimp"]):
+                with self.subTest(value=value):
+                    current = state_with_app()
+                    current["apps"][0]["data_folders_before"] = value
+                    write_json(store.state_path, current)
+                    outcome = store.load()
+                    self.assertEqual(outcome.status, "ok")
+                    self.assertNotIn(
+                        "data_folders_before", outcome.state["apps"][0]
+                    )
+                    self.assertEqual(
+                        outcome.state["schema_version"], STATE_SCHEMA_VERSION
+                    )
+            current = state_with_app()
+            current["apps"][0]["data_folders_before"] = [
+                "/home/user/.config/gimp",
+                "/home/user/.local/state/gimp",
+            ]
+            write_json(store.state_path, current)
+            outcome = store.load()
+            store.save(outcome.state)
+            with open(store.state_path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertNotIn("data_folders_before", saved["apps"][0])
+            with open(store.backup_path, encoding="utf-8") as handle:
+                backup = json.load(handle)
+            self.assertNotIn("data_folders_before", backup["apps"][0])
+            os.unlink(store.state_path)
+            write_json(store.backup_path, current)
+            restored = store.load()
+            self.assertEqual(restored.status, "restored_backup")
+            self.assertNotIn(
+                "data_folders_before", restored.state["apps"][0]
+            )
+            with open(store.backup_path, encoding="utf-8") as handle:
+                backup = json.load(handle)
+            self.assertNotIn("data_folders_before", backup["apps"][0])
 
     def test_validate_state_rejects_missing_pending_operation(self):
         current = state_with_app()

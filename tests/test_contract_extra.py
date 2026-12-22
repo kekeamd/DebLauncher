@@ -49,7 +49,6 @@ NO_ARGUMENT_COMMANDS = {
     "check-disk-space",
     "list-labeled-containers",
     "check-app-running",
-    "list-data-folders",
     "find-data-folders",
     "scan-desktop-entries",
 }
@@ -74,7 +73,6 @@ EXPECTED_COMMANDS = {
     "check-disk-space",
     "remove-temp-deb",
     "check-app-running",
-    "list-data-folders",
     "find-data-folders",
     "delete-data-path",
     "scan-desktop-entries",
@@ -245,7 +243,6 @@ class ParityExtraTest(unittest.TestCase):
             "bool",
             "int",
             "string_list",
-            "nullable_string_list",
         }
         validators = {
             "container": ("deblauncher", "deblauncher\n"),
@@ -285,7 +282,7 @@ class ParityExtraTest(unittest.TestCase):
         self.assertEqual(set(self.host.COMMANDS), EXPECTED_COMMANDS)
         self.assertTrue(NO_ARGUMENT_COMMANDS.issubset(EXPECTED_COMMANDS))
         required = EXPECTED_COMMANDS - NO_ARGUMENT_COMMANDS
-        self.assertEqual(len(EXPECTED_COMMANDS), 32)
+        self.assertEqual(len(EXPECTED_COMMANDS), 31)
         self.assertEqual(len(required), 25)
 
         with open(CONTROLLER_PATH, encoding="utf-8") as handle:

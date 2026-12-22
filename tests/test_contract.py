@@ -106,7 +106,7 @@ class ParityTest(unittest.TestCase):
             "simulate-install", "install-deb", "install-menu-entry",
             "package-status", "repair-dpkg", "uninstall-package",
             "simulate-uninstall", "apt-clean", "check-disk-space", "remove-temp-deb",
-            "check-app-running", "list-data-folders", "find-data-folders", "delete-data-path",
+            "check-app-running", "find-data-folders", "delete-data-path",
             "write-desktop-entry", "remove-managed-file", "scan-desktop-entries",
             "read-desktop-entry", "set-deb-association", "arm-idle-timer",
             "cancel-idle-timer", "idle-stop",

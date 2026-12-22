@@ -583,20 +583,6 @@ class RemoveAllSectionPTest(ControllerTestBase):
         self.assertNotIn("remove-managed-file", self.host.commands())
         self.assertNotIn("delete-data-path", self.host.commands())
 
-    def test_remove_all_passes_none_before(self):
-        state = self.apps_and_containers()
-        state["apps"][0]["data_folders_before"] = ["/home/user/.config/avant"]
-        self.startup_with(state)
-        self.host.responses["find-data-folders"] = {"folders": []}
-        self.host.responses["destroy-container"] = successful_destroy
-        self.controller.prepare_remove_all()
-        payloads = self.host.calls_for("find-data-folders")
-        self.assertTrue(payloads)
-        self.assertTrue(all(payload.get("before") is None for payload in payloads))
-        self.controller.remove_all([], confirmed=True)
-        payloads = self.host.calls_for("find-data-folders")
-        self.assertTrue(all(payload.get("before") is None for payload in payloads))
-
     def test_remove_all_removes_leftover_managed_desktops_without_apps(self):
         leftover = "/home/user/.local/share/applications/io.github.kekeamd.DebLauncher.old.desktop"
         self.startup_with(base_state())

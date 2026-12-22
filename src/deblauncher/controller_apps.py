@@ -292,11 +292,11 @@ class AppsMixin:
                 detail,
             )
 
-    def _find_data_folders(self, hints, reserved, before=None):
+    def _find_data_folders(self, hints, reserved):
         """Interroge l'hôte et renvoie les dossiers de données proposés."""
         result = self._host(
             "find-data-folders",
-            {"hints": hints, "reserved": reserved, "before": before},
+            {"hints": hints, "reserved": reserved},
         )
         folders = result.get("folders", []) if isinstance(result, dict) else []
         if not isinstance(folders, list):
@@ -336,9 +336,9 @@ class AppsMixin:
             hints.append(app.get("display_name"))
         return _clean_hints(hints)
 
-    def _validate_data_paths(self, data_paths, hints, reserved, before=None):
+    def _validate_data_paths(self, data_paths, hints, reserved):
         """Refuse les chemins qui ne sont plus proposés par la recherche."""
-        folders = self._find_data_folders(hints, reserved, before)
+        folders = self._find_data_folders(hints, reserved)
         allowed = self._folder_paths(folders)
         for path in data_paths:
             if path not in allowed:
@@ -381,15 +381,13 @@ class AppsMixin:
                     _("The uninstall simulation lists no package to remove."),
                 ) from error
             hints, reserved = self._uninstall_data_names(app)
-            before = app.get("data_folders_before")
-            folders = self._find_data_folders(hints, reserved, before)
+            folders = self._find_data_folders(hints, reserved)
             self._prepared_uninstall = {
                 "app_id": app["id"],
                 "version": app.get("version"),
                 "container": container,
                 "hints": list(hints),
                 "reserved": list(reserved),
-                "before": list(before) if isinstance(before, list) else before,
             }
             return UninstallPlan(
                 app_id=app["id"],
@@ -433,11 +431,9 @@ class AppsMixin:
                     )
                 hints = list(snapshot.get("hints") or [])
                 reserved = list(snapshot.get("reserved") or [])
-                before = snapshot.get("before")
             else:
                 hints, reserved = self._uninstall_data_names(app)
-                before = app.get("data_folders_before")
-            self._validate_data_paths(data_paths, hints, reserved, before)
+            self._validate_data_paths(data_paths, hints, reserved)
             self._app_wait_not_running(app)
             info = self._host("container-info", {"name": container})
             if not isinstance(info, dict) or not info.get("exists"):
@@ -658,7 +654,7 @@ class AppsMixin:
             self._wait_containers_not_running(target_names)
             hints = self._remove_all_data_hints()
             reserved = []
-            folders = self._find_data_folders(hints, reserved, None)
+            folders = self._find_data_folders(hints, reserved)
             self._prepared_remove_all = {
                 "apps": copy.deepcopy(list(self.state.get("apps", []))),
                 "containers": copy.deepcopy(tracked),
@@ -745,7 +741,7 @@ class AppsMixin:
             else:
                 hints = self._remove_all_data_hints()
                 reserved = []
-            self._validate_data_paths(requested_paths, hints, reserved, None)
+            self._validate_data_paths(requested_paths, hints, reserved)
             self._prepared_remove_all = None
             self._wait_containers_not_running(targets)
             for name in targets:

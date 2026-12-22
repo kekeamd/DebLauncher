@@ -1023,13 +1023,6 @@ def _name_matches(folder_name, hint):
     return False
 
 
-def op_list_data_folders(_payload):
-    paths = sorted(_root_folders())
-    if len(paths) > 5000:
-        return {"paths": None, "too_many": True}
-    return {"paths": paths}
-
-
 def _folder_size(path):
     total = 0
     for folder, dirs, files in os.walk(path, followlinks=False):
@@ -1046,23 +1039,14 @@ def _folder_size(path):
 def op_find_data_folders(payload):
     hints = payload.get("hints", [])
     reserved = payload.get("reserved", [])
-    before = payload.get("before")
     if not isinstance(hints, list) or not isinstance(reserved, list):
         raise HostError("invalid_argument", "Invalid list of indices.")
     for item in hints + reserved:
         if not isinstance(item, str):
             raise HostError("invalid_argument", "Invalid folder index.")
-    if before is not None:
-        if not isinstance(before, list):
-            raise HostError("invalid_argument", "Invalid list of folders.")
-        for item in before:
-            if not isinstance(item, str):
-                raise HostError("invalid_argument", "Invalid folder path.")
     hint_names = [name for name in hints if _valid_data_name(name)]
     reserved_names = [name for name in reserved if _valid_data_name(name)]
-    before_paths = set(before) if isinstance(before, list) else None
-    name_records = []
-    new_records = []
+    folders = []
     seen = set()
     for candidate in _root_folders():
         if candidate in seen:
@@ -1070,31 +1054,23 @@ def op_find_data_folders(payload):
         name = os.path.basename(candidate)
         if any(_name_matches(name, reserved_name) for reserved_name in reserved_names):
             continue
+        if not any(_name_matches(name, hint) for hint in hint_names):
+            continue
         try:
             info = os.lstat(candidate)
         except OSError:
             continue
         if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
             continue
-        match = None
-        if any(_name_matches(name, hint) for hint in hint_names):
-            match = "name"
-        elif before_paths is not None and candidate not in before_paths:
-            match = "new"
-        if match is None:
-            continue
         seen.add(candidate)
-        record = {
-            "path": candidate,
-            "size_bytes": _folder_size(candidate),
-            "mtime": int(info.st_mtime),
-            "match": match,
-        }
-        if match == "name":
-            name_records.append(record)
-        else:
-            new_records.append(record)
-    return {"folders": name_records + new_records}
+        folders.append(
+            {
+                "path": candidate,
+                "size_bytes": _folder_size(candidate),
+                "mtime": int(info.st_mtime),
+            }
+        )
+    return {"folders": folders}
 
 
 def _resolve_data_path(path):
@@ -1780,7 +1756,6 @@ COMMANDS = {
     "check-disk-space": op_check_disk_space,
     "remove-temp-deb": op_remove_temp_deb,
     "check-app-running": op_check_app_running,
-    "list-data-folders": op_list_data_folders,
     "find-data-folders": op_find_data_folders,
     "delete-data-path": op_delete_data_path,
     "scan-desktop-entries": op_scan_desktop_entries,
@@ -1815,8 +1790,7 @@ COMMAND_KEYS = {
     "check-disk-space": frozenset(),
     "remove-temp-deb": frozenset(("path",)),
     "check-app-running": frozenset(("container", "app_id")),
-    "list-data-folders": frozenset(),
-    "find-data-folders": frozenset(("hints", "reserved", "before")),
+    "find-data-folders": frozenset(("hints", "reserved")),
     "delete-data-path": frozenset(("path",)),
     "scan-desktop-entries": frozenset(),
     "read-desktop-entry": frozenset(("path",)),
