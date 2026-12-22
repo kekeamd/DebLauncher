@@ -245,6 +245,59 @@ class InstallSectionLTest(InstallUpdateBase):
             [make_container(PRIMARY_CONTAINER, True, 0)],
         )
 
+    def test_install_tries_recreated_primary_before_adopted_fallback(self):
+        state = base_state(
+            containers=[make_container("deblauncher-2", False, 0)]
+        )
+        self.startup_with(state)
+        self.host.configure_container(PRIMARY_CONTAINER, exists=False)
+        self.host.configure_container("deblauncher-2", exists=True, running=True)
+        configure_install_responses(self.host)
+
+        def create_container(payload):
+            self.host.configure_container(
+                payload["name"], exists=True, running=True
+            )
+            return {
+                "name": payload["name"],
+                "image": payload["image"],
+                "created": True,
+            }
+
+        self.host.responses["create-container"] = create_container
+        self.host.responses["start-container"] = {
+            "name": PRIMARY_CONTAINER,
+            "running": True,
+            "already_running": False,
+        }
+        simulated = []
+        simulate = self.host.responses["simulate-install"]
+
+        def record_simulation(payload):
+            simulated.append(payload["container"])
+            return simulate
+
+        self.host.responses["simulate-install"] = record_simulation
+        result = self.controller.install_deb(
+            self.make_source(), FakePrompts()
+        )
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(result["app"]["container_name"], PRIMARY_CONTAINER)
+        self.assertEqual(simulated[0], PRIMARY_CONTAINER)
+        self.assertEqual(set(simulated), {PRIMARY_CONTAINER})
+        self.assertEqual(
+            [payload["container"] for payload in self.host.calls_for("install-deb")],
+            [PRIMARY_CONTAINER],
+        )
+        saved = self.store.load().state
+        self.assertEqual(
+            saved["containers"],
+            [
+                make_container("deblauncher-2", False, 0),
+                make_container(PRIMARY_CONTAINER, True, 1),
+            ],
+        )
+
     def test_install_recreates_primary_when_all_tracked_containers_are_absent(self):
         state = base_state(
             containers=[

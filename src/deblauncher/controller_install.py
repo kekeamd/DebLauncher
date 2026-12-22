@@ -514,7 +514,7 @@ class InstallMixin:
                     item.get("name")
                     for item in sorted(
                         self.state.get("containers", []),
-                        key=lambda item: item.get("order", 0),
+                        key=lambda item: (not item.get("primary"), item.get("order", 0)),
                     )
                 ]
                 selected = None
