@@ -27,11 +27,6 @@ Quand un problème est réglé, le retirer de ce fichier dans le même commit qu
   - ne relancer `apt-get update` que si les listes APT ont plus de quelques minutes ;
   - regrouper plusieurs commandes dans un seul `distrobox enter`.
 
-## Données des applications
-
-- Les dossiers au nom imprévisible (par exemple `~/.config/manicode` pour Freebuff) ne sont pas trouvés. La fenêtre de désinstallation le signale et liste les emplacements à vérifier ; ces dossiers sont à supprimer à la main.
-- Le trousseau de clés (KWallet, GNOME Keyring) et les dossiers créés dans les projets (par exemple `.freebuff/`) ne sont jamais supprimés par DebLauncher.
-
 ## Conteneurs
 
 ### Paquets sans entrée de menu perdus après une adoption
