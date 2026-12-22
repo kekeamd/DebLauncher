@@ -331,14 +331,26 @@ class DossiersVarianteH414Test(unittest.TestCase):
     def test_h414_cree_le_dossier_variante_et_le_demande(self):
         etape = parcours.ETAPES_PAR_ID["H4.14"]
         self.assertIs(etape["avant"], parcours.action_avant_h414)
-        self.assertIn("Dossiers trouvés par nom", etape["faire"])
+        self.assertIn("Données de l'application", etape["faire"])
         self.assertIn("~/.config/dl-test-app-desktop", etape["faire"])
         self.assertTrue(
             any(
                 "~/.config/dl-test-app-desktop" in question
-                and "Dossiers trouvés par nom" in question
+                and "Données de l'application" in question
                 for question in etape["questions"]
             )
+        )
+        self.assertTrue(
+            any(
+                "avertissement" in question
+                and "Emplacements à vérifier" in question
+                and "6 emplacements" in question
+                for question in etape["questions"]
+            )
+        )
+        self.assertNotIn("Dossiers trouvés par nom", etape["faire"])
+        self.assertFalse(
+            any("Dossiers trouvés par nom" in question for question in etape["questions"])
         )
         with tempfile.TemporaryDirectory() as dossier:
             with mock.patch.object(

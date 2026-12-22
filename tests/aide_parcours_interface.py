@@ -1840,15 +1840,18 @@ ETAPES = [
         "Désinstaller avec les données",
         "Désinstallez « DL Test App » en cochant "
         "~/.config/dl-test-app et ~/.config/dl-test-app-desktop dans "
-        "« Dossiers trouvés par nom ».\n"
+        "« Données de l'application ».\n"
         "Dans la fenêtre de désinstallation, regardez la liste des paquets "
         "qui seront retirés avant de confirmer.",
         auto=verif_h414,
         questions=[
             "Le dossier ~/.config/dl-test-app-desktop apparaissait-il dans "
-            "« Dossiers trouvés par nom », et l'avez-vous coché ?",
+            "« Données de l'application », et l'avez-vous coché ?",
             "La liste des paquets retirés montrait-elle dl-test-app et "
             "figlet, mais pas xterm ?",
+            "En bas de la fenêtre, l'avertissement était-il présent, et "
+            "\"Emplacements à vérifier\" s'ouvrait-il en listant les 6 "
+            "emplacements ?",
         ],
         avant=action_avant_h414,
     ),

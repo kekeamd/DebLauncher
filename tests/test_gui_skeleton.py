@@ -489,6 +489,32 @@ class GuiSkeletonTest(unittest.TestCase):
         template = re.sub(r"@\w+@", "value", template)
         compile(template, "config.py.in", "exec")
 
+    def test_uninstall_dialog_data_warning_and_none_row(self):
+        """La fenêtre de désinstallation garde un groupe et affiche l'avertissement."""
+        source = read(os.path.join(SRC_PY, "dialogs.py"))
+        self.assertIn('if not model["folders"]:', source)
+        self.assertIn('_add_action_row(self.data_group, _("None"))', source)
+        self.assertNotIn("new_data_group", source)
+        self.assertNotIn("info_group", source)
+        self.assertNotIn("name_folders", source)
+        self.assertNotIn("new_folders", source)
+        blp = read(os.path.join(SRC_UI, "uninstall-dialog.blp"))
+        self.assertIn('title: _("Application data")', blp)
+        self.assertIn(
+            'description: _("Some application data may not be listed and may remain after uninstalling.")',
+            blp,
+        )
+        self.assertEqual(blp.count("Adw.ExpanderRow {"), 1)
+        self.assertIn("expanded: false;", blp)
+        self.assertIn('title: _("Places to check")', blp)
+        self.assertEqual(blp.count("Adw.ActionRow {"), 6)
+        for path in ("~/.config", "~/.cache", "~/.local/share", "~/.local/state"):
+            self.assertIn('title: "%s";' % path, blp)
+        self.assertNotIn('_("~/.', blp)
+        self.assertNotIn("new_data_group", blp)
+        self.assertNotIn("info_group", blp)
+        self.assertNotIn("CheckButton", blp)
+
     def test_settings_defaults_match_specification(self):
         """Le réglage d'inactivité reste borné entre 30 secondes et 1 heure, 120 par défaut."""
         text = read(os.path.join(SRC_UI, "settings-dialog.blp"))
