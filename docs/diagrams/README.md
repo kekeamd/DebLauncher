@@ -46,7 +46,7 @@ Ces diagrammes sont des sources Mermaid. `initial/` décrit l'architecture valid
 - Le dossier de travail, l'état, les verrous et les icônes sont sous `~/.var/app/io.github.kekeamd.DebLauncher/`. L'hôte et le conteneur peuvent lire le même chemin.
 - Les fichiers `.desktop` sont dans `~/.local/share/applications/`. Leurs clés `TryExec` et `Exec` pointent vers les scripts du Flatpak par le chemin stable `active/files`, sans hash de commit : les entrées restent valides après `flatpak update`. Si le chemin enregistré diffère du chemin stable actuel au démarrage, l'application passe `needs_repair` avec la raison `launcher_path_changed` et DebLauncher propose de régénérer le lanceur. Les autres raisons de réparation demandent une réinstallation avec un `.deb`. Si le Flatpak est désinstallé, les entrées disparaissent du menu.
 - La suppression des données est toujours proposée. Seuls les dossiers confirmés par l'utilisateur sont supprimés.
-- Les dossiers de données présents avant l'installation sont relevés dans `data_folders_before`. À la désinstallation, les dossiers sont cherchés par nom et variantes de nom dans `~/.config`, `~/.cache`, `~/.local/share` et `~/.local/state`, et les dossiers apparus depuis sont proposés dans un second groupe. Tous sont affichés avec leur taille et leur date de dernière modification, décochés par défaut.
+- Les dossiers de données sont cherchés à la désinstallation par nom et variantes de nom dans `~/.config`, `~/.cache`, `~/.local/share` et `~/.local/state`, affichés avec leur taille et leur date de dernière modification, décochés par défaut. Un avertissement en bas de la fenêtre signale que des données peuvent rester et liste les emplacements à vérifier.
 
 ## Désinstaller DebLauncher
 

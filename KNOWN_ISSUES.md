@@ -29,8 +29,7 @@ Quand un problème est réglé, le retirer de ce fichier dans le même commit qu
 
 ## Données des applications
 
-- Pour les applications installées avant ce changement, ou adoptées, DebLauncher n'a pas noté les dossiers existants. Les dossiers au nom imprévisible (par exemple `~/.config/manicode` pour Freebuff) ne sont donc pas proposés : ils sont à supprimer à la main.
-- La suppression totale ne propose que les dossiers trouvés par nom.
+- Les dossiers au nom imprévisible (par exemple `~/.config/manicode` pour Freebuff) ne sont pas trouvés. La fenêtre de désinstallation le signale et liste les emplacements à vérifier ; ces dossiers sont à supprimer à la main.
 - Le trousseau de clés (KWallet, GNOME Keyring) et les dossiers créés dans les projets (par exemple `.freebuff/`) ne sont jamais supprimés par DebLauncher.
 
 ## Conteneurs

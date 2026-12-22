@@ -29,8 +29,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Cherche les dossiers de données par nom et variantes de nom seulement
-    HOST-->>CORE: Dossiers trouvés par nom avec leur taille et leur date, sans groupe « nouveau »
+    CORE->>HOST: Cherche les dossiers de données par nom et variantes de nom
+    HOST-->>CORE: Dossiers correspondants avec leur taille et leur date
     CORE->>CORE: Libère le verrou d'opération
     CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers trouvés par nom décochés par défaut
     Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
@@ -50,8 +50,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Refait la recherche des dossiers de données par nom et variantes, sans groupe « nouveau »
-    HOST-->>CORE: Dossiers proposés par nom
+    CORE->>HOST: Refait la recherche des dossiers de données par nom et variantes
+    HOST-->>CORE: Dossiers proposés
     CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
     opt Échec : un chemin demandé n'est plus proposé
         CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié
