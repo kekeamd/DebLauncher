@@ -16,9 +16,11 @@ Le socle fonctionnel indépendant de l'interface est en place : comparaison des 
 
 Le contrôleur qui relie l'interface au socle orchestre les opérations, les verrous, les journaux de reprise et les erreurs.
 
+Toutes les fonctionnalités de la v1 sont en place. Il reste les tests finaux avant la publication.
+
 Il n'existe pas encore de version installable de DebLauncher.
 
-## Fonctionnalités prévues pour la v1
+## Fonctionnalités de la v1
 
 - Installer un `.deb` depuis l'interface ou par double-clic.
 - Installer dans un conteneur Debian `deblauncher`. En cas de conflit, essayer les conteneurs de secours `deblauncher-2`, `deblauncher-3`, etc. Créer un nouveau conteneur si aucun conteneur existant ne convient.

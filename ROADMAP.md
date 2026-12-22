@@ -46,11 +46,9 @@ Une dépendance peut rester installée après la désinstallation d'une applicat
 
 En v1, DebLauncher ne supprime que les dépendances devenues inutiles et ne touche pas au reste.
 
-Le plan affiché avant une désinstallation vient de `apt-get --simulate remove --purge --auto-remove <paquet>` : il liste seulement les dépendances libérées par cette application. La désinstallation réelle lance ensuite `apt-get autoremove` sur tout le conteneur. Elle peut donc aussi retirer une dépendance restée inutile auparavant (par exemple après une opération interrompue avant `autoremove`), sans qu'elle ait été affichée dans le plan.
+Le plan affiché avant une désinstallation vient de `apt-get --simulate remove --purge --auto-remove <paquet>`. Il liste tous les paquets devenus inutiles dans le conteneur, y compris ceux restés après une opération interrompue. La désinstallation réelle retire exactement ces paquets. Un paquet devenu inutile à cause d'une autre application est aussi affiché comme « Dépendance ».
 
 Piste future : afficher les paquets orphelins ou marqués manuellement dans un conteneur, expliquer pourquoi ils restent, et proposer un nettoyage contrôlé avec accord de l'utilisateur.
-
-Piste : faire en sorte que la désinstallation réelle retire exactement les paquets du plan accepté (par exemple `apt-get remove --purge --auto-remove <paquet>` au lieu d'un `autoremove` global), et laisser les autres paquets inutiles au nettoyage contrôlé ci-dessus.
 
 ## Mise à jour automatique des applications
 
