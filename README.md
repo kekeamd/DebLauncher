@@ -86,7 +86,7 @@ Ces garde-fous protègent contre les erreurs et les entrées malveillantes venan
 
 ## Documentation
 
-- [Compiler, tester et lancer DebLauncher](HOWTOCOMPILE.md) : commandes de compilation, de test et de lancement.
+- [Compiler, tester et lancer DebLauncher](HOWTOCOMPILE.md) : commandes de compilation, de test, de lancement et de création d'un fichier `.flatpak`.
 - [Aperçu des diagrammes](docs/diagrams/preview.md) : diagrammes Mermaid affichés par GitHub.
 - [Documentation des diagrammes](docs/diagrams/README.md) : rôle de `current/` et `initial/`, liste des diagrammes.
 - [Pistes futures](ROADMAP.md) : évolutions hors v1.
