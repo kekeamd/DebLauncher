@@ -141,3 +141,14 @@ Reste hors v1 :
 ## Limite de conteneurs
 
 - Réglage `max_containers` pour limiter le nombre de conteneurs de secours. Avec l'accord demandé avant chaque création, le risque est déjà borné en v1.
+
+## État et place prise des conteneurs
+
+- Afficher pour chaque conteneur Distrobox son état : allumé, éteint ou en cours d'allumage.
+- Afficher la place prise sur le disque par chaque conteneur Distrobox.
+
+## Démarrage d'une application au démarrage du PC
+
+En v1, aucun conteneur ne démarre à l'ouverture de la session : une application se lance depuis son entrée dans le menu.
+
+Piste : permettre de démarrer une application installée automatiquement au démarrage du PC, via `deblauncher-run` pour garder les règles de lancement du menu.
