@@ -136,6 +136,10 @@ Reste hors v1 :
 
 - Permettre d'ouvrir un terminal dans le conteneur du paquet, pour les outils en ligne de commande.
 
+## Barres de chargement
+
+- Retravailler les barres de chargement pendant les opérations longues (installation, mise à jour, réparation, démarrage) pour donner une progression plus claire et éviter les blocages de l'interface.
+
 ## Limite de conteneurs
 
 - Réglage `max_containers` pour limiter le nombre de conteneurs de secours. Avec l'accord demandé avant chaque création, le risque est déjà borné en v1.
