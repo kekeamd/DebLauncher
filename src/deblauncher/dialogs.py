@@ -317,6 +317,8 @@ class UninstallDialog(Adw.Dialog):
 
     packages_group = Gtk.Template.Child()
     data_group = Gtk.Template.Child()
+    new_data_group = Gtk.Template.Child()
+    info_group = Gtk.Template.Child()
 
     def __init__(self, plan, on_result, **kwargs):
         super().__init__(**kwargs)
@@ -329,10 +331,11 @@ class UninstallDialog(Adw.Dialog):
             _add_action_row(
                 self.packages_group, item.get("title", ""), item.get("subtitle", "")
             )
+        name_folders = model.get("name_folders", model["folders"])
+        new_folders = model.get("new_folders", [])
         _clear_group(self.data_group)
-        if not model["folders"]:
-            _add_action_row(self.data_group, _("None"))
-        for folder in model["folders"]:
+        self.data_group.set_visible(bool(name_folders))
+        for folder in name_folders:
             check = Gtk.CheckButton()
             check.set_active(False)
             check.set_valign(Gtk.Align.CENTER)
@@ -340,6 +343,17 @@ class UninstallDialog(Adw.Dialog):
                 self.data_group, folder["path"], folder["subtitle"], prefix=check
             )
             self._checks[folder["path"]] = check
+        _clear_group(self.new_data_group)
+        self.new_data_group.set_visible(bool(new_folders))
+        for folder in new_folders:
+            check = Gtk.CheckButton()
+            check.set_active(False)
+            check.set_valign(Gtk.Align.CENTER)
+            _add_action_row(
+                self.new_data_group, folder["path"], folder["subtitle"], prefix=check
+            )
+            self._checks[folder["path"]] = check
+        self.info_group.set_visible(True)
         self.connect("closed", self._on_closed)
 
     def _finish(self, value):

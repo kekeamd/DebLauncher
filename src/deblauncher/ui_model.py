@@ -186,10 +186,14 @@ def data_folder_models(folders):
         path = folder.get("path")
         if not isinstance(path, str) or not path:
             continue
+        match = folder.get("match")
+        if match not in ("name", "new"):
+            match = "name"
         models.append(
             {
                 "path": path,
                 "subtitle": folder_subtitle(folder),
+                "match": match,
             }
         )
     return models
@@ -302,9 +306,16 @@ def uninstall_plan_model(plan):
         packages.append({"title": name, "subtitle": label})
     if not main_found:
         packages.insert(0, {"title": plan.package, "subtitle": _("Application")})
+    folders = data_folder_models(plan.data_folders)
     return {
         "packages": packages,
-        "folders": data_folder_models(plan.data_folders),
+        "folders": folders,
+        "name_folders": [
+            folder for folder in folders if folder["match"] != "new"
+        ],
+        "new_folders": [
+            folder for folder in folders if folder["match"] == "new"
+        ],
     }
 
 

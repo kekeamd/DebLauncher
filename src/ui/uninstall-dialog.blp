@@ -39,8 +39,17 @@ template $UninstallDialog : Adw.Dialog {
       }
 
       Adw.PreferencesGroup data_group {
-        title: _("Application data");
+        title: _("Folders found by name");
         description: _("Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion.");
+      }
+
+      Adw.PreferencesGroup new_data_group {
+        title: _("Folders created since installation");
+        description: _("These folders appeared after installation. They may belong to another software: check each folder before selecting it.");
+      }
+
+      Adw.PreferencesGroup info_group {
+        description: _("The keyring and folders created in your projects are not deleted.");
       }
     };
   }
