@@ -297,6 +297,32 @@ class CasLangueTest(LangueBaseTest):
         self.assertIn("fichiers du bureau", texte)
         self.assertIn("dossiers de données", texte)
 
+    def test_dossiers_de_donnees_groupes_et_avertissement_traduits(self):
+        self.assertEqual(
+            gettext.gettext("Folders found by name"),
+            "Dossiers trouvés par nom",
+        )
+        self.assertEqual(
+            gettext.gettext("Folders created since installation"),
+            "Dossiers créés depuis l'installation",
+        )
+        self.assertEqual(
+            gettext.gettext(
+                "These folders appeared after installation. They may belong to "
+                "another software: check each folder before selecting it."
+            ),
+            "Ces dossiers sont apparus après l'installation. Ils peuvent "
+            "appartenir à un autre logiciel : vérifiez chaque dossier avant "
+            "de le cocher.",
+        )
+        self.assertEqual(
+            gettext.gettext(
+                "The keyring and folders created in your projects are not deleted."
+            ),
+            "Le trousseau de clés et les dossiers créés dans vos projets ne "
+            "sont pas supprimés.",
+        )
+
     def test_erreur_pont_au_demarrage(self):
         heading, body = ui_model.error_message(
             HostBridgeError("flatpak_active_missing", "english message", "détail")

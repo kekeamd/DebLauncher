@@ -1056,6 +1056,7 @@ def verif_h414(_ctx):
     state = lire_etat()
     conteneurs = conteneurs_deblauncher()
     dossier = Path.home() / ".config" / "dl-test-app"
+    dossier_variante = Path.home() / ".config" / "dl-test-app-desktop"
     requete_figlet_ok, figlet = _version_paquet("deblauncher", "figlet")
     requete_xterm_ok, xterm = _version_paquet("deblauncher", "xterm")
     return [
@@ -1064,6 +1065,11 @@ def verif_h414(_ctx):
             app_par_paquet(state, "dl-test-app") is None,
         ),
         _v("dossier de données supprimé", not dossier.exists(), str(dossier)),
+        _v(
+            "dossier de données variante supprimé",
+            not dossier_variante.exists(),
+            str(dossier_variante),
+        ),
         _v(
             "conteneur deblauncher toujours là",
             conteneurs is not None
@@ -1475,6 +1481,14 @@ def action_h412(_ctx):
     )
 
 
+def action_avant_h414(_ctx):
+    dossier = Path.home() / ".config" / "dl-test-app-desktop"
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+    except OSError as erreur:
+        print("Création impossible de %s : %s" % (dossier, erreur))
+
+
 def action_h416(_ctx):
     resultat = _commande(["flatpak", "kill", APP_ID], timeout=30)
     if resultat is None:
@@ -1825,14 +1839,18 @@ ETAPES = [
         "H4.14",
         "Désinstaller avec les données",
         "Désinstallez « DL Test App » en cochant "
-        "~/.config/dl-test-app.\n"
+        "~/.config/dl-test-app et ~/.config/dl-test-app-desktop dans "
+        "« Dossiers trouvés par nom ».\n"
         "Dans la fenêtre de désinstallation, regardez la liste des paquets "
         "qui seront retirés avant de confirmer.",
         auto=verif_h414,
         questions=[
+            "Le dossier ~/.config/dl-test-app-desktop apparaissait-il dans "
+            "« Dossiers trouvés par nom », et l'avez-vous coché ?",
             "La liste des paquets retirés montrait-elle dl-test-app et "
             "figlet, mais pas xterm ?",
         ],
+        avant=action_avant_h414,
     ),
     _etape(
         "H4.15",

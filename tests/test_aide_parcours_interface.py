@@ -327,6 +327,64 @@ class DeplacementEtatH412Test(unittest.TestCase):
             )
 
 
+class DossiersVarianteH414Test(unittest.TestCase):
+    def test_h414_cree_le_dossier_variante_et_le_demande(self):
+        etape = parcours.ETAPES_PAR_ID["H4.14"]
+        self.assertIs(etape["avant"], parcours.action_avant_h414)
+        self.assertIn("Dossiers trouvés par nom", etape["faire"])
+        self.assertIn("~/.config/dl-test-app-desktop", etape["faire"])
+        self.assertTrue(
+            any(
+                "~/.config/dl-test-app-desktop" in question
+                and "Dossiers trouvés par nom" in question
+                for question in etape["questions"]
+            )
+        )
+        with tempfile.TemporaryDirectory() as dossier:
+            with mock.patch.object(
+                parcours.Path, "home", return_value=Path(dossier)
+            ):
+                parcours.action_avant_h414({})
+            cible = Path(dossier) / ".config" / "dl-test-app-desktop"
+            self.assertTrue(cible.is_dir())
+            self.assertEqual(list(cible.iterdir()), [])
+
+    def test_h414_verifie_la_disparition_du_dossier_variante(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            cible = Path(dossier) / ".config" / "dl-test-app-desktop"
+            cible.mkdir(parents=True)
+            with mock.patch.object(
+                parcours.Path, "home", return_value=Path(dossier)
+            ), mock.patch.object(
+                parcours, "lire_etat", return_value={}
+            ), mock.patch.object(
+                parcours, "conteneurs_deblauncher", return_value=[]
+            ), mock.patch.object(
+                parcours,
+                "_version_paquet",
+                side_effect=lambda _conteneur, paquet: (
+                    (True, "") if paquet == "figlet" else (True, "xterm")
+                ),
+            ):
+                verifications = parcours.verif_h414({})
+                par_label = {
+                    verification["label"]: verification["ok"]
+                    for verification in verifications
+                }
+                self.assertFalse(
+                    par_label["dossier de données variante supprimé"]
+                )
+                cible.rmdir()
+                verifications = parcours.verif_h414({})
+                par_label = {
+                    verification["label"]: verification["ok"]
+                    for verification in verifications
+                }
+                self.assertTrue(
+                    par_label["dossier de données variante supprimé"]
+                )
+
+
 class BibliothequesAudioH41Test(unittest.TestCase):
     def test_libpulse0_et_libasound2t64_presents(self):
         with mock.patch.object(

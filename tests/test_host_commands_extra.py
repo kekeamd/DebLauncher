@@ -121,6 +121,159 @@ class DataAndReferenceTest(HostTestCase):
         result = self.module.op_find_data_folders({"hints": ["reserve"], "reserved": ["reserve"]})
         self.assertEqual(result["folders"], [])
 
+    def test_find_data_folders_name_variants_and_short_hints(self):
+        config = os.path.join(self.home, ".config")
+        for name in (
+            "Freebuff",
+            "freebuff-desktop",
+            "free_buff",
+            "freebuff-data",
+            "freebuffish",
+            "go",
+            "Go",
+            "go-autre",
+            "appli",
+            "appli-data",
+        ):
+            os.makedirs(os.path.join(config, name))
+        result = self.module.op_find_data_folders({"hints": ["freebuff"]})
+        names = {os.path.basename(item["path"]) for item in result["folders"]}
+        self.assertEqual(
+            names,
+            {"Freebuff", "freebuff-desktop", "free_buff", "freebuff-data"},
+        )
+        for item in result["folders"]:
+            self.assertEqual(item["match"], "name")
+        result = self.module.op_find_data_folders({"hints": ["go"]})
+        names = {os.path.basename(item["path"]) for item in result["folders"]}
+        self.assertEqual(names, {"go", "Go"})
+        result = self.module.op_find_data_folders(
+            {"hints": ["io.github.editeur.appli"]}
+        )
+        names = {os.path.basename(item["path"]) for item in result["folders"]}
+        self.assertEqual(names, {"appli", "appli-data"})
+
+    def test_find_data_folders_before_new_group_and_reserved(self):
+        config = os.path.join(self.home, ".config")
+        state_root = os.path.join(self.home, ".local", "state")
+        for path in (
+            os.path.join(config, "freebuff"),
+            os.path.join(config, "manicode"),
+            os.path.join(config, "avant"),
+            os.path.join(state_root, "manicode"),
+        ):
+            os.makedirs(path)
+        os.makedirs(os.path.join(self.home, ".var", "app", "freebuff"))
+        with open(os.path.join(config, "fichier"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        os.symlink(
+            os.path.join(config, "freebuff"),
+            os.path.join(config, "lien"),
+        )
+        avant = [os.path.join(config, "avant"), "/tmp/hors-racine"]
+        result = self.module.op_find_data_folders(
+            {"hints": ["freebuff"], "reserved": [], "before": avant}
+        )
+        matches = {os.path.basename(item["path"]): item["match"] for item in result["folders"]}
+        self.assertEqual(
+            matches,
+            {"freebuff": "name", "manicode": "new"},
+        )
+        result = self.module.op_find_data_folders(
+            {"hints": ["freebuff"], "reserved": ["Freebuff", "manicode"], "before": avant}
+        )
+        self.assertEqual(result["folders"], [])
+        result = self.module.op_find_data_folders(
+            {"hints": ["freebuff"], "reserved": [], "before": None}
+        )
+        self.assertEqual(
+            [os.path.basename(item["path"]) for item in result["folders"]],
+            ["freebuff"],
+        )
+        for before in ("invalide", {"x": 1}, [1], [None]):
+            with self.subTest(before=before):
+                self.assert_host_error(
+                    "invalid_argument",
+                    self.module.op_find_data_folders,
+                    {"hints": [], "before": before},
+                )
+
+    def test_find_data_folders_ignores_symlinks_files_and_var_app(self):
+        config = os.path.join(self.home, ".config")
+        state_root = os.path.join(self.home, ".local", "state")
+        appli = os.path.join(config, "appli")
+        os.makedirs(appli)
+        os.makedirs(state_root)
+        os.makedirs(os.path.join(state_root, "appli-state"))
+        os.makedirs(os.path.join(self.home, ".var", "app", "appli"))
+        with open(os.path.join(config, "appli-fichier"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        os.symlink(appli, os.path.join(config, "appli-lien"))
+        result = self.module.op_find_data_folders(
+            {"hints": ["appli"], "before": []}
+        )
+        paths = [item["path"] for item in result["folders"]]
+        self.assertIn(appli, paths)
+        self.assertIn(os.path.join(state_root, "appli-state"), paths)
+        self.assertFalse(any(".var/app" in path for path in paths))
+        self.assertFalse(any(path.endswith("appli-fichier") for path in paths))
+        self.assertFalse(any(path.endswith("appli-lien") for path in paths))
+        self.assertEqual(
+            {item["match"] for item in result["folders"] if item["path"] == appli},
+            {"name"},
+        )
+
+    def test_list_data_folders_sorted_and_too_many(self):
+        config = os.path.join(self.home, ".config")
+        state_root = os.path.join(self.home, ".local", "state")
+        for path in (
+            os.path.join(config, "z"),
+            os.path.join(config, "a"),
+            os.path.join(self.home, ".local", "share"),
+            state_root,
+        ):
+            os.makedirs(path, exist_ok=True)
+        os.makedirs(os.path.join(state_root, "s"))
+        with open(os.path.join(config, "fichier"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        os.symlink(os.path.join(config, "a"), os.path.join(config, "lien"))
+        result = self.module.op_list_data_folders({})
+        self.assertEqual(
+            result["paths"],
+            sorted(
+                [
+                    os.path.join(config, "a"),
+                    os.path.join(config, "z"),
+                    os.path.join(state_root, "s"),
+                ]
+            ),
+        )
+        self.assertNotIn("too_many", result)
+        with mock.patch.object(
+            self.module,
+            "_root_folders",
+            return_value=["/tmp/folder-%d" % index for index in range(5001)],
+        ):
+            result = self.module.op_list_data_folders({})
+        self.assertIsNone(result["paths"])
+        self.assertTrue(result["too_many"])
+
+    def test_delete_data_path_accepts_state_root_and_rejects_var_app(self):
+        state_root = os.path.join(self.home, ".local", "state")
+        app = os.path.join(state_root, "appli")
+        os.makedirs(os.path.join(app, "sous"))
+        with self.assertRaises(self.module.HostError) as context:
+            self.module.op_delete_data_path(
+                {"path": os.path.join(app, "sous")}
+            )
+        self.assertEqual(context.exception.code, "invalid_path")
+        with self.assertRaises(self.module.HostError) as context:
+            self.module.op_delete_data_path(
+                {"path": os.path.join(self.home, ".var", "app", "appli")}
+            )
+        self.assertEqual(context.exception.code, "invalid_path")
+        self.assertTrue(self.module.op_delete_data_path({"path": app})["deleted"])
+
     def test_check_disk_space_reads_podman_graph_root(self):
         completed = proc(
             0,

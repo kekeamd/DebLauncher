@@ -293,6 +293,30 @@ class StateDeepTest(unittest.TestCase):
                     make_app(**changes), {PRIMARY_CONTAINER}
                 )
 
+    def test_data_folders_before_is_optional_and_checked(self):
+        state.validate_app_record(make_app(), {PRIMARY_CONTAINER})
+        state.validate_app_record(
+            make_app(
+                data_folders_before=[
+                    "/home/user/.config/gimp",
+                    "/home/user/.local/state/gimp",
+                ]
+            ),
+            {PRIMARY_CONTAINER},
+        )
+        for value in ("chemin", 1, True, {"x": 1}, [1], ["relatif"]):
+            with self.subTest(value=value), self.assertRaises(state.StateError):
+                state.validate_app_record(
+                    make_app(data_folders_before=value),
+                    {PRIMARY_CONTAINER},
+                )
+        current = state_with_app()
+        self.assertNotIn("data_folders_before", current["apps"][0])
+        state.validate_state(current)
+        current["apps"][0]["data_folders_before"] = ["/home/user/.config/gimp"]
+        state.validate_state(current)
+        self.assertEqual(current["schema_version"], STATE_SCHEMA_VERSION)
+
     def test_validate_state_rejects_missing_pending_operation(self):
         current = state_with_app()
         del current["pending_operation"]
