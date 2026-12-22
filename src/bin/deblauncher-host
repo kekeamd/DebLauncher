@@ -941,7 +941,93 @@ def _xdg_roots():
         os.path.abspath(os.path.join(home, ".config")),
         os.path.abspath(os.path.join(home, ".cache")),
         os.path.abspath(os.path.join(home, ".local", "share")),
+        os.path.abspath(os.path.join(home, ".local", "state")),
     ]
+
+
+def _root_folders():
+    """Liste les dossiers situés directement sous les racines XDG autorisées."""
+    paths = []
+    seen = set()
+    for root in _xdg_roots():
+        try:
+            names = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for name in names:
+            candidate = os.path.join(root, name)
+            if candidate in seen:
+                continue
+            try:
+                info = os.lstat(candidate)
+            except OSError:
+                continue
+            if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                continue
+            seen.add(candidate)
+            paths.append(candidate)
+    return paths
+
+
+def _normalized_data_name(name):
+    """Normalise un nom pour comparer les variantes de dossiers."""
+    return "".join(
+        character
+        for character in name.lower()
+        if not character.isspace() and character not in "-_."
+    )
+
+
+def _strip_data_name_suffix(normalized):
+    for suffix in ("desktop", "bin", "app"):
+        if normalized.endswith(suffix) and len(normalized) > len(suffix):
+            return normalized[:-len(suffix)]
+    return None
+
+
+def _single_name_matches(folder_name, hint):
+    if folder_name == hint:
+        return True
+    folder_norm = _normalized_data_name(folder_name)
+    hint_norm = _normalized_data_name(hint)
+    if not folder_norm or not hint_norm:
+        return False
+    if folder_norm == hint_norm:
+        return True
+    folder_stripped = _strip_data_name_suffix(folder_norm)
+    hint_stripped = _strip_data_name_suffix(hint_norm)
+    if folder_stripped and folder_stripped == hint_norm:
+        return True
+    if hint_stripped and folder_norm == hint_stripped:
+        return True
+    if folder_stripped and hint_stripped and folder_stripped == hint_stripped:
+        return True
+    if len(hint_norm) >= 4:
+        lowered_folder = folder_name.lower()
+        lowered_hint = hint.lower()
+        for separator in ("-", "_", ".", " "):
+            if lowered_folder.startswith(lowered_hint + separator):
+                return True
+    return False
+
+
+def _name_matches(folder_name, hint):
+    """Indique si un nom de dossier correspond à un indice, variantes comprises."""
+    if not isinstance(folder_name, str) or not isinstance(hint, str):
+        return False
+    if _single_name_matches(folder_name, hint):
+        return True
+    parts = [part for part in hint.split(".") if part]
+    if len(parts) >= 3:
+        return _single_name_matches(folder_name, parts[-1])
+    return False
+
+
+def op_list_data_folders(_payload):
+    paths = sorted(_root_folders())
+    if len(paths) > 5000:
+        return {"paths": None, "too_many": True}
+    return {"paths": paths}
 
 
 def _folder_size(path):
@@ -960,39 +1046,55 @@ def _folder_size(path):
 def op_find_data_folders(payload):
     hints = payload.get("hints", [])
     reserved = payload.get("reserved", [])
+    before = payload.get("before")
     if not isinstance(hints, list) or not isinstance(reserved, list):
         raise HostError("invalid_argument", "Invalid list of indices.")
     for item in hints + reserved:
         if not isinstance(item, str):
             raise HostError("invalid_argument", "Invalid folder index.")
+    if before is not None:
+        if not isinstance(before, list):
+            raise HostError("invalid_argument", "Invalid list of folders.")
+        for item in before:
+            if not isinstance(item, str):
+                raise HostError("invalid_argument", "Invalid folder path.")
     hint_names = [name for name in hints if _valid_data_name(name)]
-    reserved_names = set(name for name in reserved if _valid_data_name(name))
+    reserved_names = [name for name in reserved if _valid_data_name(name)]
+    before_paths = set(before) if isinstance(before, list) else None
+    name_records = []
+    new_records = []
     seen = set()
-    folders = []
-    for root in _xdg_roots():
-        if not os.path.isdir(root):
+    for candidate in _root_folders():
+        if candidate in seen:
             continue
-        for name in sorted(set(hint_names)):
-            if name in reserved_names:
-                continue
-            candidate = os.path.join(root, name)
-            if candidate in seen:
-                continue
-            try:
-                info = os.lstat(candidate)
-            except OSError:
-                continue
-            if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
-                continue
-            seen.add(candidate)
-            folders.append(
-                {
-                    "path": candidate,
-                    "size_bytes": _folder_size(candidate),
-                    "mtime": int(info.st_mtime),
-                }
-            )
-    return {"folders": folders}
+        name = os.path.basename(candidate)
+        if any(_name_matches(name, reserved_name) for reserved_name in reserved_names):
+            continue
+        try:
+            info = os.lstat(candidate)
+        except OSError:
+            continue
+        if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            continue
+        match = None
+        if any(_name_matches(name, hint) for hint in hint_names):
+            match = "name"
+        elif before_paths is not None and candidate not in before_paths:
+            match = "new"
+        if match is None:
+            continue
+        seen.add(candidate)
+        record = {
+            "path": candidate,
+            "size_bytes": _folder_size(candidate),
+            "mtime": int(info.st_mtime),
+            "match": match,
+        }
+        if match == "name":
+            name_records.append(record)
+        else:
+            new_records.append(record)
+    return {"folders": name_records + new_records}
 
 
 def _resolve_data_path(path):
@@ -1678,6 +1780,7 @@ COMMANDS = {
     "check-disk-space": op_check_disk_space,
     "remove-temp-deb": op_remove_temp_deb,
     "check-app-running": op_check_app_running,
+    "list-data-folders": op_list_data_folders,
     "find-data-folders": op_find_data_folders,
     "delete-data-path": op_delete_data_path,
     "scan-desktop-entries": op_scan_desktop_entries,
@@ -1712,7 +1815,8 @@ COMMAND_KEYS = {
     "check-disk-space": frozenset(),
     "remove-temp-deb": frozenset(("path",)),
     "check-app-running": frozenset(("container", "app_id")),
-    "find-data-folders": frozenset(("hints", "reserved")),
+    "list-data-folders": frozenset(),
+    "find-data-folders": frozenset(("hints", "reserved", "before")),
     "delete-data-path": frozenset(("path",)),
     "scan-desktop-entries": frozenset(),
     "read-desktop-entry": frozenset(("path",)),

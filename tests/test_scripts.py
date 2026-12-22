@@ -240,11 +240,11 @@ class HostScriptTest(HostScriptBase):
         os.makedirs(os.path.join(self.home, ".local", "share"))
         os.symlink(gimp, os.path.join(self.home, ".config", "lien"))
         result = self.module.op_find_data_folders(
-            {"hints": ["gimp", "GIMP", "lien"], "reserved": ["GIMP"]}
+            {"hints": ["gimp", "GIMP", "lien"], "reserved": ["reserve"]}
         )
         self.assertEqual(
             [item["path"] for item in result["folders"]],
-            [gimp],
+            [gimp, other],
         )
         self.assertEqual(result["folders"][0]["size_bytes"], 100)
         self.assertGreater(result["folders"][0]["mtime"], 0)

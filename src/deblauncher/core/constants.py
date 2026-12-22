@@ -64,6 +64,7 @@ XDG_DATA_ROOTS = (
     (".config",),
     (".cache",),
     (".local", "share"),
+    (".local", "state"),
 )
 
 DESKTOP_KEYS = (

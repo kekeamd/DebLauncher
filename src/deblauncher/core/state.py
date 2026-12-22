@@ -148,7 +148,7 @@ def validate_app_record(app, container_names):
         "installed_at",
         "updated_at",
     )
-    _validate_keys(app, keys, "app")
+    _validate_keys(app, keys + ("data_folders_before",), "app")
     for key in keys:
         if key not in app:
             raise StateError("Missing application field: %s" % key)
@@ -177,6 +177,11 @@ def validate_app_record(app, container_names):
             if not os.path.isabs(path):
                 raise StateError("%s must contain absolute paths." % key)
     _require_string_list(app["data_name_hints"], "data_name_hints")
+    if "data_folders_before" in app:
+        _require_string_list(app["data_folders_before"], "data_folders_before")
+        for path in app["data_folders_before"]:
+            if not os.path.isabs(path):
+                raise StateError("data_folders_before must contain absolute paths.")
     _require_string(app["installed_at"], "installed_at")
     _require_string(app["updated_at"], "updated_at")
     if not _TIMESTAMP_RE.match(app["installed_at"]):

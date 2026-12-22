@@ -2,6 +2,7 @@
 """Installation et mise à jour des applications dans le contrôleur."""
 
 from gettext import gettext as _
+import os
 
 from deblauncher.controller_common import (
     ControllerError,
@@ -65,6 +66,21 @@ def _base_libraries_warning(response):
 
 
 class InstallMixin:
+    def _list_data_folders(self):
+        """Relève les dossiers XDG avant une installation neuve, sans bloquer."""
+        try:
+            result = self._host("list-data-folders", {})
+        except ControllerError:
+            return None
+        if not isinstance(result, dict) or result.get("too_many"):
+            return None
+        paths = result.get("paths")
+        if not isinstance(paths, list):
+            return None
+        if not all(isinstance(path, str) and os.path.isabs(path) for path in paths):
+            return None
+        return list(paths)
+
     def _check_disk_space(self):
         """Refuse la création d'un conteneur si l'espace libre est trop faible."""
         result = self._host("check-disk-space", {})
@@ -622,6 +638,7 @@ class InstallMixin:
                     created_paths=[],
                     created_containers=list(created_containers),
                 )
+                data_folders_before = self._list_data_folders()
                 response = self._host(
                     "install-deb",
                     {
@@ -718,6 +735,8 @@ class InstallMixin:
                     "installed_at": timestamp,
                     "updated_at": timestamp,
                 }
+                if data_folders_before is not None:
+                    app["data_folders_before"] = list(data_folders_before)
                 self.state["apps"].append(app)
                 pending_before = self.state.get("pending_operation")
                 self.state["pending_operation"] = None

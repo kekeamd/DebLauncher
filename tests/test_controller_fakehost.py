@@ -79,9 +79,14 @@ class StrictFakeHost(tc.FakeHost):
             {},
             {"container": "nullable_container", "app_id": "nullable_app_id"},
         ),
+        "list-data-folders": ({}, {}),
         "find-data-folders": (
             {},
-            {"hints": "string_list", "reserved": "string_list"},
+            {
+                "hints": "string_list",
+                "reserved": "string_list",
+                "before": "nullable_string_list",
+            },
         ),
         "delete-data-path": ({"path": "path"}, {}),
         "scan-desktop-entries": ({}, {}),
@@ -204,6 +209,12 @@ class StrictFakeHost(tc.FakeHost):
             valid = isinstance(value, bool)
         elif kind == "int":
             valid = isinstance(value, int) and not isinstance(value, bool)
+        elif kind == "nullable_string_list":
+            valid = value is None or (
+                isinstance(value, list) and all(
+                    isinstance(item, str) and "\x00" not in item for item in value
+                )
+            )
         elif kind == "string_list":
             valid = isinstance(value, list) and all(
                 isinstance(item, str) and "\x00" not in item for item in value
