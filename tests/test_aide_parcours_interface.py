@@ -447,6 +447,25 @@ class BibliothequesAudioH41Test(unittest.TestCase):
         self.assertIn("requête impossible", resultat["detail"])
 
 
+class NoteH57Test(unittest.TestCase):
+    def test_h57_contient_la_note_et_l_affiche(self):
+        etape = parcours.ETAPES_PAR_ID["H5.7"]
+        note = (
+            "Si DebLauncher a été installé avec un fichier .flatpak (autre PC), "
+            "ne recompilez pas : réinstallez le même fichier, sans "
+            "--delete-data, avec : flatpak install --user --reinstall "
+            "DebLauncher.flatpak"
+        )
+        self.assertEqual(etape["notes"], [note])
+        sortie = io.StringIO()
+        with mock.patch.object(
+            parcours, "_attendre_action", return_value="q"
+        ), contextlib.redirect_stdout(sortie):
+            resultat = parcours._executer_etape(etape, 6, 7, {}, {})
+        self.assertEqual(resultat, "quitter")
+        self.assertIn("Note : %s" % note, sortie.getvalue())
+
+
 class VerrouH55Test(unittest.TestCase):
     def test_h55_n_a_plus_de_fonction_avant(self):
         etape = parcours.ETAPES_PAR_ID["H5.5"]

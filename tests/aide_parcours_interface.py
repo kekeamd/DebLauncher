@@ -1984,6 +1984,12 @@ ETAPES = [
         questions=[
             "« DL Test App » se lance-t-elle toujours depuis le menu ?",
         ],
+        notes=[
+            "Si DebLauncher a été installé avec un fichier .flatpak (autre PC), "
+            "ne recompilez pas : réinstallez le même fichier, sans "
+            "--delete-data, avec : flatpak install --user --reinstall "
+            "DebLauncher.flatpak",
+        ],
     ),
     _etape(
         "H4.18",
