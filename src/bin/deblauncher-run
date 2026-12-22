@@ -41,12 +41,11 @@ FRENCH_MESSAGES = {
     "Invalid launcher: missing application identifier.": "Lanceur invalide : identifiant d'application manquant.",
     "Invalid launcher: invalid application identifier.": "Lanceur invalide : identifiant d'application invalide.",
     "Invalid launcher: missing command.": "Lanceur invalide : commande manquante.",
-    "The container is stopping, the application will start next.": "Le conteneur s'arrête, l'application démarrera ensuite.",
+    "The container is busy, the application will start next.": "Le conteneur est occupé, l'application démarrera ensuite.",
     "The container is busy, try again shortly.": "Le conteneur est occupé, réessayez dans un instant.",
     "Cannot record the application launch.": "Impossible d'enregistrer le lancement de l'application.",
-    "Cannot start the container: %s": "Impossible de démarrer le conteneur : %s",
-    "Cannot start the container%s": "Impossible de démarrer le conteneur%s",
-    "Cannot launch the application: %s": "Impossible de lancer l'application : %s",
+    "Cannot start the container.": "Impossible de démarrer le conteneur.",
+    "Cannot launch the application.": "Impossible de lancer l'application.",
     "The application closed unexpectedly (code %d).": "L'application s'est fermée de façon inattendue (code %d).",
     "The application cannot start: the library %s is missing from the container.": "L'application ne peut pas démarrer : la bibliothèque %s manque dans le conteneur.",
     "Technical details:": "Détails techniques :",
@@ -110,6 +109,15 @@ def _notify(message):
         except (OSError, subprocess.SubprocessError):
             pass
     print("DebLauncher: %s" % message, file=sys.stderr)
+
+
+def _notify_failure(message, detail):
+    """Notifie un échec déjà traduit, avec le détail brut sous « Technical details: »."""
+    text = message
+    detail = str(detail)[:200]
+    if detail:
+        text = "%s\n%s %s" % (text, _t("Technical details:"), detail)
+    _notify(text)
 
 
 def _process_start_time(pid):
@@ -471,7 +479,7 @@ def main(argv):
         lock_path,
         LAUNCH_LOCK_TIMEOUT,
         on_wait=lambda: _notify(
-            _t("The container is stopping, the application will start next.")
+            _t("The container is busy, the application will start next.")
         ),
         wait_notice=LAUNCH_WAIT_NOTICE_SECONDS,
     )
@@ -502,14 +510,14 @@ def main(argv):
                 )
             except (OSError, subprocess.SubprocessError) as error:
                 _remove_ref(ref_path)
-                _notify(_t("Cannot start the container: %s") % error)
+                _notify_failure(_t("Cannot start the container."), error)
                 return 1
             if started.returncode != 0:
                 _remove_ref(ref_path)
                 detail = (started.stderr or "").strip().splitlines()
-                _notify(
-                    _t("Cannot start the container%s")
-                    % (": " + detail[-1] if detail else ".")
+                _notify_failure(
+                    _t("Cannot start the container."),
+                    detail[-1] if detail else "",
                 )
                 return 1
     finally:
@@ -536,7 +544,7 @@ def main(argv):
         launch_failed = True
         returncode = 1
         if isinstance(error, OSError):
-            _notify(_t("Cannot launch the application: %s") % error)
+            _notify_failure(_t("Cannot launch the application."), error)
     elapsed = time.monotonic() - started_at
     if reader is not None:
         reader.join(timeout=5)

@@ -910,13 +910,15 @@ class MainTest(RunnerTestBase):
                 )
             )
             code = self.module.main(["deblauncher-run"])
-        self.assertEqual(code, 1)
-        self.assertEqual(run.call_count, 1)
-        self.assertTrue(cancel.called)
-        self.assertFalse(arm.called)
-        self.assertTrue(notify.called)
-        self.assertIn("Erreur de démarrage", str(notify.call_args))
-        self.assertEqual(self.refs_entries(), [])
+            self.assertEqual(code, 1)
+            self.assertEqual(run.call_count, 1)
+            self.assertTrue(cancel.called)
+            self.assertFalse(arm.called)
+            notify.assert_called_once_with(
+                "Cannot start the container.\n"
+                "Technical details: Erreur de démarrage"
+            )
+            self.assertEqual(self.refs_entries(), [])
 
     def test_short_application_failure_notifies(self):
         with contextlib.ExitStack() as stack:
@@ -967,7 +969,10 @@ class MainTest(RunnerTestBase):
                 self.assertEqual(code, 1)
                 self.assertEqual(bool(notify.called), expect_notify)
                 if expect_notify:
-                    self.assertIn("Cannot launch the application", str(notify.call_args))
+                    notify.assert_called_once_with(
+                        "Cannot launch the application.\n"
+                        "Technical details: absent"
+                    )
                 self.assertTrue(arm.called)
                 self.assertEqual(self.refs_entries(), [])
 
@@ -998,7 +1003,8 @@ class MainTest(RunnerTestBase):
                 self.assertEqual(code, 1)
                 if expect_notify:
                     notify.assert_called_once_with(
-                        "Cannot launch the application: absent"
+                        "Cannot launch the application.\n"
+                        "Technical details: absent"
                     )
                 else:
                     self.assertFalse(notify.called)
@@ -1243,6 +1249,70 @@ class MainTest(RunnerTestBase):
 
 
 class LaunchErrorMessagesTest(RunnerTestBase):
+    def test_lock_wait_notifies_busy_application_message(self):
+        def acquire(path, timeout, on_wait=None, wait_notice=2.0):
+            if on_wait is not None:
+                on_wait()
+            return 101
+
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack)
+            stack.enter_context(
+                mock.patch.object(self.module, "_acquire_lock", side_effect=acquire)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(self.module.time, "monotonic", side_effect=[100.0, 110.0])
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess, "Popen",
+                    return_value=fake_process(0),
+                )
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 0)
+        notify.assert_called_once_with(
+            "The container is busy, the application will start next."
+        )
+
+    def test_container_start_exception_contains_technical_details(self):
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack, running=False)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess, "run", side_effect=OSError("panne")
+                )
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        notify.assert_called_once_with(
+            "Cannot start the container.\nTechnical details: panne"
+        )
+
+    def test_container_start_detail_is_cut_to_200_characters(self):
+        with contextlib.ExitStack() as stack:
+            _cancel, _arm, notify = self.base_patches(stack, running=False)
+            stack.enter_context(
+                mock.patch.object(self.module, "_abort_if_operation", return_value=False)
+            )
+            stack.enter_context(
+                mock.patch.object(
+                    self.module.subprocess, "run",
+                    return_value=proc(1, "", "x" * 250),
+                )
+            )
+            code = self.module.main(["deblauncher-run"])
+        self.assertEqual(code, 1)
+        notify.assert_called_once_with(
+            "Cannot start the container.\nTechnical details: " + "x" * 200
+        )
+
     def test_missing_library_notifies_even_after_five_seconds(self):
         stderr = (
             b"/opt/Freebuff/freebuff: error while loading shared libraries: "
@@ -1376,7 +1446,37 @@ class LaunchErrorMessagesTest(RunnerTestBase):
                 "L'application ne peut pas démarrer : la bibliothèque "
                 "libasound.so.2 manque dans le conteneur.",
             )
+            self.assertEqual(
+                self.module._t(
+                    "The container is busy, the application will start next."
+                ),
+                "Le conteneur est occupé, l'application démarrera ensuite.",
+            )
+            self.assertEqual(
+                self.module._t("Cannot start the container."),
+                "Impossible de démarrer le conteneur.",
+            )
+            self.assertEqual(
+                self.module._t("Cannot launch the application."),
+                "Impossible de lancer l'application.",
+            )
             self.assertEqual(self.module._t("Technical details:"), "Détails techniques :")
+            with mock.patch.object(self.module, "_notify") as notify:
+                self.module._notify_failure(
+                    self.module._t("Cannot start the container."), "panne"
+                )
+            notify.assert_called_once_with(
+                "Impossible de démarrer le conteneur.\n"
+                "Détails techniques : panne"
+            )
+            with mock.patch.object(self.module, "_notify") as notify:
+                self.module._notify_failure(
+                    self.module._t("Cannot launch the application."), "panne"
+                )
+            notify.assert_called_once_with(
+                "Impossible de lancer l'application.\n"
+                "Détails techniques : panne"
+            )
 
 
 if __name__ == "__main__":
