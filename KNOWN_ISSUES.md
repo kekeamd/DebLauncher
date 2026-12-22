@@ -18,11 +18,6 @@ Quand un problème est réglé, le retirer de ce fichier dans le même commit qu
   - lancer `distrobox enter deblauncher -- sh -c 'ldconfig -p | grep -E "libpipewire|libva\.|libgbm"'` ;
   - lancer Discord depuis un terminal (`distrobox enter deblauncher -- discord 2>&1 | tee ~/discord-live.log`), démarrer un live, puis chercher dans le journal les mots `pipewire`, `portal`, `capture`, `error`.
 
-### Discord : le salon vocal se reconnecte en boucle
-
-- **Symptôme :** Discord n'arrive pas à rejoindre un salon vocal et réessaie sans fin.
-- **Statut :** constaté avant l'ajout automatique de `libpulse0`. À revérifier. Si le problème reste, comparer avec Discord dans un navigateur et lire la sortie de Discord lancé depuis un terminal.
-
 ## Performances
 
 ### Les opérations sont lentes
