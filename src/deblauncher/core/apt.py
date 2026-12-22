@@ -9,7 +9,8 @@ INST_RE = re.compile(
     r"\(([^ ]+) ([^ )]+)(?: \[([^\]]+)\])?\)"
 )
 REMOVE_RE = re.compile(r"^(?:Remv|Purg) ([^\s]+)(?: \[([^\]]+)\])?")
-NEED_TO_GET_RE = re.compile(r"^Need to get ([^ ]+(?: [^ ]+)?)")
+# Choix assumé : on n'affiche que ce qui reste à télécharger. Dans « Need to get 18.8 MB/23.5 MB », le total (23.5 MB) compte aussi les fichiers déjà présents, comme le .deb fourni : on l'ignore volontairement.
+NEED_TO_GET_RE = re.compile(r"^Need to get ([0-9][0-9.,]*\s*[kKMGT]?B)(?:/[0-9][0-9.,]*\s*[kKMGT]?B)? of archives")
 DISK_SPACE_RE = re.compile(r"^After this operation, ([^ ]+(?: [^ ]+)?) ")
 SIZE_RE = re.compile(r"^([0-9][0-9.,]*)\s*([kKMGT]?B)$")
 
