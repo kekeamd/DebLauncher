@@ -29,11 +29,10 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
-    CORE->>HOST: Contrôle chaque chemin
-    HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
+    CORE->>HOST: Cherche les dossiers de données par nom et variantes de nom seulement
+    HOST-->>CORE: Dossiers trouvés par nom avec leur taille et leur date, sans groupe « nouveau »
     CORE->>CORE: Libère le verrou d'opération
-    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
+    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers trouvés par nom décochés par défaut
     Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
@@ -51,8 +50,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
-    HOST-->>CORE: Dossiers proposés
+    CORE->>HOST: Refait la recherche des dossiers de données par nom et variantes, sans groupe « nouveau »
+    HOST-->>CORE: Dossiers proposés par nom
     CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
     opt Échec : un chemin demandé n'est plus proposé
         CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié

@@ -196,6 +196,7 @@ classDiagram
         +string[] desktop_entry_paths
         +string[] icon_paths
         +string[] data_name_hints
+        +string[] data_folders_before
         +string installed_at
         +string updated_at
     }
@@ -226,7 +227,8 @@ classDiagram
     note for ContainerRecord "Seuls les conteneurs enregistrés ici (nom en deblauncher ou deblauncher-N) peuvent être arrêtés ou supprimés par DebLauncher. Une seule exception : un conteneur qui porte l'étiquette Podman io.github.kekeamd.DebLauncher=1 et un nom en deblauncher ou deblauncher-N est reconnu comme créé par DebLauncher même s'il n'est plus enregistré (voir activity-startup-reconcile.mmd). Un conteneur sans cette étiquette n'est jamais touché."
     note for AppRecord "Aucun fichier .deb n'est conservé après l'installation. La version est comparée avec les règles de version Debian. status vaut ok ou needs_repair. repair_reason est vide quand status vaut ok ; sinon il vaut container_missing, menu_missing, launcher_path_changed, update_incomplete ou recovered."
     note for AppRecord "desktop_entry_paths et icon_paths sont les fichiers créés à l'installation, ou retrouvés à l'adoption, en chemins absolus : la désinstallation ne supprime rien d'autre. Ils sont vides pour un paquet sans entrée de menu accepté par l'utilisateur. Le .desktop porte aussi les clés X-DebLauncher-Container, X-DebLauncher-Package et X-DebLauncher-Version : elles permettent de reconstruire l'application si l'état local est perdu."
-    note for AppRecord "data_name_hints contient des noms relevés à l'installation : nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore à ce moment : ils sont cherchés à la désinstallation, par nom exact, dans les dossiers XDG autorisés, puis proposés avec leur taille et leur date de dernière modification. Rien n'est supprimé sans accord de l'utilisateur."
+    note for AppRecord "data_name_hints contient des noms relevés à l'installation : nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données sont cherchés à la désinstallation par nom et variantes de nom dans ~/.config, ~/.cache, ~/.local/share et ~/.local/state, puis proposés avec leur taille et leur date de dernière modification, décochés par défaut. Rien n'est supprimé sans accord de l'utilisateur."
+    note for AppRecord "data_folders_before est facultatif : il contient les dossiers directement sous les quatre racines XDG présents juste avant une installation neuve. À la désinstallation, les dossiers apparus depuis sont proposés dans un second groupe. Il est absent pour une application adoptée ou installée avant ce champ. La suppression totale ne propose que les dossiers trouvés par nom."
     note for PendingOperation "type vaut install, update, uninstall, repair_launcher ou remove_all. Écrit avant la première modification, effacé après la dernière. step vaut running, creating, installing, updating, uninstalling, repairing, removing ou cleanup. created_paths : fichiers de menu et icônes créés pendant une installation, à supprimer en cas d'annulation. created_containers : conteneurs créés par cette opération, notés avant leur création. target_paths : fichiers .desktop à réécrire pendant repair_launcher. previous_version : version à protéger pendant une mise à jour. data_paths_to_delete : dossiers de données cochés ou restant à supprimer (uninstall et remove_all), revérifiés avant chaque suppression, y compris à la reprise. containers_left : conteneurs restant à supprimer pendant une désinstallation (conteneur de secours vide) ou une suppression totale. managed_files : fichiers de menu et icônes restant à supprimer pendant une désinstallation ou une suppression totale. S'il est présent au démarrage, l'opération a été interrompue : voir activity-rollback.mmd."
 ```
 
@@ -396,6 +398,9 @@ sequenceDiagram
         end
 
         CORE->>CORE: Écrit le journal d'opération, étape installing
+        CORE->>HOST: Relève les dossiers XDG présents avant l'installation (list-data-folders)
+        HOST-->>CORE: Chemins des dossiers, ou erreur ou trop de dossiers
+        Note over CORE,HOST: Relevé facultatif : une erreur ou trop de dossiers ne bloque pas l'installation.
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
         HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./paquet.deb
@@ -418,8 +423,8 @@ sequenceDiagram
         end
 
         CORE->>CORE: Relève les indices de noms de l'application
-        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
-        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, statut ok et raison vide, écriture atomique
+        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers présents avant l'installation sont aussi enregistrés dans data_folders_before, pour proposer les dossiers apparus depuis à la désinstallation.
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms et ses dossiers présents avant l'installation, statut ok et raison vide, écriture atomique
         opt Échec : l'état local ne peut pas être écrit
             CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
         end
@@ -675,12 +680,12 @@ sequenceDiagram
         Note over UI,CORE: Fin
     end
 
-    CORE->>CORE: Cherche les dossiers de données possibles
-    Note over CORE,HOST: Dossiers dont le nom est exactement l'un des indices de noms de l'application, dans les dossiers XDG autorisés. Ceux qui correspondent aussi à une autre application suivie sont écartés.
-    CORE->>HOST: Contrôle chaque chemin
-    HOST-->>CORE: Chemins sûrs avec leur taille et leur date de dernière modification, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE->>HOST: Cherche les dossiers de données par nom, variantes de nom et dossiers apparus depuis l'installation
+    Note over CORE,HOST: Dossiers directement sous ~/.config, ~/.cache, ~/.local/share et ~/.local/state. Les noms réservés par une autre application suivie sont écartés des deux groupes.
+    HOST-->>CORE: Dossiers du groupe « nom » et, si data_folders_before existe, dossiers apparus depuis, avec leur taille et leur date
+    CORE->>CORE: Contrôle chaque chemin
     CORE->>CORE: Libère le verrou d'opération
-    CORE-->>UI: Affiche la confirmation : les paquets qui seront retirés, dépendances comprises, et la liste exacte des dossiers, décochés par défaut
+    CORE-->>UI: Affiche la confirmation : les paquets retirés, les groupes « Dossiers trouvés par nom » et « Dossiers créés depuis l'installation », décochés par défaut, et l'avertissement sur le trousseau et les dossiers des projets
     U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
@@ -697,8 +702,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
-    HOST-->>CORE: Dossiers proposés
+    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices, les mêmes noms réservés et les mêmes data_folders_before
+    HOST-->>CORE: Dossiers proposés dans les deux groupes
     CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
     opt Échec : un chemin demandé n'est plus proposé
         CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié
@@ -797,11 +802,10 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>CORE: Prépare le résumé et la liste des dossiers de données possibles
-    CORE->>HOST: Contrôle chaque chemin
-    HOST-->>CORE: Chemins sûrs avec leur taille, mêmes règles que pour une désinstallation
+    CORE->>HOST: Cherche les dossiers de données par nom et variantes de nom seulement
+    HOST-->>CORE: Dossiers trouvés par nom avec leur taille et leur date, sans groupe « nouveau »
     CORE->>CORE: Libère le verrou d'opération
-    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers de données décochés par défaut
+    CORE-->>UI: Affiche le résumé : applications, conteneurs dont ceux qui ne sont plus suivis, entrées de menu, et dossiers trouvés par nom décochés par défaut
     Note over CORE,UI: Applications, conteneurs, entrées de menu et icônes sont toujours supprimés. Seules les données des applications se choisissent. Un conteneur sans l'étiquette DebLauncher n'est jamais touché.
     U->>UI: Confirme avec un bouton d'action destructive, et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
@@ -819,8 +823,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
-    HOST-->>CORE: Dossiers proposés
+    CORE->>HOST: Refait la recherche des dossiers de données par nom et variantes, sans groupe « nouveau »
+    HOST-->>CORE: Dossiers proposés par nom
     CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
     opt Échec : un chemin demandé n'est plus proposé
         CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié

@@ -97,6 +97,9 @@ sequenceDiagram
         end
 
         CORE->>CORE: Écrit le journal d'opération, étape installing
+        CORE->>HOST: Relève les dossiers XDG présents avant l'installation (list-data-folders)
+        HOST-->>CORE: Chemins des dossiers, ou erreur ou trop de dossiers
+        Note over CORE,HOST: Relevé facultatif : une erreur ou trop de dossiers ne bloque pas l'installation.
         CORE->>HOST: Installe, sans rafraîchir les index APT depuis la simulation
         HOST->>DBX: Installe les bibliothèques audio de base (si absentes, échec non bloquant)
         HOST->>DBX: apt-get install ./paquet.deb
@@ -119,8 +122,8 @@ sequenceDiagram
         end
 
         CORE->>CORE: Relève les indices de noms de l'application
-        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers de données n'existent pas encore : ils seront cherchés à la désinstallation.
-        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms, statut ok et raison vide, écriture atomique
+        Note over CORE,UI: Nom du paquet, exécutables, identifiant du .desktop, StartupWMClass, nom affiché. Les dossiers présents avant l'installation sont aussi enregistrés dans data_folders_before, pour proposer les dossiers apparus depuis à la désinstallation.
+        CORE->>CORE: Enregistre l'application dans l'état local avec ses indices de noms et ses dossiers présents avant l'installation, statut ok et raison vide, écriture atomique
         opt Échec : l'état local ne peut pas être écrit
             CORE-->>UI: Erreur explicite, le paquet et le lanceur sont retirés
         end

@@ -32,6 +32,12 @@ Quand un problème est réglé, le retirer de ce fichier dans le même commit qu
   - ne relancer `apt-get update` que si les listes APT ont plus de quelques minutes ;
   - regrouper plusieurs commandes dans un seul `distrobox enter`.
 
+## Données des applications
+
+- Pour les applications installées avant ce changement, ou adoptées, DebLauncher n'a pas noté les dossiers existants. Les dossiers au nom imprévisible (par exemple `~/.config/manicode` pour Freebuff) ne sont donc pas proposés : ils sont à supprimer à la main.
+- La suppression totale ne propose que les dossiers trouvés par nom.
+- Le trousseau de clés (KWallet, GNOME Keyring) et les dossiers créés dans les projets (par exemple `.freebuff/`) ne sont jamais supprimés par DebLauncher.
+
 ## Conteneurs
 
 ### Le conteneur principal recréé n'est pas essayé en premier (E3)

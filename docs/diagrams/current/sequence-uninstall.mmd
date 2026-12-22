@@ -46,12 +46,12 @@ sequenceDiagram
         Note over UI,CORE: Fin
     end
 
-    CORE->>CORE: Cherche les dossiers de données possibles
-    Note over CORE,HOST: Dossiers dont le nom est exactement l'un des indices de noms de l'application, dans les dossiers XDG autorisés. Ceux qui correspondent aussi à une autre application suivie sont écartés.
-    CORE->>HOST: Contrôle chaque chemin
-    HOST-->>CORE: Chemins sûrs avec leur taille et leur date de dernière modification, ni lien symbolique sortant ni dossier partagé avec une autre application suivie
+    CORE->>HOST: Cherche les dossiers de données par nom, variantes de nom et dossiers apparus depuis l'installation
+    Note over CORE,HOST: Dossiers directement sous ~/.config, ~/.cache, ~/.local/share et ~/.local/state. Les noms réservés par une autre application suivie sont écartés des deux groupes.
+    HOST-->>CORE: Dossiers du groupe « nom » et, si data_folders_before existe, dossiers apparus depuis, avec leur taille et leur date
+    CORE->>CORE: Contrôle chaque chemin
     CORE->>CORE: Libère le verrou d'opération
-    CORE-->>UI: Affiche la confirmation : les paquets qui seront retirés, dépendances comprises, et la liste exacte des dossiers, décochés par défaut
+    CORE-->>UI: Affiche la confirmation : les paquets retirés, les groupes « Dossiers trouvés par nom » et « Dossiers créés depuis l'installation », décochés par défaut, et l'avertissement sur le trousseau et les dossiers des projets
     U->>UI: Confirme la désinstallation et coche ou non des dossiers de données
     UI->>CORE: Transmet le choix
 
@@ -68,8 +68,8 @@ sequenceDiagram
         Note over UI,CORE: Fin, le verrou est libéré
     end
 
-    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices et les mêmes noms réservés
-    HOST-->>CORE: Dossiers proposés
+    CORE->>HOST: Refait la recherche des dossiers de données avec les mêmes indices, les mêmes noms réservés et les mêmes data_folders_before
+    HOST-->>CORE: Dossiers proposés dans les deux groupes
     CORE->>CORE: Revérifie que chaque dossier demandé est dans le résultat
     opt Échec : un chemin demandé n'est plus proposé
         CORE-->>UI: Refuse avec data_path_not_allowed, rien n'est modifié
