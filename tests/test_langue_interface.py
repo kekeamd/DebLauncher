@@ -297,31 +297,35 @@ class CasLangueTest(LangueBaseTest):
         self.assertIn("fichiers du bureau", texte)
         self.assertIn("dossiers de données", texte)
 
-    def test_dossiers_de_donnees_groupes_et_avertissement_traduits(self):
-        self.assertEqual(
-            gettext.gettext("Folders found by name"),
-            "Dossiers trouvés par nom",
-        )
-        self.assertEqual(
-            gettext.gettext("Folders created since installation"),
-            "Dossiers créés depuis l'installation",
-        )
+    def test_avertissement_des_donnees_traduit(self):
         self.assertEqual(
             gettext.gettext(
-                "These folders appeared after installation. They may belong to "
-                "another software: check each folder before selecting it."
+                "Some application data may not be listed and may remain after "
+                "uninstalling."
             ),
-            "Ces dossiers sont apparus après l'installation. Ils peuvent "
-            "appartenir à un autre logiciel : vérifiez chaque dossier avant "
-            "de le cocher.",
+            "Certaines données de l'application ne sont peut-être pas listées "
+            "et peuvent rester après la désinstallation.",
         )
-        self.assertEqual(
-            gettext.gettext(
-                "The keyring and folders created in your projects are not deleted."
+        translations = {
+            "Places to check": "Emplacements à vérifier",
+            "Settings": "Réglages",
+            "Cache": "Cache",
+            "Data": "Données",
+            "History and logs": "Historique et journaux",
+            "Keyring (KWallet, GNOME Keyring)": (
+                "Trousseau de clés (KWallet, GNOME Keyring)"
             ),
-            "Le trousseau de clés et les dossiers créés dans vos projets ne "
-            "sont pas supprimés.",
-        )
+            "Passwords and sign-in tokens": (
+                "Mots de passe et jetons de connexion"
+            ),
+            "Project folders": "Dossiers de vos projets",
+            "Hidden folders that the application may create in a project": (
+                "Dossiers cachés que l'application peut créer dans un projet"
+            ),
+        }
+        for msgid, expected in translations.items():
+            with self.subTest(msgid=msgid):
+                self.assertEqual(gettext.gettext(msgid), expected)
 
     def test_erreur_pont_au_demarrage(self):
         heading, body = ui_model.error_message(

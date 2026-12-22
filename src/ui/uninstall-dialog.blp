@@ -39,17 +39,42 @@ template $UninstallDialog : Adw.Dialog {
       }
 
       Adw.PreferencesGroup data_group {
-        title: _("Folders found by name");
+        title: _("Application data");
         description: _("Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion.");
       }
 
-      Adw.PreferencesGroup new_data_group {
-        title: _("Folders created since installation");
-        description: _("These folders appeared after installation. They may belong to another software: check each folder before selecting it.");
-      }
+      Adw.PreferencesGroup {
+        description: _("Some application data may not be listed and may remain after uninstalling.");
 
-      Adw.PreferencesGroup info_group {
-        description: _("The keyring and folders created in your projects are not deleted.");
+        Adw.ExpanderRow {
+          title: _("Places to check");
+          expanded: false;
+
+          Adw.ActionRow {
+            title: "~/.config";
+            subtitle: _("Settings");
+          }
+          Adw.ActionRow {
+            title: "~/.cache";
+            subtitle: _("Cache");
+          }
+          Adw.ActionRow {
+            title: "~/.local/share";
+            subtitle: _("Data");
+          }
+          Adw.ActionRow {
+            title: "~/.local/state";
+            subtitle: _("History and logs");
+          }
+          Adw.ActionRow {
+            title: _("Keyring (KWallet, GNOME Keyring)");
+            subtitle: _("Passwords and sign-in tokens");
+          }
+          Adw.ActionRow {
+            title: _("Project folders");
+            subtitle: _("Hidden folders that the application may create in a project");
+          }
+        }
       }
     };
   }

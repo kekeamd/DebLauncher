@@ -162,17 +162,32 @@ msgstr "Données de l'application"
 msgid "Only checked folders are deleted. Folders are unchecked by default and checked again just before deletion."
 msgstr "Seuls les dossiers cochés sont supprimés. Les dossiers sont décochés par défaut et revérifiés juste avant la suppression."
 
-msgid "Folders found by name"
-msgstr "Dossiers trouvés par nom"
+msgid "Some application data may not be listed and may remain after uninstalling."
+msgstr "Certaines données de l'application ne sont peut-être pas listées et peuvent rester après la désinstallation."
 
-msgid "Folders created since installation"
-msgstr "Dossiers créés depuis l'installation"
+msgid "Places to check"
+msgstr "Emplacements à vérifier"
 
-msgid "These folders appeared after installation. They may belong to another software: check each folder before selecting it."
-msgstr "Ces dossiers sont apparus après l'installation. Ils peuvent appartenir à un autre logiciel : vérifiez chaque dossier avant de le cocher."
+msgid "Cache"
+msgstr "Cache"
 
-msgid "The keyring and folders created in your projects are not deleted."
-msgstr "Le trousseau de clés et les dossiers créés dans vos projets ne sont pas supprimés."
+msgid "Data"
+msgstr "Données"
+
+msgid "History and logs"
+msgstr "Historique et journaux"
+
+msgid "Keyring (KWallet, GNOME Keyring)"
+msgstr "Trousseau de clés (KWallet, GNOME Keyring)"
+
+msgid "Passwords and sign-in tokens"
+msgstr "Mots de passe et jetons de connexion"
+
+msgid "Project folders"
+msgstr "Dossiers de vos projets"
+
+msgid "Hidden folders that the application may create in a project"
+msgstr "Dossiers cachés que l'application peut créer dans un projet"
 
 msgid "Next step"
 msgstr "Étape suivante"
