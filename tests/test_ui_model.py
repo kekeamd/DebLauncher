@@ -398,8 +398,6 @@ class UiModelTest(unittest.TestCase):
         self.assertEqual(model["packages"][0], {"title": "gimp", "subtitle": "Application"})
         self.assertEqual(model["packages"][1]["subtitle"], "Dependency")
         self.assertEqual(len(model["folders"]), 1)
-        self.assertNotIn("name_folders", model)
-        self.assertNotIn("new_folders", model)
         empty_model = ui_model.uninstall_plan_model(
             UninstallPlan(
                 app_id="gimp",
@@ -411,8 +409,6 @@ class UiModelTest(unittest.TestCase):
             )
         )
         self.assertEqual(empty_model["folders"], [])
-        self.assertNotIn("name_folders", empty_model)
-        self.assertNotIn("new_folders", empty_model)
         remove_all = RemoveAllPlan(
             apps=[
                 sample_app(

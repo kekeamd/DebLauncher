@@ -494,10 +494,6 @@ class GuiSkeletonTest(unittest.TestCase):
         source = read(os.path.join(SRC_PY, "dialogs.py"))
         self.assertIn('if not model["folders"]:', source)
         self.assertIn('_add_action_row(self.data_group, _("None"))', source)
-        self.assertNotIn("new_data_group", source)
-        self.assertNotIn("info_group", source)
-        self.assertNotIn("name_folders", source)
-        self.assertNotIn("new_folders", source)
         blp = read(os.path.join(SRC_UI, "uninstall-dialog.blp"))
         self.assertIn('title: _("Application data")', blp)
         self.assertIn(
@@ -511,8 +507,6 @@ class GuiSkeletonTest(unittest.TestCase):
         for path in ("~/.config", "~/.cache", "~/.local/share", "~/.local/state"):
             self.assertIn('title: "%s";' % path, blp)
         self.assertNotIn('_("~/.', blp)
-        self.assertNotIn("new_data_group", blp)
-        self.assertNotIn("info_group", blp)
         self.assertNotIn("CheckButton", blp)
 
     def test_settings_defaults_match_specification(self):

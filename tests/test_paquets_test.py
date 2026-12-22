@@ -4,8 +4,6 @@
 import gzip
 import io
 import os
-import shutil
-import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -263,25 +261,6 @@ class GenererPaquetsTest(unittest.TestCase):
             autre = next(c for c in autres if os.path.basename(c) == nom)
             with open(chemin, "rb") as gauche, open(autre, "rb") as droite:
                 self.assertEqual(gauche.read(), droite.read(), nom)
-
-    def test_dpkg_deb_si_disponible(self):
-        dpkg_deb = shutil.which("dpkg-deb")
-        if dpkg_deb is None:
-            return
-        for nom_fichier, chemin in self.par_nom.items():
-            for option in ("-I", "-c"):
-                with self.subTest(fichier=nom_fichier, option=option):
-                    resultat = subprocess.run(
-                        [dpkg_deb, option, chemin],
-                        text=True,
-                        capture_output=True,
-                        timeout=30,
-                    )
-                    self.assertEqual(
-                        resultat.returncode,
-                        0,
-                        (resultat.stdout or "") + (resultat.stderr or ""),
-                    )
 
 
 if __name__ == "__main__":

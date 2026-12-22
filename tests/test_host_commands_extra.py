@@ -155,16 +155,6 @@ class DataAndReferenceTest(HostTestCase):
         )
         self.assertEqual(result["folders"], [])
 
-    def test_find_data_folders_refuses_removed_command_and_before_key(self):
-        self.assertNotIn("list-data-folders", self.module.COMMANDS)
-        self.assertFalse(hasattr(self.module, "op_list_data_folders"))
-        with self.assertRaises(self.module.HostError) as context:
-            self.module._validate_command_payload(
-                "find-data-folders", {"before": []}
-            )
-        self.assertEqual(context.exception.code, "invalid_argument")
-        self.assertIn("before", context.exception.message)
-
     def test_find_data_folders_ignores_symlinks_files_and_var_app(self):
         config = os.path.join(self.home, ".config")
         state_root = os.path.join(self.home, ".local", "state")

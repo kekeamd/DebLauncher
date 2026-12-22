@@ -127,15 +127,6 @@ class InstallUpdateBase(ControllerTestBase):
         self.assertEqual(context.exception.code, code)
         return context.exception
 
-    def make_pending_install(self, container=PRIMARY_CONTAINER, package="gimp"):
-        return {
-            "type": OP_INSTALL,
-            "container_name": container,
-            "package_name": package,
-            "step": "preparing",
-            "started_at": "2026-12-17T11:55:00+00:00",
-        }
-
 
 class InstallSectionLTest(InstallUpdateBase):
     def test_install_rejects_directory_symlink_and_unreadable_source(self):
