@@ -18,6 +18,11 @@ Quand un problème est réglé, le retirer de ce fichier dans le même commit qu
   - lancer `distrobox enter deblauncher -- sh -c 'ldconfig -p | grep -E "libpipewire|libva\.|libgbm"'` ;
   - lancer Discord depuis un terminal (`distrobox enter deblauncher -- discord 2>&1 | tee ~/discord-live.log`), démarrer un live, puis chercher dans le journal les mots `pipewire`, `portal`, `capture`, `error`.
 
+### L'ouverture d'un lien web depuis une application échoue parfois
+
+- **Symptôme :** dans une application, cliquer sur un lien web n'ouvre rien. Par exemple, Freebuff propose d'ouvrir une prévisualisation dans un site web : l'action n'aboutit pas. L'erreur est silencieuse et l'application ne plante pas.
+- **Cause supposée :** non connue. Le lien est peut-être transmis au navigateur de l'hôte par `xdg-open`, et ce passage échoue dans le conteneur.
+
 ## Performances
 
 ### Les opérations sont lentes
